@@ -173,7 +173,8 @@ def search_sales(
     # 역·대학·좌표(place)는 반경 사각형이라 반경을, 동은 지역을 좁히라고 한다
     notes += _sale_list_notes(pages, limit, in_box=True, narrow_end='반경' if place is not None else '지역')
     return DabangSaleListResult(
-        scope=scope_name, total=pages.total, total_approximate=True, returned=len(sales), limit=limit, has_more=pages.has_more, items=sales, notes=notes,
+        scope=scope_name, total=pages.total, total_approximate=True, returned=len(sales), limit=limit,
+        has_more=None if pages.failed else pages.has_more, items=None if pages.failed else sales, notes=notes,
     )
 
 

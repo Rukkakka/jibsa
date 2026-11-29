@@ -91,6 +91,7 @@
 8. **`--next` 로 이어 받을 때.** 첫 쪽 전용 안내를 되풀이하지 않는가, 앞 쪽의 모름(total None, 실패)을 이어 쓰지 않는가, 이어
    받은 첫 쪽이 비거나 null 일 때 "다 받음" 으로 끝내지 않는가. 확인: `resumed` 갈래마다 첫 쪽·이어 받은 쪽을 따라간다.
    예: `providers/daangn/service/search/map.py:305`, `providers/dabang/service/common/paging.py:97`.
+   다방 `fetch_pages` 가 새로 받은 첫 쪽 null 을 끝으로 읽어 여섯 명령이 '0건' 이었다 (2026-11-29 diff 리뷰·실측: 다방은 0건이면 빈 목록을 준다).
    언제: `resumed`·`--next`·커서 이어 받기(`cli/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
 9. **실패·취소 경로 (주로 `core/`).** 예외·Ctrl+C·다른 프로세스와 겹칠 때 브라우저·잠금·쿠키 파일을 정리하는가, 다른 프로세스가
    새로 쓴 파일을 덮지 않는가, 잠깐의 실패에 오래 남는 상태를 만들지 않는가. 예: `core/browser/errors.py:123`·`core/browser/transport.py:516`·`core/browser/proxy.py:78`.

@@ -269,6 +269,9 @@ def attach_details(
     `built_within_years` 를 주면 오늘 기준 그 햇수가 넘은 매물을 승인일과 함께 `notes` 로 짚는다 (빼지는 않는다. 서버 필터
     결과라 다시 거르지 않는다). 연도 기준 안내만 보고 2016-02 승인 건물을 '10년 이내' 로 추천한 일이 있었다 (2026-10-31 재검증).
     """
+    if result.items is None:
+        # 첫 쪽을 받지 못해 붙일 매물이 없다
+        return result
     listings: list[Listing] = []
     gone = 0
     failures = LookupFailures()

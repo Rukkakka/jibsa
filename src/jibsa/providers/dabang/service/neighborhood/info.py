@@ -1,6 +1,11 @@
 """동 하나의 동네정보 (neighborhood)."""
+from jibsa.core.korean import particle
 from jibsa.core.listing import AmountSet
-from jibsa.core.notes import null_items_note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+    null_items_note,
+)
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.neighborhood.info import (
     SUMMARY_TYPE_FIELD_BY_TOPIC,
@@ -106,6 +111,10 @@ def get_neighborhood(
     update_dates: list[str | None] = []
     notes: list[str] = []
 
+    def missing(what: str, field: str) -> None:
+        """다방이 result 를 주지 않은 주제의 안내. 다방은 결과가 없어도 result 를 null 로 주지 않아 (2026-11-29 실측) 모름이다."""
+        notes.append(note('실패', f'다방이 동네정보 {what}{particle(what, "을/를")} 주지 않아 {field} 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+
     def summary(
         topic: DabangRegionInfoSummaryTopic | DabangRegionInfoCountTopic, summary_type: str | None = None,
     ) -> DabangRegionInfoSummaryResultModel | None:
@@ -126,13 +135,19 @@ def get_neighborhood(
     if '매물' in chosen:
         result = summary('room', 'ROOM_COUNT')
         data['listings'] = None if result is None else _type_counts(result)
+        if result is None:
+            missing('매물', 'listings')
         notes += _dropped_type_notes(result, '매물', 'listings')
     if '거래' in chosen:
         result = summary('room', 'TRADE_VOLUME')
         data['trades'] = None if result is None else _type_counts(result)
+        if result is None:
+            missing('거래', 'trades')
         notes += _dropped_type_notes(result, '거래', 'trades')
     if '시세' in chosen:
         result = summary('real-estate', 'AVERAGE_PRICE')
+        if result is None:
+            missing('시세', 'prices')
         data['prices'] = None if result is None else DabangPriceStats(
             by_type=[
                 DabangTypePrice(complex_type=item.name, trade_averages={
@@ -147,6 +162,7 @@ def get_neighborhood(
         result = summary('population')
         if result is None:
             data['population'] = None
+            missing('인구', 'population')
         else:
             genders = {group.gender_type_name: group.count for group in result.gender_distribution_list}
             data['population'] = DabangPopulation(
@@ -167,6 +183,7 @@ def get_neighborhood(
         ).result
         if counts is None:
             data[FIELD_BY_TOPIC[topic]] = None
+            missing(topic, FIELD_BY_TOPIC[topic])
             continue
         # 시설·학교 종류 이름(묶음과 그 안 항목)은 다방이 보내는 이름표 그대로 키로 쓴다. 거래 키(sale 등)와 달리 어떤 이름이 올지
         # 미리 다 알 수 없어, 영어로 바꾸려면 다방에 없는 대응 표를 jibsa 가 지어야 하고 표에 없는 새 이름은 한국어로 섞이거나 빠진다
@@ -192,6 +209,7 @@ def get_neighborhood(
                 if result is None:
                     # 다방이 result 를 주지 않으면 그 종류는 모름(null)이다
                     rank_list.append(DabangCategoryRank(topic=topic, type=label))
+                    missing(f'{topic} {label} 요약', f'ranks 의 {topic} {label} 합계·구성·순위')
                     continue
                 rank_list.append(DabangCategoryRank(
                     topic=topic,

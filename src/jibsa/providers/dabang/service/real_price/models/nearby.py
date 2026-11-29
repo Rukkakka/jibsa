@@ -79,13 +79,13 @@ class DabangNearbyComplexes(Result):
     # (해당 없음 아님). 웹도 이때 이 탭을 그리지 않는다 (소스 가이드 평형대 평당가 비교)
     pyeong_range: Annotated[
         str | None,
-        Field(description="비교한 평형대 (다방 탭 이름 '30평대 비교' 의 '30평대'). 다방이 이 평형에 평형대 탭을 주지 않으면 null")
+        Field(description="비교한 평형대 (다방 탭 이름 '30평대 비교' 의 '30평대'). 다방이 이 평형에 평형대 탭을 주지 않거나 평형대 비교 자체를 주지 않으면 null")
     ] = None
     area_prices: Annotated[
         list[DabangAreaPrice] | None,
         Field(description=(
             "그 평형대의 평당 평균가 (이 단지·동·구, 만원). 다방 웹이 '정보 없음' 으로 쓰는 값(없거나 0)은 그 거래가 null. "
-            "다방이 이 평형에 평형대 탭을 주지 않거나 이 목록을 null 로 주면 목록 전체가 null"
+            "다방이 이 평형에 평형대 탭을 주지 않거나, 평형대 비교 자체나 이 목록을 null 로 주면 목록 전체가 null"
         ))
     ] = None
     nearby: Annotated[

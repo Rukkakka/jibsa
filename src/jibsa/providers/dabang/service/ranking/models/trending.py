@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Page
+from jibsa.core.listing import OptionalPage
 
 from typing import (
     Annotated,
@@ -65,13 +65,13 @@ class DabangWatchRanking(BaseModel):
         return data
 
 
-class DabangWatchRankings(Page[DabangWatchRanking]):
+class DabangWatchRankings(OptionalPage[DabangWatchRanking]):
     """전국 조회 순위.
 
     `total` 은 다방이 준 순위 수다 (다방은 50곳까지 준다). 응답 순위에 빈 항목이 섞여 뺐으면 셀 수 없어 null 이다.
     `has_more` 는 `--limit` 을 넘는 순위가 있는지다.
 
-    `notes`: 순위를 못 받았다는 `[실패]`(`has_more` 와 `total` 도 null), 빈 항목을 뺐다는 `[제외]`, `--limit` 에서 멈췄다는 `[일부]`
+    `notes`: 순위를 못 받았다는 `[실패]`(`items`·`has_more`·`total` 도 null), 빈 항목을 뺐다는 `[제외]`, `--limit` 에서 멈췄다는 `[일부]`
     """
 
     model_config = ConfigDict(

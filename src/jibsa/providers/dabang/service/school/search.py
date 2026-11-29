@@ -91,7 +91,7 @@ def search_schools(
         total_approximate=False,
         returned=len(schools),
         limit=limit,
-        has_more=pages.has_more,
-        items=schools,
+        has_more=None if pages.failed else pages.has_more,
+        items=None if pages.failed else schools,
         notes=notes,
     )

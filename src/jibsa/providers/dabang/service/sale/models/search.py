@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Page,
+    OptionalPage,
 )
 from jibsa.core.schema import drop_unset_fields
 from jibsa.providers.dabang.service.sale.constants import GIVEN_AMOUNT_FIELDS
@@ -85,14 +85,14 @@ class DabangSaleSummary(BaseModel):
         return drop_unset_fields(self, handler(self), GIVEN_AMOUNT_FIELDS)
 
 
-class DabangSaleListResult(Page[DabangSaleSummary]):
+class DabangSaleListResult(OptionalPage[DabangSaleSummary]):
     """분양 단지 목록.
 
     `total` 은 다방이 센 분양 단지 수다. 전국·시·도·시군구는 다방 분양 지역 목록의 '총 N건'이고, 동·역·대학·좌표는 지도 범위(사각형)
     안 수라 `total_approximate` 가 true 다 (동은 주소로 거르기 전 수).
     `has_more` 는 더 받을 단지가 있는지다.
 
-    `notes`: 범위·제외 안내
+    `notes`: 범위·제외 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """
 
     model_config = ConfigDict(

@@ -9,7 +9,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Page
+from jibsa.core.listing import OptionalPage
 from jibsa.providers.dabang.service.region.models import DabangScope
 
 from typing import (
@@ -116,12 +116,13 @@ class DabangRegionRankingEntry(BaseModel):
         return {key: value for key, value in data.items() if value is not None or key in self._applicable}
 
 
-class DabangRegionRanking(Page[DabangRegionRankingEntry]):
+class DabangRegionRanking(OptionalPage[DabangRegionRankingEntry]):
     """범위 안 동·단지 순위.
 
     `total` 은 범위 안 순위가 있는 동·단지 수다. `has_more` 는 순위가 더 있는지다.
 
-    `notes`: 일부 안내
+    `notes`: 일부 안내, 첫 쪽부터 다방이 순위를 주지 않았다는 `[실패]` 안내 (그때 `items`·`total`·`has_more` 는 null 이다),
+    다음 쪽을 주지 않아 멈췄다는 `[일부]` 안내
     """
 
     model_config = ConfigDict(

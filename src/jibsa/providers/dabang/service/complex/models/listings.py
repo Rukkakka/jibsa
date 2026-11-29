@@ -6,7 +6,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Page,
+    OptionalPage,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangListing,
@@ -20,12 +20,12 @@ from typing import (
 )
 
 
-class DabangComplexListingsResult(Page[DabangListing]):
+class DabangComplexListingsResult(OptionalPage[DabangListing]):
     """단지 하나의 매물.
 
     `total` 은 조건에 맞는 매물 수 (limit 적용 전). `has_more` 는 더 받을 매물이 있는지다.
 
-    `notes`: 평형·제외·일부 안내
+    `notes`: 평형·제외·일부 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """
 
     model_config = ConfigDict(

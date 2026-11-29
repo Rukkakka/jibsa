@@ -2,7 +2,10 @@
 
 
 from jibsa.core.listing import normalize_address
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.real_price.nearby import (
     DabangRealPriceComplexPricePerPyV5RequestParameterModel,
@@ -48,7 +51,8 @@ def get_nearby_complexes(client: DabangClient, complex_id: str, *, space_seq: in
     """평형대 평당가와 반경 1km 주변 단지 비교 (요청 1회, 평형을 안 주면 대표 평형을 찾느라 +1).
 
     다방 웹 단지 화면 평당가 칸의 기본 탭('N평대 비교')이다. 다방이 탭 이름을 비워 주면 웹은 이 탭을 그리지 않고 '전체 평형
-    비교'(complex 결과 area_prices)만 보여 주므로 area_prices 와 nearby 의 sale·jeonse 를 모름(null)으로 두고 안내를 낸다.
+    비교'(complex 결과 area_prices)만 보여 주므로 area_prices 와 nearby 의 sale·jeonse 를 모름(null)으로 두고 [참고] 안내를 낸다.
+    다방이 결과(result)를 null 로 주면 못 받은 것이라 같은 모양에 [실패] 안내를 낸다.
 
     Raises:
         JibsaError: 단지가 없을 때 (NOT_FOUND), 단지에 없는 평형 번호를 줬을 때 (INVALID_ARGUMENT).
@@ -64,8 +68,14 @@ def get_nearby_complexes(client: DabangClient, complex_id: str, *, space_seq: in
         complex_id,
         space_seq,
     )
-    tab = (result.pyeong_range_tab_name or '').strip() if result else ''
-    if result is None or not tab:
+    if result is None:
+        # 탭 이름이 비어도 result 는 오므로 (아래 [참고], 웹도 있는 경로) result 가 null 이면 못 받은 것이다
+        notes.append(note('실패', f'다방이 평형대 비교를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+        return DabangNearbyComplexes(
+            complex_id=complex_id, pyeong_id=space_seq, nearby={'sale': None, 'jeonse': None}, url=COMPLEX_URL.format(complex_id), notes=notes,
+        )
+    tab = (result.pyeong_range_tab_name or '').strip()
+    if not tab:
         notes.append(note(
             '참고',
             f"다방이 이 평형(pyeong_id {space_seq})에는 'N평대 비교' 를 주지 않습니다 (다방 웹도 이 탭 없이 '전체 평형 비교' 만 "

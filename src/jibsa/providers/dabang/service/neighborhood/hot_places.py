@@ -66,7 +66,7 @@ def get_hot_places(client: DabangClient, dong: DabangDong, *, type_label: str, l
         total_approximate=False,
         returned=len(places),
         limit=limit,
-        has_more=pages.has_more,
-        items=places,
+        has_more=None if pages.failed else pages.has_more,
+        items=None if pages.failed else places,
         notes=notes,
     )

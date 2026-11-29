@@ -7,7 +7,11 @@ from jibsa.core.listing import (
     AmountRange,
     AmountSet,
 )
-from jibsa.core.notes import null_items_note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+    null_items_note,
+)
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.real_price.trend import (
     DabangRealPriceComplexChartsV5RequestParameterModel,
@@ -16,6 +20,7 @@ from jibsa.providers.dabang.api.models.response.real_price.trend import (
     DabangChartSeriesModel,
     DabangHighLowModel,
 )
+from jibsa.providers.dabang.service.common.constants import UPSTREAM_MISSING_HINT
 from jibsa.providers.dabang.service.real_price.common import (
     fetch_complex_space,
     primary_space,
@@ -59,7 +64,8 @@ def get_price_trend(client: DabangClient, complex_id: str, *, space_seq: int | N
     """평형 하나의 36달 시세 흐름 (요청 1회, 평형을 안 주면 대표 평형을 찾느라 +1).
 
     Raises:
-        JibsaError: 단지가 없을 때 (NOT_FOUND), 단지에 없는 평형 번호를 줬을 때 (INVALID_ARGUMENT).
+        JibsaError: 단지가 없을 때 (NOT_FOUND), 단지에 없는 평형 번호를 줬을 때 (INVALID_ARGUMENT),
+            다방이 시세 흐름이나 매매 시세 흐름을 주지 않았을 때 (UPSTREAM_ERROR).
     """
     notes: list[str] = []
     if space_seq is None:
@@ -73,9 +79,16 @@ def get_price_trend(client: DabangClient, complex_id: str, *, space_seq: int | N
         space_seq,
     )
     if result is None:
-        raise JibsaError(code='NOT_FOUND', message=f'다방 시세 흐름이 없습니다: {complex_id}', hint='단지 ID·평형 번호를 확인하세요')
-    sale = result.sale or DabangChartSeriesModel()
+        # 없는 단지·평형은 fetch_complex_space 가 400 으로 가려내고, 매매 0건 평형도 36달을 주므로 (2026-10-25 실측) 여기 null 은 못 받은 것이다
+        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 시세 흐름을 주지 않았습니다: {complex_id}', hint=UPSTREAM_MISSING_HINT)
+    sale = result.sale
+    if sale is None:
+        # 달 목록을 매매 쪽으로 만드는데 매매 0건 평형도 36달을 주므로 (아래) sale 이 null 이면 못 받은 것이다
+        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 매매 시세 흐름을 주지 않았습니다: {complex_id}', hint=UPSTREAM_MISSING_HINT)
+    # 전월세 쪽이 null 이면 전세 칸(달마다 평균·거래 수, 맨 위 전세 평균)은 모두 null 이 된다 (빈 모델은 평균 None·거래 수 None)
     lease = result.lease_monthly or DabangChartSeriesModel()
+    if result.lease_monthly is None:
+        notes.append(note('실패', f'다방이 전월세 시세 흐름을 주지 않아 전세 값을 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     lease_by_month = {row.date: row for row in lease.statistics}
     gap_rows = (result.gap.statistics or []) if result.gap else []
     gap_by_month = {row.date: row for row in gap_rows if row.date is not None}

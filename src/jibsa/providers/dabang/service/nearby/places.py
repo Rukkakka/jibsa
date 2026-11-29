@@ -8,6 +8,10 @@ from jibsa.core.listing import (
     js_to_fixed,
     normalize_address,
 )
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.nearby.places import (
     DabangCarShareTarget,
@@ -160,28 +164,47 @@ def get_nearby(
             ) from None
         raise
     transit = client.run_request_transit_near_v5(DabangTransitNearV5RequestParameterModel(target=target, target_id=target_id)).result
+    # 다방은 결과가 없어도 result 를 null 로 주지 않아 (2026-11-29 실측) null 은 '없음' 이 아니라 '못 받음' 이다. 빈 목록으로 두지 않고 모름(null)과 안내로 알린다
+    notes: list[str] = []
+    if near is None:
+        notes.append(note('실패', f'다방이 둘레 시설을 주지 않아 nearest·schools 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    if transit is None:
+        notes.append(note('실패', f'다방이 둘레 교통을 주지 않아 stations·버스 노선을 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     subway = transit.subway if transit else None
     route = transit.route if transit else None
+    # transit 자체가 없으면 위 안내 하나로 갈음하고, 왔는데 안쪽 객체만 비었을 때 그 칸마다 알린다
+    if transit is not None and subway is None:
+        notes.append(note('실패', f'다방이 둘레 지하철역을 주지 않아 stations 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    if transit is not None and route is None:
+        notes.append(note('실패', f'다방이 둘레 버스 노선을 주지 않아 bus_route_count 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    # 덤 조회는 result 나 목록을 주지 않았을 때만 None 이다 (없으면 빈 목록이라 []). 고른 것이 None 이면 못 받은 것이다
+    pet_places = _pet_places(client, target_id) if '반려동물' in chosen else None
+    if '반려동물' in chosen and pet_places is None:
+        notes.append(note('실패', f'다방이 반려동물 시설을 주지 않아 pet_places 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    car_share = _car_share(client, 'room' if target == 'room' else 'complex', target_id) if '카셰어링' in chosen else None
+    if '카셰어링' in chosen and car_share is None:
+        notes.append(note('실패', f'다방이 카셰어링 구역을 주지 않아 car_share 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     return DabangNearby(
+        notes=notes,
         target=TARGET_LABELS[target],
         listing_id=target_id if target == 'room' else None,
         complex_id=target_id if target == 'complex' else None,
         presale_id=target_id if target == 'sale' else None,
-        stations=[
+        stations=None if subway is None else [
             DabangNearbyStation(
                 name=station.name,
                 lines=[line.name for line in station.line_list if line.name],
                 distance_m=station.distance,
             )
-            for station in (subway.list_ if subway else [])
+            for station in subway.list_
         ],
         station_radius_m=subway.radius if subway else None,
         bus_route_count=len(route.list_) if route else None,
         bus_radius_m=route.radius if route else None,
-        nearest=_nearest((near.convenience + near.safety) if near else [], NEAR_LABELS),
-        schools=_nearest(near.education if near else [], SCHOOL_LABELS),
-        pet_places=_pet_places(client, target_id) if '반려동물' in chosen else None,
-        car_share=_car_share(client, 'room' if target == 'room' else 'complex', target_id) if '카셰어링' in chosen else None,
+        nearest=_nearest(near.convenience + near.safety, NEAR_LABELS) if near else None,
+        schools=_nearest(near.education, SCHOOL_LABELS) if near else None,
+        pet_places=pet_places,
+        car_share=car_share,
         url=URL_BY_TARGET[target].format(target_id),
         extras=chosen,
     )

@@ -25,7 +25,11 @@ from jibsa.providers.dabang.api.models.response.real_price.trades import (
     DabangRealPriceHouseInitResultModel,
     DabangRealPriceHouseScopeModel,
 )
-from jibsa.providers.dabang.service.common.constants import COMPLEX_URL, LISTING_URL
+from jibsa.providers.dabang.service.common.constants import (
+    COMPLEX_URL,
+    LISTING_URL,
+    UPSTREAM_MISSING_HINT,
+)
 from jibsa.providers.dabang.service.common.paging import more_after
 from jibsa.providers.dabang.service.common.text import contract_date
 from jibsa.providers.dabang.service.real_price.common import (
@@ -70,6 +74,10 @@ class _Collected(NamedTuple):
     dropped: int
     # 쪽 상한까지 받고 서버가 더 있다는데 limit 을 못 채운 채 멈췄다 (limit 을 늘려도 같은 자리에서 멈춘다)
     capped: bool
+    # 앞 쪽은 서버가 더 있다고 했는데 다음 쪽 결과(result)를 주지 않아 멈췄다 (limit 을 늘려도 같은 자리에서 멈춘다)
+    cut_short: bool
+    # 첫 쪽 결과(result)를 받지 못해 아무것도 못 받았다 (거래 없음이 아니라 모름)
+    first_failed: bool
 
 
 def period_months(years: int, today: datetime | None = None) -> tuple[str, str]:
@@ -92,6 +100,12 @@ def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
     """
     if not collected.has_more:
         return []
+    if collected.cut_short:
+        # 다음 쪽을 못 받은 것이라 --limit 을 늘려도 같은 자리에서 멈춘다. 받은 줄은 거래 유형을 읽지 못해 뺀 줄도 센다
+        returned = len(collected.prices) + collected.unknown
+        return [note(
+            '일부', f'다방이 다음 쪽 결과를 주지 않아 {returned}건에서 멈췄습니다 (요청 {limit}건, 다방은 더 있다고 했음). 다시 찾아 보세요',
+        )]
     if collected.capped:
         # 쪽 상한에서 멈춘 것이라 --limit 을 늘려도 같은 자리에서 멈춘다 (2026-11-29 리뷰·재현: 쪽마다 빈 항목이 있으면 limit 199 가
         # 4쪽 196건에서 멈췄는데 --limit 을 늘리라고 했다). 받은 줄은 거래 유형을 읽지 못해 뺀 줄도 센다
@@ -107,6 +121,13 @@ def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
     if collected.total is None:
         return [note('일부', f'최근 계약 순으로 {returned}건까지 받았고 더 있습니다. {hint}')]
     return [note('일부', f'실거래 {collected.total}건 중 최근 계약 순으로 {returned}건입니다. {hint}')]
+
+
+def _first_failed_note(collected: _Collected) -> list[str]:
+    """첫 쪽 결과를 받지 못했다는 [실패] 안내. 거래가 없다는 뜻이 아니다."""
+    if not collected.first_failed:
+        return []
+    return [note('실패', f'다방이 실거래를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')]
 
 
 def _real_price(row: DabangRealPriceHistoryModel, *, area_kind: AreaKind = 'none') -> DabangRealPrice | None:
@@ -156,10 +177,13 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
     has_more = False
     received = unknown = dropped = 0
     page_size = _page_size(limit)
-    capped = False
+    capped = cut_short = first_failed = False
     for page in range(1, REAL_PRICE_MAX_PAGES + 1):
         fetched = fetch(page, page_size)
         if fetched is None:
+            # 첫 쪽이면 아무것도 못 받은 것이고, 아니면 앞 쪽이 더 있다고 한 채 끊긴 것이다 (`has_more` 가 앞 쪽 값으로 남는다)
+            first_failed = page == 1
+            cut_short = has_more
             break
         total = fetched.total if total is None else total
         dropped += fetched.dropped
@@ -176,7 +200,7 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
     else:
         # break 없이 쪽 상한까지 왔다: 마지막 쪽에서도 서버가 더 있다고 했고 limit 도 못 채웠다
         capped = True
-    return _Collected(prices, total, has_more, unknown, dropped, capped)
+    return _Collected(prices, total, has_more, unknown, dropped, capped, cut_short, first_failed)
 
 
 def get_real_prices(
@@ -213,7 +237,7 @@ def get_real_prices(
     collected = _collect(fetch, limit)
     if collected.dropped:
         notes.append(null_items_note('다방 실거래', collected.dropped))
-    notes += _more_note(collected, limit, years)
+    notes += _first_failed_note(collected) + _more_note(collected, limit, years)
     return DabangRealPriceResult(
         complex_id=complex_id,
         pyeong_id=space_seq,
@@ -224,8 +248,8 @@ def get_real_prices(
         total_approximate=False,
         returned=len(collected.prices),
         limit=limit,
-        has_more=collected.has_more,
-        items=collected.prices,
+        has_more=None if collected.first_failed else collected.has_more,
+        items=None if collected.first_failed else collected.prices,
         url=COMPLEX_URL.format(complex_id),
         notes=notes + ([SAME_AREA_PYEONG_TRADES_NOTE] if collected.prices else []) + _unknown_trade_note(collected.unknown),
     )
@@ -286,8 +310,8 @@ def get_listing_real_prices(
     매물을 확인한다 (없는 매물·단지 매물은 둘 다 빈 결과).
 
     Raises:
-        JibsaError: 매물이 없거나 단지 매물일 때 (NOT_FOUND), `trade` 없이 부르는데 다방이 매물의 거래 유형(searchType)을
-            알려 주지 않을 때 (UPSTREAM_ERROR).
+        JibsaError: 매물이 없거나 단지 매물일 때 (NOT_FOUND), 다방이 첫 화면·거래 목록 result 를 주지 않아 매물을 확인하지
+            못했거나 `trade` 없이 부르는데 매물의 거래 유형(searchType)을 알려 주지 않을 때 (UPSTREAM_ERROR).
     """
     from_month, to_month = period_months(years)
 
@@ -305,7 +329,14 @@ def get_listing_real_prices(
     init_trade: RealPriceTrade | None = None
     if trade is None:
         init = house_init()
-        if init is None or not init.is_known_listing:
+        if init is None:
+            # 없는 매물에도 첫 화면 result 는 오고 거래 유형·동·범위만 null 이라, result 가 null 이면 못 받은 것이다
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message=f'다방이 이 매물의 실거래 첫 화면을 주지 않았습니다: {listing_id}',
+                hint=UPSTREAM_MISSING_HINT,
+            )
+        if not init.is_known_listing:
             raise _listing_not_found(listing_id)
         init_trade = _init_trade(init)
         if init_trade is None:
@@ -331,6 +362,14 @@ def get_listing_real_prices(
         init_trade = _init_trade(init) if init is not None else None
     known = [model for model in (first, init) if model is not None and model.is_known_listing]
     if not known:
+        # 알려진 매물이 없는 것은 받은 결과가 모두 모르는 매물일 때만 없는 매물이다. 하나라도 result 가 null 이면 못 받은 것이다
+        # (이 자리에 오면 첫 화면은 이미 받으려 했다: 목록이 범위를 주면 그 목록이 알려진 매물이다)
+        if first is None or init is None:
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message=f'다방이 이 매물의 실거래 첫 화면이나 거래 목록을 주지 않았습니다: {listing_id}',
+                hint=UPSTREAM_MISSING_HINT,
+            )
         raise _listing_not_found(listing_id)
     # 범위는 거래 유형마다 다르다 (2026-11-13 리뷰·실측: 역삼동 월세 다세대 6ac9b09a…는 전월세 JIBUN 2건, 매매 DONG 585건).
     # 받은 목록(`history`)이 알려 주는 범위를 쓰고, `init` 의 범위는 매물의 거래 유형 것이라 그 유형을 찾을 때만 쓴다. 둘 다
@@ -355,7 +394,7 @@ def get_listing_real_prices(
     notes += scope_notes + _unknown_trade_note(collected.unknown)
     if collected.dropped:
         notes.append(null_items_note('다방 실거래', collected.dropped))
-    notes += _more_note(collected, limit, years)
+    notes += _first_failed_note(collected) + _more_note(collected, limit, years)
     return DabangRealPriceResult(
         listing_id=listing_id,
         trade_tab=trade,
@@ -366,8 +405,8 @@ def get_listing_real_prices(
         total_approximate=False,
         returned=len(collected.prices),
         limit=limit,
-        has_more=collected.has_more,
-        items=collected.prices,
+        has_more=None if collected.first_failed else collected.has_more,
+        items=None if collected.first_failed else collected.prices,
         url=LISTING_URL.format(listing_id),
         notes=notes,
     )

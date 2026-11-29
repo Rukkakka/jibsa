@@ -79,6 +79,6 @@ def get_trade_rankings(
         returned=len(rankings),
         limit=limit,
         has_more=has_more,
-        items=rankings,
+        items=None if unknown else rankings,
         notes=notes,
     )

@@ -238,7 +238,8 @@ class DabangPages(NamedTuple, Generic[T]):
     has_more: bool
     # 쪽 수 상한(`max_pages`)까지 받고도 limit 을 못 채웠는데 다방에 더 있는지 (`fetch_stop_notes`)
     capped: bool
-    # 앞 쪽이 hasMore 라 다음 쪽을 물었는데 다방이 결과(result null)를 주지 않아 멈췄는지 (`fetch_stop_notes`)
+    # 이어 받기이거나 둘째 쪽 이후라 앞 쪽이 hasMore 였는데, 다음 쪽을 물으니 다방이 결과(result null)를 주지 않아 멈췄는지
+    # (`fetch_stop_notes`). 새로 받기 시작한 첫 쪽이 None 인 것은 `failed` 다
     cut_short: bool
     # 다음에 물을 쪽과 그 쪽에서 건너뛸 칸. 쪽 중간에서 멈췄으면 그 쪽과 쓴 칸 수, 쪽을 다 썼으면 다음 쪽과 0
     page: int
@@ -251,6 +252,9 @@ class DabangPages(NamedTuple, Generic[T]):
     dropped: int = 0
     # 그중 다 쓴 쪽의 몫. 쪽 중간에서 멈춘 쪽은 이어 받을 때 같은 쪽을 다시 받아 그때 세므로 뺀다 (받은 칸 수를 셀 때)
     dropped_used: int = 0
+    # 새로 받기 시작한 첫 쪽(`page == 1 and skip == 0` 으로 부른 호출의 처음 물은 쪽)에 다방이 결과(result null)를 주지 않았는지.
+    # 다방은 0건이면 빈 목록을 주므로 이것은 없음이 아니라 못 받음이다 (2026-11-29 실측). `cut_short` 와 함께 서지 않는다
+    failed: bool = False
 
 
 def is_complex_type(property_type: str | None) -> bool:

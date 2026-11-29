@@ -6,6 +6,7 @@ from jibsa.core.listing import (
     Source,
     TradeType,
 )
+from jibsa.core.notes import UPDATE_MAYBE_NEEDED
 from jibsa.core.ratelimit import RateLimitedError
 from jibsa.providers.dabang.api.client import DABANG_WEB_URL
 from jibsa.providers.dabang.api.models.request.common import (
@@ -151,3 +152,5 @@ APARTMENT_TYPE: str = '아파트'
 OFFICETEL_TYPE: str = '오피스텔'
 # 단지가 있는 매물 유형. 상세 유형은 '오피스텔(분리형)' 처럼 뒤에 구조를 붙여 와서 앞부분으로 본다
 COMPLEX_PROPERTY_TYPES: tuple[str, ...] = (OFFICETEL_TYPE, APARTMENT_TYPE)
+# 다방이 응답 `result` 를 주지 않았을 때의 hint. 다방은 결과가 0건이어도 `result` 를 null 로 주지 않아 (2026-11-29 실측) null 은 '없음' 이 아니라 '못 받음' 이다
+UPSTREAM_MISSING_HINT: str = f'잠시 뒤 다시 시도하세요. 계속되면 다방 API 가 바뀐 것일 수 있어 {UPDATE_MAYBE_NEEDED}'

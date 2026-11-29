@@ -569,6 +569,6 @@
 | real-price | `trades` | `items` |  |
 | hot-places | `places` | `items` |  |
 | search sales | `presales` | `items` |  |
-| region-ranking·trending-complexes·trade-rankings | `rankings` | `items` | trending-complexes·trade-rankings 는 `total`·`limit`·`has_more` 새로 (다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `total`·`has_more` 가 `null` 이고 빈 항목을 빼고 읽었으면 `total` 이 `null`), 다방 순위를 `--limit` 으로 자르면 새 `[일부]` |
+| region-ranking·trending-complexes·trade-rankings | `rankings` | `items` | trending-complexes·trade-rankings 는 `total`·`limit`·`has_more` 새로 (다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 빈 항목을 빼고 읽었으면 `total` 이 `null`), 다방 순위를 `--limit` 으로 자르면 새 `[일부]`. region-ranking 도 첫 쪽부터 순위를 못 받으면 `items`·`total`·`has_more` 가 `null` 이고 `returned` 가 0 |
 | sale-schedule | `schedules` | `items` | `has_more` 새로. `total` 은 `--region` 을 주면 지역으로 거른 뒤 수 (거르다 멈췄으면 `null`) |
 | search locations | `regions`·`stations`·`universities`·`complexes`·`presales` | `regions.items`·`stations.items`·`universities.items`·`complexes.items`·`presales.items` | 종류마다 페이지 칸 여섯을 가진 작은 틀. 빈 항목을 빼고 읽은 종류의 `total` 은 `null` |

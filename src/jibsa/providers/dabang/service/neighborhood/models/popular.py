@@ -8,7 +8,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Page,
+    OptionalPage,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangListing,
@@ -29,12 +29,13 @@ class DabangRankedListing(DabangListing):
     ]
 
 
-class DabangPopularResult(Page[SerializeAsAny[Listing]]):
+class DabangPopularResult(OptionalPage[SerializeAsAny[Listing]]):
     """동 안 인기 매물.
 
     `total` 은 순위가 있는 매물 수 (고른 유형·거래 유형 안). `has_more` 는 순위가 더 있는지다.
 
-    `notes`: 제외·일부 안내
+    `notes`: 제외·일부 안내, 첫 쪽부터 다방이 인기 매물을 주지 않았다는 `[실패]` 안내 (그때 `items`·`has_more` 는 null 이다),
+    다음 쪽을 주지 않아 멈췄다는 `[일부]` 안내
     """
 
     model_config = ConfigDict(

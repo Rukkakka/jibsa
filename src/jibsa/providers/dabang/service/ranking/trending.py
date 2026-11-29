@@ -68,7 +68,7 @@ def get_watch_rankings(
         returned=len(rows),
         limit=limit,
         has_more=has_more,
-        items=[
+        items=None if unknown else [
             DabangWatchRanking(
                 rank=row.rank,
                 unit=unit,

@@ -4,6 +4,7 @@ from math import ceil
 
 from jibsa.core.korean import particle
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     more_hint,
     note,
     null_items_note,
@@ -70,8 +71,8 @@ def fetch_pages(
     칸이라 빈 쪽을 가를 때와 이어 받은 위치의 칸 수(`DabangPages.dropped_used`)에는 더한다.
 
     Args:
-        fetch: 쪽 번호 → 그 쪽. 결과가 없으면(`result` 가 null) None 이고 거기서 멈춘다 (has_more 는 그 전 값. 처음 물은 쪽이면
-            이어 받기인지).
+        fetch: 쪽 번호 → 그 쪽. 결과가 없으면(`result` 가 null) None 이고 거기서 멈춘다 (has_more 는 그 전 값). 이어 받은 첫 쪽이나
+            둘째 쪽 이후가 None 이면 잘린 것(`cut_short`), 새로 받은 첫 쪽이 None 이면 못 받은 것(`failed`)이다.
         limit: 받을 줄 수.
         page: 처음 물을 쪽. Defaults to 1.
         skip: 그 쪽에서 앞 결과가 이미 쓴 칸 수. Defaults to 0.
@@ -84,17 +85,19 @@ def fetch_pages(
     max_pages = 2 * ceil(max_limit / page_size)
     rows: list[T] = []
     total: int | None = None
-    # 이어 받는 위치(1쪽 처음이 아님)는 앞 결과가 다방에 더 있다고 했을 때만 만든다. 그래서 처음 물은 쪽이 None 이면 처음 부른
-    # 것은 끝(잘린 것이 아님)이고, 이어 받은 것은 잘린 것이다. 이어 받기도 같은 위치의 next 를 그대로 남겨 앞 결과의 안내와 맞춘다
+    # 이어 받는 위치(1쪽 처음이 아님)는 앞 결과가 다방에 더 있다고 했을 때만 만든다. 그래서 이어 받은 첫 쪽이 None 이면 잘린 것
+    # (`cut_short`)이고, 새로 받은 첫 쪽이 None 이면 못 받은 것(`failed`)이다. 다방은 0건이면 빈 목록을 줘 새로 받은 첫 쪽의
+    # None 이 없음이 아니다 (2026-11-29 실측). 이어 받기도 같은 위치의 next 를 그대로 남겨 앞 결과의 안내와 맞춘다
     # (2026-11-14 리뷰: 이어 받은 첫 쪽이 null 이면 next·안내 없이 '다 받았다' 로 끝났다)
     has_more = page > 1 or skip > 0
     capped = False
-    cut_short = False
+    cut_short = failed = False
     dropped = dropped_used = 0
     for _ in range(max_pages):
         got = fetch(page)
         if got is None:
             cut_short = has_more
+            failed = not has_more
             break
         if total is None:
             total = got.total
@@ -116,7 +119,7 @@ def fetch_pages(
             break
     else:
         capped = True
-    return DabangPages(rows, total, has_more, capped, cut_short, page, skip, page_size, max_pages, dropped, dropped_used)
+    return DabangPages(rows, total, has_more, capped, cut_short, page, skip, page_size, max_pages, dropped, dropped_used, failed)
 
 
 def fetch_stop_notes(
@@ -127,13 +130,15 @@ def fetch_stop_notes(
     cut_next: str = '다시 찾아 보세요',
     unit: str = '건',
 ) -> list[str]:
-    """`fetch_pages` 가 `limit` 을 못 채우고 멈췄는데 다방에 더 있을 때의 안내. 그렇지 않으면 빈 목록.
+    """`fetch_pages` 가 `limit` 을 못 채우고 멈췄는데 다방에 더 있을 때나 첫 쪽을 못 받았을 때의 안내. 그렇지 않으면 빈 목록.
 
     목록의 [일부] 안내(`limit_notes` 등)는 받은 수가 `limit` 보다 적으면 다 받은 것으로 보고 안내하지 않아, 그대로 두면 더
-    있는데 적게 받은 이유를 모른다 (2026-11-14 리뷰). 두 경우는 함께 일어나지 않는다.
+    있는데 적게 받은 이유를 모른다 (2026-11-14 리뷰). 세 경우는 함께 일어나지 않는다.
 
     - 쪽 수 상한(`pages.max_pages`)까지 받음 (`pages.capped`). 쪽이 `pages.page_size` 보다 짧게 와야 닿는다.
     - 앞 쪽이 hasMore 인데 다방이 다음 쪽 결과를 주지 않음(result null) (`pages.cut_short`).
+    - 새로 받기 시작한 첫 쪽에 다방이 결과를 주지 않음(result null) (`pages.failed`). 다방은 0건이면 빈 목록을 주므로 없음이
+      아니라 못 받음이다. 이때만 '[일부]' 가 아니라 '[실패]' 다.
 
     Args:
         pages: `fetch_pages` 가 받은 쪽 모음. 받은 수는 뺀 것까지 센 `len(pages.rows)` 다.
@@ -143,6 +148,8 @@ def fetch_stop_notes(
         unit: 세는 단위 (단지·분양·학교·핫플레이스는 '곳'). Defaults to '건'.
     """
     received = len(pages.rows)
+    if pages.failed:
+        return [note('실패', f'다방이 첫 쪽 결과를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')]
     if pages.capped:
         object_particle = particle(unit, '을/를')
         return [note(

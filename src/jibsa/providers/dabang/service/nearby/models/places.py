@@ -176,7 +176,10 @@ class DabangCarShareResult(BaseModel):
 
 
 class DabangNearby(Result):
-    """매물·단지·분양 둘레 교통과 가까운 시설."""
+    """매물·단지·분양 둘레 교통과 가까운 시설.
+
+    `notes`: 다방이 둘레 시설·교통을 주지 않아 해당 칸을 모른다는 [실패] 안내
+    """
 
     model_config = ConfigDict(
         extra='forbid',
@@ -199,8 +202,8 @@ class DabangNearby(Result):
         Field(description="분양 ID. target 이 '분양'일 때만 있다")
     ] = None
     stations: Annotated[
-        list[DabangNearbyStation],
-        Field(description='반경(station_radius_m) 안 지하철역, 가까운 순')
+        list[DabangNearbyStation] | None,
+        Field(description='반경(station_radius_m) 안 지하철역, 가까운 순. 다방이 둘레 교통을 주지 않으면 null(모름)')
     ]
     station_radius_m: Annotated[
         int | None,
@@ -215,17 +218,17 @@ class DabangNearby(Result):
         Field(description='버스 노선을 센 반경 (m)')
     ] = None
     nearest: Annotated[
-        list[DabangNearPlaces],
+        list[DabangNearPlaces] | None,
         Field(description=(
             f'종류마다 가까운 순 시설 {NEAR_PLACES_PER_TYPE}곳까지 (매물: 버스·편의점·카페·은행·관공서·치안, '
-            '단지·분양: 버스·마트·편의점·은행·약국·치안). 다방이 찾지 못한 종류는 없다'
+            '단지·분양: 버스·마트·편의점·은행·약국·치안). 다방이 찾지 못한 종류는 없다. 다방이 둘레 시설을 주지 않으면 null(모름)'
         ))
     ]
     schools: Annotated[
-        list[DabangNearPlaces],
+        list[DabangNearPlaces] | None,
         Field(description=(
             f'종류마다 가까운 순 어린이집·유치원·초·중·고등학교 {NEAR_PLACES_PER_TYPE}곳까지 (배정 학교가 아니다). '
-            '다방 범위 안에 없는 종류는 없다'
+            '다방 범위 안에 없는 종류는 없다. 다방이 둘레 시설을 주지 않으면 null(모름)'
         ))
     ]
     pet_places: Annotated[
