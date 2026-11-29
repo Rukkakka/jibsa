@@ -12,6 +12,7 @@ from jibsa.providers.dabang.api.models.request.nearby.station import (
     DabangMarkersCategoryV5RequestParameterModel,
 )
 from jibsa.providers.dabang.service.common.bbox import bbox_of
+from jibsa.providers.dabang.service.common.constants import UPSTREAM_MISSING_HINT
 from jibsa.providers.dabang.service.common.models import DabangPlace
 from jibsa.providers.dabang.service.common.text import manwon_from_text
 from jibsa.providers.dabang.service.nearby.constants import (
@@ -30,7 +31,8 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
     평균이다. 다방 원룸·투룸 목록(방 1~2개)으로 셈해 쓰리룸 이상은 없다.
 
     Raises:
-        JibsaError: 역이 아니거나 (INVALID_ARGUMENT), 다방이 그 역의 평균을 주지 않을 때 (NOT_FOUND).
+        JibsaError: 역이 아니거나 (INVALID_ARGUMENT), 다방이 그 역의 평균을 주지 않을 때 (NOT_FOUND), 다방이 지도 집계를
+            주지 않았을 때 (UPSTREAM_ERROR).
     """
     if place.kind != 'station' or place.place_id is None:
         raise JibsaError(
@@ -43,7 +45,10 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
         filters=DabangOneTwoFiltersModel(),
         bbox=bbox_of(*box_around(place.lat, place.lng, STATION_BOX_KM)),
     )).result
-    station = next((item for item in (result.subway_list if result else []) if item.id == place.place_id), None)
+    # 다방은 둘레에 매물이 없어도 result 를 null 로 주지 않아 (2026-11-29 실측: 바다 위 지도 집계도 빈 목록) null 은 '없음' 이 아니라 '못 받음' 이다
+    if result is None:
+        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 {place.name} 둘레 지도 집계를 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
+    station = next((item for item in result.subway_list if item.id == place.place_id), None)
     if station is None or station.average_price_list is None:
         raise JibsaError(
             code='NOT_FOUND',

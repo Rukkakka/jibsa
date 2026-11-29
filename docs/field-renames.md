@@ -1,6 +1,6 @@
 # 출력 칸 이름 바뀜 (옛 이름 → 새 이름)
 
-네 소스의 출력 칸 이름·모양을 용어집 하나로 맞추며 바뀐 칸 전부다 (CHANGELOG 의 같은 버전 "호환 깨짐" 항목). 옛 이름으로 칸을 읽던 프롬프트·스크립트·`--fields` 는 이 표대로 새 이름으로 바꾼다. 이름 규칙은 [출력 규약의 칸 이름 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/development/output-contract.md) 에 있다.
+네 소스의 출력 칸 이름·모양을 용어집 하나로 맞추고 출력 틀(`notes`·`result`)과 목록 칸 이름(`items`)을 통일하며 바뀐 칸 전부다 (CHANGELOG 의 같은 버전 "호환 깨짐" 항목). 옛 이름으로 칸을 읽던 프롬프트·스크립트·`--fields` 는 이 표대로 새 이름으로 바꾼다. 이름 규칙은 [출력 규약의 칸 이름 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/development/output-contract.md) 에 있다.
 
 ## 읽는 법
 
@@ -8,6 +8,7 @@
 - 거래별로 묶은 객체의 키는 영어 거래 낱말(`"sale"`=매매·`"jeonse"`=전세·`"wolse"`=월세·`"short_term"`=단기임대·`"yeonse"`=연세, 직방 탭 `"jeonse_wolse"`=전월세)이다. 매물 `trade_type` 값과 `--trade` 입력은 한국어 그대로다. 다방 `price-trend` 의 `trade_ranges` 안 기간 키는 `one_year`·`three_years` 다. 그 거래가 해당 없으면(매물 0건 등) 키가 없고, 모두 비면 `{}` 다.
 - 범위는 `{"lowest": …, "highest": …}` 객체다. 금액 범위의 두 끝 안에는 매물과 같은 금액 칸(`price_manwon`·`deposit_manwon`·`rent_manwon`)이 들어간다.
 - `{a,b}` 는 두 경로에 같은 규칙, `a + b` 는 칸이 둘로 나뉘거나 하나가 붙는다는 뜻이다.
+- 모든 출력의 맨 위는 `{"notes": [...], "result": {...}}` 이고 옛 맨 위 칸은 이제 `result` 안이다. 새 이름 열의 경로는 모두 `result` 아래다 (`notes` 는 안내가 없으면 `[]`, 예전에는 없으면 키가 없었다). 목록 결과는 `result` 맨 앞에 페이지 칸 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 가 늘 있고 목록은 `items` 맨 끝이다 ([결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)).
 
 ## 값 표기가 바뀐 칸
 
@@ -33,6 +34,9 @@
 | listing (네 소스) | `nearby_subways` | `nearby_stations` |  |
 | 모든 매물 목록(search listings*·--complex·catalog·popular-listings)·listing | `registered_at` | `registered_date` |  |
 | 모든 매물 목록·listing | `approved_at` | `approved_date` |  |
+| 모든 명령 | 맨 위의 결과 칸, 맨 위 `notes`(안내가 없으면 키 없음) | `result` 아래의 같은 칸, 맨 위 `notes`(없으면 `[]`) | 맨 위는 `notes` 와 `result` 둘. 감시·스크립트는 `result` 아래를 읽는다. 상세 결과는 `result` 안이 예전 모델 칸 그대로 |
+| 모든 목록 명령 | `total`·`returned`·`has_more`·`next`(명령마다 일부만 있었고 이름·위치가 달랐다) | `result.total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` | 여섯 칸이 늘 있다 (`total_approximate` 는 새 칸으로 `total` 이 대략의 수면 `true`). `limit` 은 `--limit` 값(옵션이 없으면 `null`), `next` 는 이어 받을 수 없으면 `null`. 순서는 페이지 칸 → 그 명령의 다른 칸 → `items` |
+| 모든 목록 명령 | `listings`·`complexes`·`trades`·`rankings`·`schools`·`places`·`presales`·`areas`·`regions`·`stations`·`neighborhoods`·`preschools`·`schedules` | `items` | 목록 칸 이름이 하나다. 아래 소스별 표에 명령마다 적었다 (`search locations` 는 칸 이름이 그대로이고 그 안에 `items` 가 있다). 주 목록이 아닌 보조 목록(직방 `catalog` 의 `public_prices`, 네이버 `real-price` 의 `price_per_pyeong_trades`·`nearby_trades`, 상세의 `pyeongs`·`schools` 등)은 그대로 |
 
 ## 직방
 
@@ -156,6 +160,13 @@
 | search locations | `approved_at` | `approved_date` |  |
 | search locations | `households` | `household_count` |  |
 | search locations | `property_type` | `complex_type` |  |
+| search listings room·apt·store·stay·--complex, catalog | `listings` | `items` | catalog 는 `limit` 이 늘 `null` |
+| search complexes | `complexes` | `items` |  |
+| search locations | `results` | `results.items` | `results` 가 페이지 칸 여섯을 가진 작은 틀이 됨. 잘리면 새 `[일부]` |
+| search locations | `complexes` | `complexes.items` | 같은 작은 틀 |
+| real-price | `trades` | `items` | `total` 이 새로 생김 (끝까지 받았으면 거래 수, 아니면 `null`) |
+| region-trades | `trades` | `items` |  |
+| region-ranking | `rankings` | `items` |  |
 
 ## 네이버
 
@@ -295,6 +306,12 @@
 | trend | `weekly` | `listing_count_trend.weeks` |  |
 | trend | `weekly` | `trade_count_trend.weeks` |  |
 | trend | `weekly` | `asking_price_per_pyeong.weeks` |  |
+| search listings (·--complex·--redevelopment) | `listings` | `items` |  |
+| search complexes | `complexes` | `items` | `has_more` 새로 (`[일부]` 와 같은 판정) |
+| search redevelopment | `areas` | `items` | `has_more` 새로 |
+| regions | `regions` | `items` | `total`(하위 지역 수, 빈 항목을 빼고 읽었으면 `null`)·`limit`(`null`)·`has_more`(`false`) 새로 |
+| real-price | `trades` | `items` | `total`·`has_more` 새로, `limit` 은 `null`. 더 오래된 거래가 남으면 새 `[일부]`, 주변 실거래 10건 안내는 `[일부]` 에서 `[참고]` |
+| school --complexes | `assigned_complexes.complexes` | `assigned_complexes.items` | `assigned_complexes` 가 페이지 칸 여섯을 가진 작은 틀이 됨 (`limit` 새로) |
 
 ## 당근
 
@@ -398,6 +415,20 @@
 | trending-complexes | `recent_sale_manwon` | `latest_trades.sale.price_manwon` | 모양 바뀜. 최근 매매 없음·0 은 `{}`, 모름은 `sale: null` |
 | trending-complexes | `region.name`(전체 이름) | `region.name`(가장 작은 단위 이름)·`region.sido`·`region.sigungu` | 뜻 바뀜 |
 | trending-complexes | `type` | `complex_type` |  |
+| search listings (동·지도·역·대학·단지), popular-listings | `listings` | `items` | 역·대학·단지의 `total` 은 끝까지 받았으면 받은 수, 더 있거나 빈 항목을 뺐거나 `--next` 로 이어 받으면 `null`(당근이 전체 수를 주지 않는다). 단지는 당근이 단지 매물 목록 자체를 주지 않으면 `items`·`total`·`has_more` 가 `null` 이고 `[실패]` |
+| search complexes | `complexes` | `items` | `total` 은 끝까지 받았으면 받은 수, 더 있거나 멈췄거나 빈 항목을 뺐으면 `null` |
+| real-price·region-real-price | `trades` | `items` | `total` 은 끝까지 받았으면 받은 거래 수, 더 있거나 멈췄거나 빈 항목을 뺐으면(거래 목록을 주지 않았을 때도) `null` |
+| school | `complexes` | `items` | `has_more` 새로 |
+| preschools | `preschools` | `items` | `total`(20곳이면 20)·`limit`(`null`)·`has_more`(`false`) 새로. 20곳 안내는 `[일부]` 에서 `[참고]` |
+| compare | `complexes` | `items` | `total`·`has_more`(`false`)·`limit`(`null`) 새로 |
+| nearby-complexes | `complexes` | `items` | `has_more` 새로. 같은 동 단지를 끝까지 받았으면 1200곳보다 많아도 `total` 은 기준 단지·기타 유형 단지를 뺀 그 수이고, 빈 항목을 빼고 읽었거나 2401자리가 꽉 찼으면 `total` 이 `null`, 1200곳보다 많으면 `has_more` 는 `true`, 꽉 찼는데 1200곳 이하면 `null` |
+| good-neighborhoods | `neighborhoods` | `items` | `total`·`has_more`·`limit` 새로. 빈 항목을 빼고 읽었으면 `total` 이 `null` |
+| trending-complexes | `complexes` | `items` | `total`·`has_more`·`limit` 새로. 빈 항목이면 `total` 이 `null` |
+| search commute | `stations` | `items` | 바깥 `items` 가 역이고 역마다 `items` 가 매물 |
+| search commute | 역마다 `listings` | 역마다 `items` | 역마다 페이지 칸(`total`(끝까지 받았으면 그 역에서 받은 수, 더 있거나 빈 항목을 뺐으면 `null`)·`returned`·`limit`·`has_more`)이 붙음 |
+| search commute | `reachable_station_count` | `total` | 갈 수 있는 역 수 (빈 항목을 빼고 읽었으면 `null`) |
+| search commute | `returned`(역별 매물 수의 합) | `listing_count` | 바깥 `returned` 는 이제 찾아본 역 수. 역이 10곳보다 많으면 `has_more` 가 `true` 이고 안내 `[범위]` 가 `[일부]` 로 바뀜 |
+| search locations | `regions`·`stations`·`universities`·`schools`·`complexes` | `regions.items`·`stations.items`·`universities.items`·`schools.items`·`complexes.items` | 칸마다 페이지 칸 여섯을 가진 작은 틀 (좌표 검색의 `regions` 도). 실패한 칸은 `null`. 빈 항목을 빼고 읽은 칸의 `total` 은 `null`, 단지 칸은 끝까지 받았으면 받은 수. 대학 후보 100곳 안내는 `[일부]` 에서 `[참고]` |
 
 ## 다방
 
@@ -532,3 +563,12 @@
 | trade-rankings | `trade` | `trade_type` |  |
 | trade-rankings | `years` | `occupancy_years` |  |
 | trending-complexes | `view_count` | `viewer_count` |  |
+| search listings room·villa·officetel·apt·--complex, popular-listings | `listings` | `items` |  |
+| search complexes | `complexes` | `items` |  |
+| search schools | `schools` | `items` |  |
+| real-price | `trades` | `items` |  |
+| hot-places | `places` | `items` |  |
+| search sales | `presales` | `items` |  |
+| region-ranking·trending-complexes·trade-rankings | `rankings` | `items` | trending-complexes·trade-rankings 는 `total`·`limit`·`has_more` 새로 (다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 빈 항목을 빼고 읽었으면 `total` 이 `null`), 다방 순위를 `--limit` 으로 자르면 새 `[일부]`. region-ranking 도 첫 쪽부터 순위를 못 받으면 `items`·`total`·`has_more` 가 `null` 이고 `returned` 가 0 |
+| sale-schedule | `schedules` | `items` | `has_more` 새로. `total` 은 `--region` 을 주면 지역으로 거른 뒤 수 (거르다 멈췄으면 `null`) |
+| search locations | `regions`·`stations`·`universities`·`complexes`·`presales` | `regions.items`·`stations.items`·`universities.items`·`complexes.items`·`presales.items` | 종류마다 페이지 칸 여섯을 가진 작은 틀. 빈 항목을 빼고 읽은 종류의 `total` 은 `null` |

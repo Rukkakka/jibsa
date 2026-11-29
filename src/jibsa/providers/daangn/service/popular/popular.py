@@ -71,25 +71,32 @@ def list_popular_listings(
         if listing is not None:
             listings.append(listing_as(DaangnRankedListing, listing, rank=None if dropped else rank))
             shown.append(article)
+    # 서버가 순위를 limit 건에서 잘라 주므로 limit 건을 다 받았으면 뒤 순위가 남아 있다 (2026-10-14 실측: 역삼동
+    # --limit 30 에서 30건을 받고 1건을 빼자 '더 조회할 매물이 없습니다' 라고 했다). 웹 순위 끝(30위)까지 받았으면 더 없다.
+    # `[일부]` 안내(`listing_budget_notes`)와 `has_more` 가 같은 값을 쓴다
+    has_more = len(articles) + dropped >= limit and limit < POPULAR_MAX_LIMIT
     return DaangnPopularListingsResult(
         region=region,
+        # 더 있을 수 있거나 빈 항목을 뺐으면 순위 수를 알 수 없다
+        total=None if has_more or dropped else len(articles),
+        total_approximate=False,
         returned=len(listings),
-        listings=listings,
+        limit=limit,
+        has_more=has_more,
+        items=listings,
         # 순위 범위는 동이 속한 구다. 세종은 시·군·구가 없어(sigungu '') 그 동 안에서만 매긴다 (2026-10-11 실측: 새롬동 7건·
         # 아름동 4건·반곡동 1건·소담동 0건이 모두 그 동 매물. 자곡동은 강남구 다른 동 매물 28건)
         notes=[
             note('범위', f'순위는 {region.sigungu} 전체 조회수 기준입니다') if region.sigungu
             else note('범위', f'구가 없는 지역이라 순위는 {region.dong} 안 조회수 기준입니다')
         ]
-        # 서버가 순위를 limit 건에서 잘라 주므로 limit 건을 다 받았으면 뒤 순위가 남아 있다 (2026-10-14 실측: 역삼동
-        # --limit 30 에서 30건을 받고 1건을 빼자 '더 조회할 매물이 없습니다' 라고 했다)
         + listing_budget_notes(
             limit, len(articles) + dropped, len(listings), max_limit=POPULAR_MAX_LIMIT,
-            has_more=len(articles) + dropped >= limit and limit < POPULAR_MAX_LIMIT, narrow=None, dropped=dropped,
+            has_more=has_more, narrow=None, dropped=dropped,
         )
         # 아는 거래(매매·전세·월세·단기임대·연세)가 없는 매물만 빠진다. 예전에는 연세를 빼 제주 순위가 크게 비었다 (2026-11-12 실측:
         # 연동 30위 중 12건이 연세만 있어 빠졌다)
         + no_trade_notes(articles)
         + complex_building_notes(shown)
-        + ([null_items_note('당근 인기 매물', dropped, ('rank',))] if dropped else []),
+        + ([null_items_note('당근 인기 매물', dropped, ('rank', 'total'))] if dropped else []),
     )

@@ -173,7 +173,8 @@ def search_sales(
     # 역·대학·좌표(place)는 반경 사각형이라 반경을, 동은 지역을 좁히라고 한다
     notes += _sale_list_notes(pages, limit, in_box=True, narrow_end='반경' if place is not None else '지역')
     return DabangSaleListResult(
-        scope=scope_name, total=pages.total, returned=len(sales), has_more=pages.has_more, presales=sales, notes=notes,
+        scope=scope_name, total=pages.total, total_approximate=True, returned=len(sales), limit=limit,
+        has_more=None if pages.failed else pages.has_more, items=None if pages.failed else sales, notes=notes,
     )
 
 
@@ -208,8 +209,8 @@ def _search_region_sales(
         notes.append(note('제외', f'다방 추천 칸(features) {recommended}곳은 웹 분양 목록에 없어 넣지 않았습니다'))
     notes += _sale_list_notes(pages, limit, in_box=False, narrow_end='지역')
     return DabangSaleListResult(
-        scope=scope.name if scope.kind == 'national' else f'{scope.name} 안', total=pages.total, returned=len(pages.rows),
-        has_more=pages.has_more, presales=[
+        scope=scope.name if scope.kind == 'national' else f'{scope.name} 안', total=pages.total, total_approximate=False, returned=len(pages.rows),
+        limit=limit, has_more=pages.has_more, items=[
             DabangSaleSummary(
                 presale_id=item.id, name=item.building_name, **in_lots_fields(item), next_schedule=item.title, url=SALE_URL.format(item.id),
             )

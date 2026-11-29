@@ -26,6 +26,7 @@ from jibsa.providers.naver.service.common.models import (
     PageScan,
 )
 from jibsa.providers.naver.service.common.paging import (
+    has_more_results,
     pagination_notes,
     scan_null_items_notes,
     scan_pages,
@@ -102,14 +103,19 @@ def list_redevelopment_articles(
         keep_unread_dates(held.get(listing.id, ()))
     notes += group_sort_notes(sort_type, result)
     # 구역 하나라 지역 대신 구역 매물의 조건만 좁히라고 한다 (단지 매물과 같다)
+    stalled = scan.stopped_short(resumed=False)
+    # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
+    has_more = has_more_results(
+        scan.total, limit, scan.received, truncated=scan.truncated, stalled=stalled, exhausted=scan.exhausted,
+    )
     notes += pagination_notes(
         scan.total, len(result), limit, scan.received, truncated=scan.truncated, null_items=scan.null_items,
-        stalled=scan.stopped_short(resumed=False), exhausted=scan.exhausted, narrow='거래 유형·가격 조건',
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, narrow='거래 유형·가격 조건',
     )
     notes += scan_null_items_notes(scan, '네이버 재개발 구역 매물')
-    # 재개발 구역 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. 멈췄어도 네이버가 센 수를 다 받았으면 false,
-    # 덜 받았으면 [일부] 안내와 같게 true 다 (단지 매물과 같다, 2026-11-24 리뷰)
+    # 재개발 구역 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. [일부] 안내와 같은 판정이다 (단지 매물과 같다)
     return NaverListingsResult(
-        total=scan.total, returned=len(result), has_more=scan.cursor is not None or scan.stopped_short(resumed=False), listings=result,
+        total=scan.total, total_approximate=False, returned=len(result), limit=limit,
+        has_more=has_more, items=result,
         notes=notes,
     )

@@ -3,7 +3,10 @@
 from collections.abc import Callable
 
 from jibsa.core.listing import listing_as
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    note,
+    null_items_note,
+)
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.common import is_empty_property_filter
 from jibsa.providers.daangn.api.models.request.search.around import (
@@ -55,7 +58,9 @@ class _AroundListings(NamedTuple):
     """역·대학 주변 목록에서 한 번 받은 매물 (`_around_listings`)."""
 
     converted: list[tuple[DaangnArticleModel, DaangnNearbyListing]]
-    has_more: bool
+    has_more: bool | None
+    # 조건에 맞는 전체 수. 처음부터 끝까지 받았고 빈 항목을 빼지 않았을 때만 받은 서로 다른 매물 수, 아니면 None (`_around_listings`)
+    total: int | None
     next_position: dict[str, Any] | None
     notes: list[str]
 
@@ -78,9 +83,13 @@ def _around_listings(
     있다. 받은 매물이 없으면 묻지 않는다. `region`·`sidos` 는 앞 결과가 찾은 동과 시·도다 (주면 다시 찾지 않는다). 예전에는 두
     검색이 이 흐름을 따로 두었다 (2026-11-12 리뷰).
     """
-    edge_notes: list[str] = []
-    edges, has_more, cursor, stopped, _ = connection_edges(fetch, limit, STATION_PAGE_SIZE, after=after, notes=edge_notes)
+    edges, has_more, cursor, stopped, null_edges, unpaged = connection_edges(fetch, limit, STATION_PAGE_SIZE, after=after)
     articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이다
+    empty = null_edges + len(edges) - len(articles)
+    edge_notes = [null_items_note('당근 매물', empty, ('total',))] if empty else []
+    # 당근은 전체 수를 주지 않는다. 이어 받기(--next)는 앞 쪽 수를 모르고, 빈 항목을 뺐거나 끝까지 받지 못했어도 모른다
+    complete = after is None and not (has_more or stopped or unpaged or empty)
     if region is None and articles:
         region = region_or_none(client, *center)
     sido_cache = sido_cache_from_rows(sidos)
@@ -89,13 +98,14 @@ def _around_listings(
     return _AroundListings(
         converted=converted,
         has_more=has_more,
+        total=len({article.original_id for article in articles}) if complete else None,
         next_position=(
             {'after': cursor, 'region': region.model_dump() if region else None, 'sidos': sido_cache_rows(sido_cache)}
             if resumable else None
         ),
         notes=edge_notes + listing_notes(
             limit, articles, [article for article, _ in converted],
-            has_more=has_more, resumable=resumable, resumed=after is not None, stopped=stopped,
+            has_more=has_more, resumable=resumable, resumed=after is not None, stopped=stopped, dropped=empty,
         ),
     )
 
@@ -149,10 +159,13 @@ def search_station(
     ]
     return DaangnStationSearchResult(
         region=station,
+        total=found.total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=found.has_more,
         next_position=found.next_position,
-        listings=listings,
+        items=listings,
         notes=found.notes,
     )
 
@@ -206,10 +219,13 @@ def search_university(
     )
     return DaangnUniversitySearchResult(
         region=university,
+        total=found.total,
+        total_approximate=False,
         returned=len(found.converted),
+        limit=limit,
         has_more=found.has_more,
         next_position=found.next_position,
-        listings=[listing for _, listing in found.converted],
+        items=[listing for _, listing in found.converted],
         notes=(
             # 범위 안내는 다른 검색처럼 첫 결과에만 붙인다 (이어 받기는 같은 조건이다)
             (

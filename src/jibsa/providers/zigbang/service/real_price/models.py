@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Result,
+    Page,
     with_floor_number,
 )
 
@@ -167,10 +167,18 @@ class ZigbangRealPrice(BaseModel):
         return data
 
 
-class ZigbangRealPriceResult(Result):
+class ZigbangRealPriceResult(Page[ZigbangRealPrice]):
     """아파트 단지 실거래 내역.
 
-    `notes`: 전월세를 넘겨 본 범위 안내. CLI 가 결과 위에 붙인다
+    `total` 은 고른 거래 유형·평형의 실거래 수다 (`--limit` 으로 자르기 전). 직방이 다음 쪽이 없다고 할 때까지 받았을 때만 세고,
+    다음 쪽이 남았거나(쪽 수 상한, 다음이 있다면서 빈 쪽) 다음 쪽 여부를 모르거나 빈 항목을 빼고 읽었거나 거래 유형을 읽지 못한
+    거래가 있으면 null 이다. `has_more` 는 직방이 다음 쪽이 있다고 했거나 받은 거래가 `--limit` 보다 많으면 true 다. 마지막으로 받은
+    쪽에 직방이 다음 쪽 여부(`hasNext`)를 주지 않았으면 모름(null)이고 `[참고]` 로 알린다 (2026-11-28 실측: 첫 쪽·끝을 넘긴 쪽 모두
+    hasNext 를 줘, 빠지면 응답이 바뀐 것이다).
+
+    `notes`: 전세·월세를 함께 받아 최근 몇 건 중에서 골랐는지(`[참고]`), 매매와 전월세를 합친 목록이라는 것(`[참고]`, `--trade 전체`),
+    끝까지 받았다는 것(`[참고]`), 더 있다는 것(`[일부]`, `--limit` 을 늘리라거나 직방에서 보라고), 거래 유형을 읽지 못하거나 빈 항목이라
+    뺀 거래(`[제외]`). CLI 가 결과 위에 붙인다
     """
 
     model_config = ConfigDict(
@@ -189,18 +197,6 @@ class ZigbangRealPriceResult(Result):
         int | None,
         Field(description='평형 ID. null 이면 전체 평형')
     ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 거래 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 오래된 거래가 더 있는지')
-    ]
-    trades: Annotated[
-        list[ZigbangRealPrice],
-        Field(description='최근 계약 순 실거래')
-    ]
     url: Annotated[
         str,
         Field(description='단지 페이지 URL (시세 추이는 `jibsa zigbang price-trend <complex_id>` 로 본다)')

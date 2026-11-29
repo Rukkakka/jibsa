@@ -3,6 +3,7 @@
 from jibsa.core.errors import JibsaError
 from jibsa.core.listing import Listing
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -90,7 +91,13 @@ def list_complex_listings(
     received: list[DaangnArticleModel] = []
     # 서버는 빈 edge(null)도 한 자리로 세므로 빼고 읽은 수를 받은 자리에 더한다
     null_edges = 0
-    has_more = False
+    # edge 는 있는데 node 가 null 인 수. 같은 빈 항목이라 안내와 전체 수에서 null_edges 와 함께 센다
+    empty_nodes = 0
+    # 단지의 매물 목록(articles) 자체가 null 로 온 쪽이 있었는지. 이어 받은 쪽의 null 은 stalled_page 가 먼저 잡아 멈추므로 첫 쪽만 해당한다.
+    # 0건(items [])이 아니라 모름이라 아래에서 items 를 null 로 내고 끝낸다
+    connection_missing = False
+    # None 은 첫 쪽의 페이지 정보가 null 이라 더 있는지 모르는 것이다 (2026-11-28 리뷰)
+    has_more: bool | None = False
     stopped = False
     page_capped = False
     for _ in range(COMPLEX_LISTINGS_MAX_PAGES):
@@ -115,7 +122,11 @@ def list_complex_listings(
         if connection:
             null_edges += connection.null_items('edges')
             inspected += len(connection.edges) + connection.null_items('edges')
+        else:
+            connection_missing = True
         articles = [edge.node for edge in connection.edges if edge.node] if connection else []
+        if connection:
+            empty_nodes += len(connection.edges) - len(articles)
         received_ids.update(article.original_id for article in articles)
         received += articles
         for article in articles:
@@ -127,7 +138,12 @@ def list_complex_listings(
                 matched.append((article, trade))
         page_info = connection.page_info if connection else None
         # 서버가 first 보다 많이 주면 자른 만큼을 '더 있음' 으로 센다 (COMPLEX_PAGE_SIZE 주석)
-        has_more = bool(page_info and page_info.has_next_page) or len(matched) > limit
+        if len(matched) > limit:
+            has_more = True
+        elif page_info is None:
+            has_more = None
+        else:
+            has_more = bool(page_info.has_next_page)
         if inspected >= limit or not has_more or page_info is None:
             break
         # 다음 페이지가 있다면서 빈 쪽을 주거나 커서가 없거나 되풀이되면 멈춘다 (next_cursor). --limit 을 늘려도 더 받지 못하니
@@ -147,6 +163,21 @@ def list_complex_listings(
         # break 없이 끝났으면 쪽 상한에 닿은 것이다. 닿기 전 끝 조건(--limit 만큼 받음·다음 없음·pageInfo 없음)은 모두 break 다
         page_capped = True
 
+    if connection_missing:
+        # 단지의 매물 목록을 주지 않은 것은 매물이 0건인 것이 아니라 모름이다 (연결은 있고 edges 만 빈 것과 다르다). 매물 변환·
+        # 예산 안내를 거치지 않고 items 를 null 로 내며, 단지 실거래(`real_price/complex.py`)와 같게 [실패] 한 줄만 알린다
+        return DaangnComplexListingsResult(
+            complex_id=str(complex_id),
+            total=None,
+            total_approximate=False,
+            returned=0,
+            limit=limit,
+            has_more=None,
+            items=None,
+            url=COMPLEX_URL.format(complex_id),
+            notes=[note('실패', f'당근이 이 단지의 매물 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')],
+        )
+
     # 카드에는 시·도가 없어 단지가 있는 동을 지역 검색으로 한 번 채운다 (with_sido)
     sido_cache: dict[tuple[str, str], str | None] = {}
     listings: list[Listing] = []
@@ -156,15 +187,24 @@ def list_complex_listings(
         if listing is not None:
             listings.append(listing)
             shown.append(article)
+    # 끝까지 받았고(더 없음·멈춤·쪽 상한 없음) 빈 항목·빈 목록도 없을 때만 받은 서로 다른 매물 수(거래 불가·거래 조건 안 맞음 포함)가 전체 수다.
+    # 마지막 쪽 페이지 정보가 없어 끝낸 것(첫 쪽만 해당. 이어 받은 쪽은 stalled_page 가 먼저 잡는다)은 서버가 끝이라고 한 것이 아니라 모름이다
+    total = (
+        None if has_more or stopped or page_capped or null_edges or empty_nodes or page_info is None
+        else len(received_ids)
+    )
     return DaangnComplexListingsResult(
         complex_id=str(complex_id),
+        total=total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         url=COMPLEX_URL.format(complex_id),
         notes=listing_budget_notes(
             limit, inspected, len(listings), max_limit=LISTING_MAX_LIMIT, has_more=has_more, narrow='조건',
-            eligible=len(matched), narrowable=not (stopped or page_capped), dropped=null_edges,
+            eligible=len(matched), narrowable=not (stopped or page_capped), dropped=null_edges + empty_nodes,
         )
             + no_trade_notes(received)
             + (
@@ -180,5 +220,5 @@ def list_complex_listings(
                 if page_capped else []
             )
             + complex_building_notes(shown)
-            + ([null_items_note('당근 단지 매물', null_edges)] if null_edges else []),
+            + ([null_items_note('당근 단지 매물', null_edges + empty_nodes, ('total',))] if null_edges or empty_nodes else []),
     )

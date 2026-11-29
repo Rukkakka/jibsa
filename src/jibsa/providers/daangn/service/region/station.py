@@ -55,19 +55,22 @@ def same_station_notes(station: DaangnStation) -> list[str]:
     )]
 
 
-def search_stations(client: DaangnClient, query: str) -> list[DaangnSubwayStationPoiModel]:
-    """역 이름 앞부분이 같은 역 (`searchSubwayStationPois`, 요청 1회). 웹 검색창의 지하철 칸이다. '역' 을 떼고 묻는다.
+def search_stations_counted(client: DaangnClient, query: str) -> tuple[list[DaangnSubwayStationPoiModel], int]:
+    """역 이름이 들어간 역과 빼고 읽은 빈 항목 수 (`searchSubwayStationPois`, 요청 1회). 웹 검색창의 지하철 칸이다. '역' 을 떼고 묻는다.
 
     검색어가 '역' 하나면 떼지 않고 그대로 묻는다. 떼면 빈 검색어가 요청 모델의 최소 길이에 걸려 `ValueError` 가 되고,
     `search locations` 가 이것을 응답 형식이 바뀐 실패로 알렸다 (2026-11-12 리뷰). 당근은 '역' 에 역을 주지 않아 빈 칸이다
     (같은 날 실측).
+
+    응답 모델이 역 목록의 null 원소를 빼고 그 수를 센다. 역 수를 세는 `search locations` 가 그 수로 전체 수를 모른다고 알린다.
     """
     response = client.run_request_search_subway_station_pois(
         DaangnSearchSubwayStationPoisRequestPayloadModel(
             input=DaangnQueryInputModel(query=query.removesuffix('역') or query),
         )
     )
-    return unwrap_graphql(response, response.data.search_subway_station_pois if response.data else None, '역 검색', conditions=False)
+    stations = unwrap_graphql(response, response.data.search_subway_station_pois if response.data else None, '역 검색', conditions=False)
+    return stations, (response.data.null_items('search_subway_station_pois') if response.data else 0)
 
 
 def station_label(station: DaangnSubwayStationPoiModel) -> str:
@@ -105,7 +108,8 @@ def station_argument(name: str) -> str:
 def find_station(client: DaangnClient, name: str) -> DaangnStation | None:
     """이름이 지하철역이면 그 역을 돌려준다 (`searchSubwayStationPois`). 이름이 정확히 같은 역만 본다.
 
-    역 검색은 앞부분이 같은 역을 모두 주므로 ('강남' → 강남구청, 강남대), '역' 을 뗀 이름이 같은 역만 고른다.
+    역 검색은 이름이 들어간 역까지 주므로 ('강남' → 강남구청, 강남대), '역' 을 뗀 이름이 같은 역만 고른다. 50곳까지만 주지만
+    이름이 똑같은 역을 맨 앞에 줘 한도에 걸려 놓치지 않는다 (2026-11-29 실측: '서울'·'부산' 은 50곳이 차도 첫째가 그 역).
     같은 이름의 역이 여러 곳이면 (2026-10-11 실측: 양평 → 경의중앙선·서울5호선, 중앙 → 서울4호선·부산1호선) 처음 것을
     쓰고 (당근 웹 역 화면도 이름이 같은 첫 역으로 연다) 다른 역을 `others` 에 담는다. 노선을 붙여 주면
     ('서울5호선 양평역', 같은 이름 역 안내의 이름 그대로) 그 노선이 다 있는 역만 본다.
@@ -121,7 +125,7 @@ def find_station(client: DaangnClient, name: str) -> DaangnStation | None:
     if not query:
         return None
     wanted = [line for word in line_words for line in word.split('·') if line]
-    stations = search_stations(client, query)
+    stations, _ = search_stations_counted(client, query)
     same = [
         station for station in stations
         if station.station_name == query and all(line in station.line_names for line in wanted)

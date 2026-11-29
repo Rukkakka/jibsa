@@ -11,7 +11,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Result,
+    OptionalPage,
 )
 from jibsa.providers.dabang.api.models.request.common import DabangBboxModel
 from jibsa.providers.dabang.service.common.models import (
@@ -54,10 +54,13 @@ class DabangListPosition(BaseModel):
     ] = None
 
 
-class DabangSearchResult(Result):
+class DabangSearchResult(OptionalPage[SerializeAsAny[Listing]]):
     """매물 검색 결과.
 
-    `notes`: 범위·제외·일부 안내. CLI 가 결과 위에 붙인다
+    `total` 은 다방이 센 범위 안 매물 수 (limit·jibsa 제외 전). 반경·아파트 동 검색은 반경·동을 덮는 사각형 안의 수라 `total_approximate` 가 true 다.
+    `has_more` 는 같은 조건으로 더 받을 매물이 있는지다. 있으면 CLI 가 이어 받기 표(`next`)를 붙인다.
+
+    `notes`: 범위·제외·일부 안내. CLI 가 결과 위에 붙인다. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """
 
     model_config = ConfigDict(
@@ -76,26 +79,10 @@ class DabangSearchResult(Result):
         float | None,
         Field(description='반경 (km). 역·좌표·--radius 검색만')
     ] = None
-    total: Annotated[
-        int | None,
-        Field(description='다방이 센 범위 안 매물 수 (limit·jibsa 제외 전). 반경·아파트 동 검색은 반경·동을 덮는 사각형 안의 수다')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='같은 조건으로 더 받을 매물이 있는지. 있으면 CLI 가 이어 받기 표(next)를 붙인다')
-    ] = False
     next_position: Annotated[
         DabangListPosition | None,
         Field(exclude=True, description='이어 받을 위치 (다음 쪽 번호·그 쪽에서 쓴 칸·받은 수). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        list[SerializeAsAny[Listing]],
-        Field(description='다방 목록 순 매물')
-    ]
 
     @model_serializer(mode='wrap')
     def drop_unused_radius(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

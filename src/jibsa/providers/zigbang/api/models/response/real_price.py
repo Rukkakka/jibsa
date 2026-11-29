@@ -103,9 +103,9 @@ class ZigbangDanjisRtPricesResponseModel(ZigbangBaseResponseModel):
         Field(description='이번 쪽의 실거래', alias='data')
     ] = []
     has_next: Annotated[
-        bool,
-        Field(description='다음 쪽이 있는지', alias='hasNext')
-    ] = False
+        bool | None,
+        Field(description='다음 쪽이 있는지. 직방이 주지 않으면 모름(None). 2026-11-28 실측: 첫 쪽(true)·끝을 넘긴 쪽(false) 모두 준다', alias='hasNext')
+    ] = None
     pyeongs: Annotated[
         dict[str, list[ZigbangRoomTypeTitleModel]],
         Field(description='단지의 평형 ID → 평형 이름. 평형을 지정해도 단지 전체가 오고, 없는 단지면 비어 있다', alias='areaInfos')

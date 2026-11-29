@@ -7,7 +7,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    OptionalPage,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangPlace,
@@ -43,10 +43,10 @@ class DabangHotPlace(BaseModel):
     ]
 
 
-class DabangHotPlacesResult(Result):
+class DabangHotPlacesResult(OptionalPage[DabangHotPlace]):
     """동 안 핫플레이스.
 
-    `notes`: 일부 안내
+    `notes`: 일부 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """
 
     model_config = ConfigDict(
@@ -69,19 +69,3 @@ class DabangHotPlacesResult(Result):
         str | None,
         Field(description='다방 기준 달 (YYYY-MM)')
     ] = None
-    total: Annotated[
-        int | None,
-        Field(description='전체 수')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 있는지')
-    ] = False
-    places: Annotated[
-        list[DabangHotPlace],
-        Field(description='다방 목록 순 식당')
-    ]

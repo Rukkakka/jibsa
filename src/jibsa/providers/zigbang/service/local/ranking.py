@@ -44,6 +44,7 @@ from jibsa.providers.zigbang.service.local.common import (
 from jibsa.providers.zigbang.service.local.constants import (
     DEFAULT_RANKING_LIMIT,
     RANK_FIELDS_BY_SORT,
+    RANKING_COUNT_CAP,
     RANKING_MAX_RANKS,
     RANKING_PAGE_SIZE,
     SORT_ONLY_FIELDS,
@@ -248,9 +249,11 @@ def get_region_ranking(
         end_date=read_date(pages.first.end_date, '집계 끝 날짜'),
         updated_at=updated_at,
         total=total,
+        total_approximate=total is not None and total >= RANKING_COUNT_CAP,
         returned=len(rankings),
+        limit=limit,
         has_more=has_more,
-        rankings=rankings,
+        items=rankings,
         notes=notes,
         not_applicable=frozenset(
             ({'start_date'} if sort_type not in SORTS_WITH_START_DATE else set())

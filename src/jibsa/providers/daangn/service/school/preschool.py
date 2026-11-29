@@ -43,7 +43,7 @@ def list_preschools(client: DaangnClient, complex_id: int) -> DaangnPreschoolsRe
 
     당근 웹은 범위 안 시설을 지도에 띄우던 쿼리(`EducationPoiLayerQuery`)를 없애고 단지마다 근처 시설 목록만 준다
     (2026-11-10 번들 대조). 당근은 단지에서 1km 안을 가까운 순으로 20곳까지 주고(`PRESCHOOL_SERVER_MAX`), 20곳을 받으면
-    더 있을 수 있어 [일부] 로 알린다. 출력 순서가 거리 순이 아니라 잘린 것이 결과만으로는 보이지 않는다. 순서는 웹처럼 이 단지 주민이 많이 다니는 곳 먼저, 같으면 가까운 곳 먼저다. 거리도 웹처럼 학군 정보의 단지 좌표(없으면
+    더 있을 수 있다고 [참고] 로 알린다 (더 받을 길이 없어 `has_more` 는 false). 출력 순서가 거리 순이 아니라 잘린 것이 결과만으로는 보이지 않는다. 순서는 웹처럼 이 단지 주민이 많이 다니는 곳 먼저, 같으면 가까운 곳 먼저다. 거리도 웹처럼 학군 정보의 단지 좌표(없으면
     단지 좌표)에서 시설까지 직선거리다. 어린이집·유치원 구분은 오지 않는다.
 
     Raises:
@@ -91,17 +91,25 @@ def list_preschools(client: DaangnClient, complex_id: int) -> DaangnPreschoolsRe
     elif not preschools and not dropped:
         notes.append(note('참고', f'당근에 이 단지에서 {PRESCHOOL_SERVER_RADIUS_KM:g}km 안 어린이집·유치원이 없습니다'))
     elif len(preschools) + dropped >= PRESCHOOL_SERVER_MAX:
+        # 당근이 더 주지 않는 API 한도라 has_more 는 false 이고 [일부] 가 아니라 [참고] 다
         notes.append(note(
-            '일부',
+            '참고',
             f'당근은 단지에서 {PRESCHOOL_SERVER_RADIUS_KM:g}km 안의 어린이집·유치원을 가까운 순으로 {PRESCHOOL_SERVER_MAX}곳까지만 '
             '줍니다. 더 먼 시설은 당근에 목록이 없습니다',
         ))
     if dropped:
-        notes.append(null_items_note('당근 어린이집·유치원', dropped))
+        notes.append(null_items_note('당근 어린이집·유치원', dropped, ('total',)))
     return DaangnPreschoolsResult(
         complex_id=str(complex_id),
+        # 빈 항목을 빼고 읽었으면 시설 수를 알 수 없다
+        total=len(preschools) if nearby is not None and not dropped else None,
+        total_approximate=False,
         returned=len(preschools),
-        preschools=preschools if nearby is not None else None,
+        limit=None,
+        # 리뷰 오탐 (2026-11-28): 20곳이 당근 API 의 끝이다. 요청에 받을 수·다음 쪽 인자가 없고(complexId 하나) 당근이 늘 20곳까지 준다.
+        # 당근이 더 주지 않는 한도라 has_more 는 false 이고 꽉 차도 total 은 받은 수다 (jibsa 가 정한 상한인 nearby-complexes 1200곳과 다른 까닭)
+        has_more=False if nearby is not None else None,
+        items=preschools if nearby is not None else None,
         url=COMPLEX_URL.format(complex_id),
         notes=notes,
     )

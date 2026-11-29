@@ -26,7 +26,7 @@ def parse_complex_id(complex_id: str) -> tuple[ComplexKind, int]:
         raise JibsaError(
             code='INVALID_ARGUMENT',
             message=f"직방 단지 ID 형식이 아닙니다: '{complex_id}'",
-            hint="jibsa zigbang search locations <단지 이름> 결과의 complexes[].complex_id 나 검색 결과의 complex_id "
+            hint="jibsa zigbang search locations <단지 이름> 결과의 complexes.items[].complex_id 나 검색 결과의 complex_id "
                  "(예: 'apt-68579', 'officetel-20227') 를 그대로 주세요",
         )
     kind, number = match.groups()

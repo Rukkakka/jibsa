@@ -19,6 +19,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
+    model_validator,
 )
 
 from jibsa.core.dates import (
@@ -40,8 +41,10 @@ from jibsa.core.schema import (
 from typing import (
     Annotated,
     Any,
+    Generic,
     Literal,
     ParamSpec,
+    Self,
     TypeVar,
     overload,
 )
@@ -49,6 +52,9 @@ from typing import (
 
 P = ParamSpec('P')
 R = TypeVar('R')
+ItemT = TypeVar('ItemT')
+# 목록 결과의 페이지 칸 (`Page`·`OptionalPage`). `emit` 이 이 여섯 칸을 맨 앞에, 목록 `items` 를 맨 끝에 세운다
+PAGE_FIELDS: tuple[str, ...] = ('total', 'total_approximate', 'returned', 'limit', 'has_more', 'next')
 SQUARE_METERS_PER_PYEONG: float = 3.305785
 # 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)')
 MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(([^()]*)\)$')
@@ -209,6 +215,86 @@ class Result(BaseModel):
         list[str],
         Field(exclude=True, description='CLI 가 결과 맨 위 notes 로 붙이는 안내. 출력 칸이 아니다')
     ] = []
+
+
+class PageFields(Result):
+    """목록 결과의 페이지 칸 여섯 개 (`Page`·`OptionalPage` 가 물려받는다).
+
+    - `total`: 같은 조건에 맞는 전체 수. 아는 값은 실제 값이고, 소스가 전체 수를 주지 않고 끝까지 받지도 않았거나 조회에
+      실패했거나 응답 목록에 빈 항목(null)이 섞여 빼고 읽어 셀 수 없으면 null. jibsa 가 받은 뒤 거른 항목(거래 불가·ID 없음
+      등)은 `total` 에 센다.
+    - `total_approximate`: `total` 이 대략의 수(근사값: '약 N건', 사각형 안 수, 서버가 잘라 준 수)이면 true, 정확히 센 수이거나
+      `total` 이 null 이면 false. 사이트가 목록을 N개까지만 주는 경우는 그 N개가 사이트의 전부라 정확한 수(false)다.
+    - `returned`: 이 출력의 `items` 수.
+    - `limit`: 그 명령의 `--limit` 값. `--limit` 옵션이 없는 명령은 null.
+    - `has_more`: true 는 같은 조건으로 소스가 더 줄 수 있는 결과를 jibsa 가 받지 않았거나 잘랐다는 뜻(`--limit`, 쪽 예산,
+      jibsa 가 정한 수)이고 `notes` 에 `[일부]` 안내가 있다. false 는 소스가 더 주지 않거나(마지막 쪽, 더 달라는 인자가 없는
+      API 의 한도, 웹 순위의 끝) 전부 받았다는 뜻이다. null 은 소스가 더 주는지 모른다는 뜻(조회 실패, 서버가 다음 쪽 표시를
+      주지 않음).
+    - `next`: 이어 받기 번호. CLI 가 `emit(..., next_token=...)` 으로 넘기고, 없으면 null.
+    """
+
+    total: Annotated[
+        int | None,
+        Field(description='같은 조건에 맞는 전체 수. 모르면 null')
+    ]
+    total_approximate: Annotated[
+        bool,
+        Field(description='total 이 대략의 수(근사값)인지. 정확히 센 수이거나 total 이 null 이면 false')
+    ]
+    returned: Annotated[
+        int,
+        Field(description='이 출력의 items 수')
+    ]
+    limit: Annotated[
+        int | None,
+        Field(description='요청한 --limit. 옵션이 없는 명령은 null')
+    ]
+    has_more: Annotated[
+        bool | None,
+        Field(description='같은 조건으로 소스가 더 줄 결과가 있는지 (true 면 notes 에 [일부]). 모르면 null')
+    ]
+    next: Annotated[
+        str | None,
+        Field(description='이어 받기 번호 (--next 에 넘긴다). CLI 가 채우고 없으면 null')
+    ] = None
+
+    @model_validator(mode='after')
+    def _no_approximate_without_total(self) -> 'PageFields':
+        """`total` 을 모르면 대략의 수도 아니므로 `total_approximate` 를 false 로 맞춘다."""
+        if self.total is None:
+            self.total_approximate = False
+        return self
+
+
+class Page(PageFields, Generic[ItemT]):
+    """목록 결과의 공통 부모. 페이지 칸 여섯 개(`PageFields`)와 목록 `items` 를 가진다.
+
+    하위 모델은 `Page[목록 원소 타입]` 을 물려받고 자기 클래스에서 `total`·`returned`·`has_more`·목록 칸을 다시 선언하지 않는다.
+    목록 칸을 `SerializeAsAny[...]` 로 선언했던 모델은 `Page[SerializeAsAny[...]]` 처럼 그대로 타입 인자로 준다.
+    """
+
+    items: Annotated[
+        list[ItemT],
+        Field(description='목록')
+    ]
+
+    @classmethod
+    def of(cls, items: list[ItemT], *, total: int | None, has_more: bool | None, limit: int | None) -> Self:
+        """결과 안쪽 목록 하나(`search locations` 의 후보 종류마다)를 작은 틀로 만든다. `returned` 는 `items` 수, `total_approximate` 는 false 다.
+
+        세 소스의 `search locations` 가 같은 틀을 따로 만들던 것을 모았다 (2026-11-28 리뷰).
+        """
+        return cls(total=total, total_approximate=False, returned=len(items), limit=limit, has_more=has_more, items=items)
+
+
+class OptionalPage(PageFields, Generic[ItemT]):
+    """`Page` 와 같고, 소스가 목록을 주지 않아 모르면 `items` 가 null 이다 (거래가 없으면 [])."""
+
+    items: Annotated[
+        list[ItemT] | None,
+        Field(description='목록. 소스가 주지 않아 모르면 null, 없으면 []')
+    ]
 
 
 class Listing(BaseModel):

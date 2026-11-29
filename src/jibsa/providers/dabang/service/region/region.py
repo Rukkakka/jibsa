@@ -33,6 +33,7 @@ from jibsa.providers.dabang.api.models.response.region import (
     DabangRegionModel,
 )
 from jibsa.providers.dabang.service.common.bbox import bbox_of
+from jibsa.providers.dabang.service.common.constants import UPSTREAM_MISSING_HINT
 from jibsa.providers.dabang.service.common.models import DabangPlace
 from jibsa.providers.dabang.service.region.constants import (
     AMBIGUOUS_CANDIDATES,
@@ -57,12 +58,17 @@ def search_locations(
 
     다방은 괄호가 든 검색어에 0건을 준다 ('연세대학교(원주캠퍼스)' 0건, '연세대학교 원주캠퍼스' 는 그 캠퍼스가 첫 후보,
     2026-10-25 실측). 결과에 나온 이름을 그대로 다시 넣어도 찾도록 괄호를 띄어 보낸다.
+
+    Raises:
+        JibsaError: 다방이 `result` 를 주지 않았을 때 (UPSTREAM_ERROR. 0건이어도 `result` 는 오고 종류마다 빈 목록이다).
     """
     parameter = DabangLocSearchV5RequestParameterModel(search_keyword=_without_parens(query))
     if columns:
         parameter = parameter.model_copy(update={'column_list': columns})
     response = client.run_request_loc_search_v5(parameter)
-    return response.result or DabangLocSearchResultModel()
+    if response.result is None:
+        raise JibsaError(code='UPSTREAM_ERROR', message='다방이 장소 검색 결과를 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
+    return response.result
 
 
 def _without_parens(text: str) -> str:
@@ -155,7 +161,8 @@ def resolve_places(
     Raises:
         RegionAmbiguousError: 이름이 같은 동이 여러 시·구에 있을 때, '○가' 로 나뉜 동·같은 이름의 역·앞부분이 맞는 대학이
             여럿일 때.
-        JibsaError: 시·군·구 이름일 때 (다방은 시·군·구 전체를 찾지 못한다, REGION_NOT_SUPPORTED).
+        JibsaError: 시·군·구 이름일 때 (다방은 시·군·구 전체를 찾지 못한다, REGION_NOT_SUPPORTED), 다방이 장소 검색 결과를
+            주지 않았을 때 (UPSTREAM_ERROR).
         RegionNotFoundError: 찾지 못했을 때.
     """
     text = query.strip()
@@ -290,7 +297,7 @@ def resolve_dong(client: DabangClient, query: str, *, subject: str, elsewhere: s
             (학교·식당은 station-prices·search listings 가 주지 않는다).
 
     Raises:
-        JibsaError: 동이 아닌 역·대학일 때 (INVALID_ARGUMENT).
+        JibsaError: 동이 아닌 역·대학일 때 (INVALID_ARGUMENT), 다방이 장소 검색 결과를 주지 않았을 때 (UPSTREAM_ERROR).
     """
     place = resolve_places(client, query, only='dong')
     if place.kind != 'dong' or place.gid is None:
@@ -335,8 +342,15 @@ def state_name(text: str) -> str | None:
 
 
 def _states(client: DabangClient) -> list[DabangRegionModel]:
-    """시·도 목록 (요청 1회)."""
-    return client.run_request_region_states_v5(DabangRegionStatesV5RequestParameterModel()).result or []
+    """시·도 목록 (요청 1회).
+
+    Raises:
+        JibsaError: 다방이 목록을 주지 않았을 때 (UPSTREAM_ERROR).
+    """
+    states = client.run_request_region_states_v5(DabangRegionStatesV5RequestParameterModel()).result
+    if states is None:
+        raise JibsaError(code='UPSTREAM_ERROR', message='다방이 시·도 목록을 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
+    return states
 
 
 def _state_of(states: list[DabangRegionModel], official: str, text: str) -> DabangRegionModel | None:
@@ -348,8 +362,15 @@ def _state_of(states: list[DabangRegionModel], official: str, text: str) -> Daba
 
 
 def _cities(client: DabangClient, state_code: str) -> list[DabangRegionModel]:
-    """시·도 하나의 시·군·구 목록 (요청 1회). 웹 랭킹·분양 지역 고르기와 같은 목록이다."""
-    return client.run_request_region_cities_v5(DabangRegionCitiesV5RequestParameterModel(state_code=state_code)).result or []
+    """시·도 하나의 시·군·구 목록 (요청 1회). 웹 랭킹·분양 지역 고르기와 같은 목록이다.
+
+    Raises:
+        JibsaError: 다방이 목록을 주지 않았을 때 (UPSTREAM_ERROR).
+    """
+    cities = client.run_request_region_cities_v5(DabangRegionCitiesV5RequestParameterModel(state_code=state_code)).result
+    if cities is None:
+        raise JibsaError(code='UPSTREAM_ERROR', message='다방이 시·군·구 목록을 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
+    return cities
 
 
 def _district_scope(state_name_: str, state_code: str, city: DabangRegionModel) -> DabangScope:
@@ -432,7 +453,8 @@ def find_scope(client: DabangClient, query: str) -> tuple[DabangScope | None, Da
 
     Raises:
         RegionAmbiguousError: 시·군·구 이름이 여러 시·도에 있을 때 ('중구').
-        JibsaError: 구가 있는 시일 때 ('성남시', REGION_NOT_SUPPORTED).
+        JibsaError: 구가 있는 시일 때 ('성남시', REGION_NOT_SUPPORTED), 다방이 장소 검색 결과나 시·도·시·군·구 목록을 주지
+            않았을 때 (UPSTREAM_ERROR).
     """
     text = query.strip()
     words = text.split()
@@ -470,7 +492,8 @@ def resolve_scope(
         RegionAmbiguousError: 시·군·구 이름이 여러 시·도에 있을 때 ('중구'), 동 이름이 여러 곳일 때.
         JibsaError: 구가 있는 시일 때 ('성남시', REGION_NOT_SUPPORTED).
         RegionNotFoundError: 범위로 알아볼 수 없는 이름일 때.
-        JibsaError: `dong` 인데 동이 아니라 역·대학 이름일 때 (INVALID_ARGUMENT).
+        JibsaError: `dong` 인데 동이 아니라 역·대학 이름일 때 (INVALID_ARGUMENT), 다방이 장소 검색 결과나 시·도·시·군·구
+            목록을 주지 않았을 때 (UPSTREAM_ERROR).
     """
     text = query.strip()
     if text in NATIONAL_NAMES:

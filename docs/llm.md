@@ -5,13 +5,13 @@
 ## 꼭 지킬 규칙
 
 - 사용자가 소스(사이트)를 정하지 않았으면 매물 검색은 **직방·네이버·당근·다방 네 곳을 모두** 부른다. 소스마다 올라온 매물이 달라 한두 곳만 보면 빠진다. 같은 조건은 [소스마다 다른 점](#소스마다-다른-점) 표대로 소스마다 같은 뜻의 옵션으로 옮긴다. 답에는 찾은 소스와, 찾지 못한 소스와 그 이유(에러·0건·그 조건이 없음)를 적는다.
-- 결과는 stdout 에 JSON 하나, 에러는 stderr 에 `{"error": {"code", "message", "hint", ...}}`. exit 0 성공, 1 실행 에러, 2 입력 오류. 터미널(PTY)이라 JSON 이 들여쓰기로 나오면 명령 끝에 `--compact` 를 붙인다.
+- 결과는 stdout 에 JSON 하나이고 맨 위는 늘 `{"notes": [...], "result": {...}}` 다 (`notes` 는 안내가 없으면 `[]`). 에러는 stderr 에 `{"error": {"code", "message", "hint", ...}}`. exit 0 성공, 1 실행 에러, 2 입력 오류. 터미널(PTY)이라 JSON 이 들여쓰기로 나오면 명령 끝에 `--compact` 를 붙인다.
 - 금액은 소스와 상관없이 **만원**(`*_manwon`)이다. 사용자에게는 억·만 원으로 옮겨 쓴다 (만원 숫자를 그대로 옮겨 적으면 자리를 틀리기 쉽다): `1000` = 1,000만 원, `10000` = 1억 원, `119700` = 11억 9,700만 원, `210000` = 21억 원. 면적은 `area_m2`(전용)·`area_pyeong`.
 - **키 없음** = 그 거래에 해당 없음 (`--fields` 로 고르지 않은 필드는 빼고), **`null`** = 모름 (0·없음이 아니다), **`[]`** = 알려 줬는데 비어 있음. 관리비가 `null` 이면 월세와 더하지 말고 `listing` 상세를 본다.
-- `notes` 는 꼭 읽는다. 앞의 종류: `[일부]` 더 받을 게 있다, `[범위]` 찾은 범위가 요청과 다르다, `[제외]` 뺀 매물·후보가 있다(목록에 빈 항목이 섞여 와서 뺐다는 안내면 그 목록으로 센 합계·순위·예약 가능 같은 값은 `null` 이니 0·없음으로 읽지 않는다), `[모호]` 같은 이름 중 하나를 골랐다, `[거래]` 거래 유형을 좁혔다, `[실패]` 덤 조회 실패 또는 대체 경로로 찾음(사용자에게 알린다), `[참고]` 그 밖.
-- `--limit` 은 들여다볼 개수라 뺀 매물만큼 `returned` 가 적을 수 있다. 처음에는 작게 잡고, 한 번에 매물 50건 이하로 본다 (100건이면 4만 자가 넘어 잘린다). `search commute` 는 역마다 `--limit` 건(최대 10역)이라 역당 5건 이하로 시작한다.
-- 매물 목록의 `has_more` 가 `true` 이고 `next` 가 있으면 **같은 명령·지역·조건에 `--next <next>` 만 붙여** 이어 받는다 (`--limit`·`--fields` 는 바꿔도 된다, 하루 동안 쓴다). `--limit` 을 늘려 다시 부르면 앞 매물을 또 받는다. `next` 가 없으면 `notes` 대로 `--limit` 을 늘리거나(최대값 전까지) 가격·면적·거래 유형이나 더 좁은 지역으로 나눠 찾는다.
-- 후보를 훑을 때는 `--fields id,title,deposit_manwon,rent_manwon,manage_cost_manwon,area_m2,floor,address,url` 처럼 필요한 필드만 받는다 (출력이 절반쯤 준다). 사용자에게 줄 링크인 `url` 은 빼지 않고, 받은 글자 그대로 옮긴다 (ID 로 주소를 만들거나 경로를 고치지 않는다). `--fields` 는 매물 목록 명령(`search listings …`·`search commute`·`popular-listings`, 직방 `catalog`)에만 있고 상세 `listing` 에는 없다.
+- 맨 위 `notes` 는 꼭 읽는다. 앞의 종류: `[일부]` 더 받을 게 있다, `[범위]` 찾은 범위가 요청과 다르다, `[제외]` 뺀 매물·후보가 있다(목록에 빈 항목이 섞여 와서 뺐다는 안내면 그 목록으로 센 합계·순위·예약 가능 같은 값은 `null` 이니 0·없음으로 읽지 않는다), `[모호]` 같은 이름 중 하나를 골랐다, `[거래]` 거래 유형을 좁혔다, `[실패]` 덤 조회 실패 또는 대체 경로로 찾음(사용자에게 알린다), `[참고]` 그 밖.
+- `--limit` 은 들여다볼 개수라 뺀 매물만큼 `result.returned` 가 적을 수 있다. 처음에는 작게 잡고, 한 번에 매물 50건 이하로 본다 (100건이면 4만 자가 넘어 잘린다). `search commute` 는 역마다 `--limit` 건(최대 10역)이라 역당 5건 이하로 시작한다 (바깥 `returned` 는 역 수, 매물 수의 합은 `listing_count`).
+- 목록 결과의 `has_more` 가 `true` 이면 `notes` 의 `[일부]` 가 더 받는 법(`--limit`·`--next`·좁히기)을 알린다. `next` 가 있으면 **같은 명령·지역·조건에 `--next <next>` 만 붙여** 이어 받는다 (`--limit`·`--fields` 는 바꿔도 된다, 하루 동안 쓴다). `--limit` 을 늘려 다시 부르면 앞 매물을 또 받는다. `next` 가 `null` 이면 `notes` 대로 `--limit` 을 늘리거나(최대값 전까지) 가격·면적·거래 유형이나 더 좁은 지역으로 나눠 찾는다.
+- 후보를 훑을 때는 `--fields id,title,deposit_manwon,rent_manwon,manage_cost_manwon,area_m2,floor,address,url` 처럼 필요한 필드만 받는다 (출력이 절반쯤 준다). 사용자에게 줄 링크인 `url` 은 빼지 않고, 받은 글자 그대로 옮긴다 (ID 로 주소를 만들거나 경로를 고치지 않는다). `--fields` 는 매물 목록 명령(`search listings …`·`search commute`·`popular-listings`, 직방 `catalog`)에만 있고 `result.items` 의 매물만 거른다 (페이지 칸은 그대로). 상세 `listing` 에는 없다.
 - 층은 `floor`(`"3"`·`"반지하"`·`"중층"`)와 숫자 `floor_number`(지하는 음수, 모르면 `null`).
 - 사진·매물 설명·중개사 연락처·매물 좌표는 없다. 확인·문의·계약은 `url` 로 안내한다.
 - ID 는 받은 그대로 같은 소스 명령에 넣는다. 소스끼리 통하지 않고, 접두사(`apt-`, `officetel-`, `store-`, `stay-`, `coalition-`)를 떼지 않는다. 여러 소스의 같은 집을 합쳐 주지 않는다. 같은 집인지 가리려고 `listing` 을 여러 번 부르지 않고, 가격·면적·층이 같으면 '같은 집일 수 있다' 고만 알린다 (사용자가 상세 비교를 원하면 그 후보만 `listing` 으로 본다).
@@ -20,10 +20,12 @@
 
 ## 출력 읽는 법
 
+- 목록은 `result.items` 이고 그 앞에 페이지 칸이 온다: `total`(같은 조건의 전체 수), `total_approximate`(`true` 면 `total` 은 대략의 수), `returned`(`items` 수), `limit`(`--limit` 값, 옵션이 없으면 `null`), `has_more`, `next`. 안쪽 목록(통근의 역마다 매물, `search locations` 의 칸마다, 네이버 `school --complexes` 의 `assigned_complexes`)도 같은 작은 틀이다. `null` 은 모름이다.
+- `has_more: false` 여도 사이트에 더 있을 수 있다 (당근 대학 100곳·역 50곳, 다방 종류마다 50곳처럼 사이트가 그 이상 주지 않는 목록은 `total` 이 받은 수이고 `[참고]` 가 알린다). `total` 이 `returned` 보다 큰데 `has_more: false` 이면 jibsa 가 받은 뒤 뺀 항목(`[제외]`)이나 네이버가 센 수보다 적게 준 것(`[참고]`)이다. `has_more: null` 은 사이트가 더 주는지 모른다는 뜻이다.
 - 거래별로 묶은 값은 영어 거래 키 객체다 (`{"sale": …, "jeonse": …, "wolse": …, "short_term": …, "yeonse": …}`, 직방 평형 `price-trend` 의 탭 묶음만 `jeonse_wolse`). `sale`=매매, `jeonse`=전세, `wolse`=월세, `short_term`=단기임대, `yeonse`=연세, `jeonse_wolse`=전월세 이고 매물 `trade_type`·`--trade` 는 한국어라 이 대응으로 잇는다 (`trade_type: "전세"` 의 묶음 값은 `jeonse`). 사이트 종류 이름을 키로 쓰는 칸(다방 `neighborhood` 시설·학교, 네이버 `bus_routes`)은 사이트 이름표 그대로 한국어 키다. 금액 묶음에 거래 키가 없으면 그 거래에 해당 없음(매물이 없음 등)이고 모두 없으면 `{}` 이다. `null` 은 모름이다. 한 거래의 값을 모두 모르면 안쪽만 `null` 인 객체가 아니라 거래 값이 `null` 이고(`{"jeonse": null}`), 일부 칸만 모르면 그 칸만 `null` 이다.
 - 범위는 `<무엇>_range: {"lowest": …, "highest": …}` 이고 거래마다 다르면 `<무엇>_ranges: {거래: {lowest, highest}}` 다. 금액 범위의 두 끝 안은 매물과 같은 금액 칸(`price_manwon`·`deposit_manwon`·`rent_manwon`)이다.
 - 날짜 칸은 `_date`(`YYYY-MM-DD`)·`_month`(`YYYY-MM`)·`_year`(숫자)이고 시각이 든 값만 `_at` 이다. `_date`·`_month` 칸과 입주일은 소스가 준 날짜를 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 칸과 원래 글자를 알린다 (없는 날짜와 다르다. `_year` 는 들지 않고, `--fields` 로 고르지 않은 날짜 칸은 안내가 없다). `_percent` 는 0~100 이다 (`jeonse_ratio_percent` 31 = 31%).
-- 실거래는 `trade`(목록 `trades`, 계약일 `trade_date`), 지금 올라온 호가는 `asking`, 기관 추정 시세는 `estimated` 로 시작하는 칸이다. 평균·변동·가장 최근 한 건은 `average`·`change`·`latest` 가 든 칸이다.
+- 실거래는 `trade`(계약일 `trade_date`), 지금 올라온 호가는 `asking`, 기관 추정 시세는 `estimated` 로 시작하는 칸이다. 평균·변동·가장 최근 한 건은 `average`·`change`·`latest` 가 든 칸이다.
 - 옛 칸 이름(`complex_number`·`registered_at` 등)을 만나면 [옛 이름 → 새 이름 표](https://github.com/Rukkakka/jibsa/blob/main/docs/field-renames.md)로 새 이름을 찾는다.
 
 ## 무엇을 하려면
@@ -97,7 +99,7 @@
 - `store` 권리금 `0` 은 무권리, `null` 은 모름이다. 사무실은 권리금이 해당 없음이라 `key_money_manwon` 키가 없을 수 있고, 권리금 조건(`--key-money-*`)을 걸면 이런 사무실은 빠진다. `--business` 를 주면 결과 뒤쪽에 업종과 상관없는 공실 줄(`vacant_section: true`)이 이어 섞여 나오고 `total` 에도 그 공실 수가 든다(웹도 그렇다). 업종 매물만 읽으려면 `vacant_section` 이 `false` 인 줄만 본다.
 - `search complexes` 는 역뿐 아니라 학교(`해누리중학교`)·동·구 이름도 받고 이름 끝 글자로 가른다. `--order`(인기·최근입주·시세급변동·평당가)와 줄마다 `highlight`(웹 카드 둘째 줄, 순서마다 뜻이 다르다)가 있고, 동·구는 최근입주 목록뿐이며 `distance_km` 키가 없다. 순서는 가까운 순이 아니다. 최근입주·시세급변동은 순서가 아니라 그 조건에 든 단지만 담은 목록이라 `total` 도 그 수이고 그 곳의 전체 단지 수가 아니다 (역·학교 주변 단지 전체는 `--order` 를 빼고 `--limit` 을 늘려 받아 `distance_km` 로 고른다).
 - `complex`·`catalog` 의 `estimated_*`(직방시세)와 `price-trend`·`region-info` 의 직방시세 추이는 직방이 실거래를 분석한 추정값이라 호가도 실거래가도 아니다. `price-trend` 의 `lines` 는 단지 ID 순이라 첫 줄이 조회 단지가 아닐 수 있으니 `kind` 로 가른다.
-- `region-trades` 는 등록일 기준이고 기본 기간이 오늘(`--period`)이라 비기 쉽고 낮 12시 전에는 오늘 실거래가 반영 전이다(`updated_today: false`). 이때는 `--period 어제`, 넓게는 `--period 30일` 로 본다. `region-ranking` 은 직방 웹처럼 100위까지만 주고 정렬마다 줄의 칸이 다르다. `search complexes <학교>` 는 결과 맨 끝 `school` 에 학교 정보(학비·급식비는 만원, 진학 현황은 중·고등학교만)를 준다. 원룸·빌라·오피스텔 상세의 `building_trades` 는 그 매물이 아니라 같은 건물의 거래이고, `actual_listing_checked: false` 에는 확인 실패도 든다.
+- `region-trades` 는 등록일 기준이고 기본 기간이 오늘(`--period`)이라 비기 쉽고 낮 12시 전에는 오늘 실거래가 반영 전이다(`updated_today: false`). 이때는 `--period 어제`, 넓게는 `--period 30일` 로 본다. `region-ranking` 은 직방 웹처럼 100위까지만 주고 정렬마다 줄의 칸이 다르다. `search complexes <학교>` 는 결과에 `school`(`items` 앞)로 학교 정보(학비·급식비는 만원, 진학 현황은 중·고등학교만)를 준다. 원룸·빌라·오피스텔 상세의 `building_trades` 는 그 매물이 아니라 같은 건물의 거래이고, `actual_listing_checked: false` 에는 확인 실패도 든다.
 - 원룸·빌라·오피스텔 상세의 `manage_cost_excludes: []` 는 '모두 포함' 이 아니다. 관리비가 없거나 정액 관리비가 항목별 내역을 알린 매물은 웹이 미포함 항목을 보여 주지 않아 `[]` 이니, 관리비에 든 항목은 `manage_cost_includes` 로만 본다.
 - 상세 `residence_type` 이 `근린생활시설` 이면 전입신고·전세대출이 막힐 수 있고, `다가구` 면 선순위 보증금을 확인하라고 알린다. 목록에서 보려면 `room` 에 `--details` (매물마다 요청 1회 더).
 
@@ -126,7 +128,7 @@
 - `--trade` 없이 금액 조건만 주면 당근 웹처럼 다른 거래 유형도 나온다 (`--rent-max` 만 주면 전세·매매도). 한 거래 유형만 볼 때는 `--trade` 를 함께 준다.
 - 제주에는 연세(`trade_type: 연세`)가 많다. 1년치 월세를 한 번에 내는 거래라 `yearly_rent_manwon` 은 월세가 아니다 (`1400` = 1년에 1,400만 원, `rent_manwon` 키는 없다). 연세만 찾으려면 `--trade 연세 --yearly-rent-max <만원>` (`--rent-*` 는 받지 않는다). 제주에서 월세를 찾는 사용자에게는 연세 매물도 있다고 알린다.
 - 목록에는 관리비·등록일·번지가 없다 (`null`). 필요하면 `--details` 로 상세를 붙인다 (매물마다 요청 1회 더). `[실패]` 안내가 붙은 매물은 상세를 받지 못해 그 칸이 여전히 `null`(모름)이다.
-- `property_type` 이 `null` 이면 당근이 유형을 주지 않은 매물이다. 단지·학교·실거래의 유형 글자도 당근이 주지 않으면 `null` 이고, 모르는 코드는 영문 원래 코드가 나오니 뜻을 짐작해 옮기지 않는다. `presale`·`price-trend` 의 `months`·`school` 의 `complexes`·`region-reviews` 의 `has_reviews`·`top_complexes`·`top_buildings`·`dongs`·`real-price` 의 `trades`·`has_more`·단지 카드의 `has_reviews`·`recent_trades`·`listing` 의 `manage_cost_includes`·`manage_cost_excludes` 가 `null` 이면 당근이 주지 않은 것이지 없는 것이 아니다 (없으면 `[]` 나 `false`).
+- `property_type` 이 `null` 이면 당근이 유형을 주지 않은 매물이다. 단지·학교·실거래의 유형 글자도 당근이 주지 않으면 `null` 이고, 모르는 코드는 영문 원래 코드가 나오니 뜻을 짐작해 옮기지 않는다. `presale`·`price-trend` 의 `months`·`school` 의 `items`·`region-reviews` 의 `has_reviews`·`top_complexes`·`top_buildings`·`dongs`·`real-price` 의 `items`·`has_more`·단지 카드의 `has_reviews`·`recent_trades`·`listing` 의 `manage_cost_includes`·`manage_cost_excludes` 가 `null` 이면 당근이 주지 않은 것이지 없는 것이 아니다 (없으면 `[]` 나 `false`).
 - `complex` 의 `nearby_stations` 는 도보 분이 짧은 순이라 첫 항목이 가장 가까운 역이다 (같은 역도 노선마다 따로 나온다). `--deal`·`--approval`·`--lifestyle` 은 하나만 받아 되풀이하면 `INVALID_ARGUMENT` 다.
 - `region-reviews` 는 입력한 동·구 기준이다. 동을 주면 `top_complexes`(후기 있는 단지)·`top_buildings`(후기 있는 건물, 이름이 `null` 이면 주소로 알아본다)가 그 동 것이고(동 후기 페이지가 단지 유형을 주지 않아 `complex_type` 은 늘 `null`), 구를 주면 구 기준에 동별 후기 수 `dongs` 가 더해진다. `--top`(기본 20, 최대 500)은 단지와 건물 수이고 구의 단지는 당근 구 후기 페이지가 20곳까지만 줘 `notes` 가 동 이름으로 다시 보라고 한다. 단지 `name` 은 당근이 주지 않으면 `null` 이다.
 - `--station` 에 노선을 붙일 때는 당근 노선 이름(`서울2호선`·`신분당선`, 같은 이름 역 안내에 나온 그대로)만 쓴다. `2호선` 처럼 숫자만 쓴 노선은 당근 이름이 아니라 못 찾으니 빼고 역 이름만 준다 (`--station '강남역'`).

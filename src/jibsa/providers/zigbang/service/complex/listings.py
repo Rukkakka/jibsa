@@ -98,7 +98,7 @@ def list_complex_listings(
     if trade_types and not tran_types:
         # 아파트에는 단기임대가 없다 (CLI 가 먼저 막는다). 조건을 비워 보내면 전체가 오므로 조회하지 않는다.
         # 없는 단지가 0건 성공으로 보이지 않도록 단지를 확인한 뒤에 돌려준다
-        return ZigbangComplexListingsResult(complex_id=complex_id, total=0, returned=0, listings=[])
+        return ZigbangComplexListingsResult(complex_id=complex_id, total=0, total_approximate=False, returned=0, limit=limit, has_more=False, items=[])
     listings: list[Listing] = []
     total = 0
     offset = 0
@@ -165,7 +165,8 @@ def list_complex_listings(
     listings = listings[:limit]
     notes = apt_pagination_notes(
         # 단지 하나라 지역 대신 단지 매물의 조건만 좁히라고 한다 (오피스텔 건물·다방 단지 매물과 같다)
-        len(listings), limit, inspected, has_more=offset < total, narrow='거래 유형·평형·가격 조건',
+        len(listings), limit, inspected, has_more=offset < total, dropped=dropped_catalogs,
+        narrow='거래 유형·평형·가격 조건',
     ) + catalog_null_notes('직방 단지', dropped_catalogs, dropped_id_lists)
     if dropped_room_types:
         # 평형 ID 가 단지에 있는지 볼 수 없어 확인하지 않고 그 평형으로 찾았다
@@ -178,9 +179,11 @@ def list_complex_listings(
     return ZigbangComplexListingsResult(
         complex_id=complex_id,
         total=total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=offset < total,
-        listings=listings,
+        items=listings,
         notes=notes,
     )
 
@@ -228,12 +231,16 @@ def _list_officetel_building_listings(
     # 건물 매물은 서버가 거래 유형으로 이미 걸러 준 거래 중 매물뿐이라 매물 수가 곧 조건에 맞는 수다.
     total = len(ids)
     has_more = len(scanned) < total
+    pin_notes = pin_null_notes('직방 오피스텔 건물 매물 핀·섹션', [response], total_unknown=True)
     return ZigbangComplexListingsResult(
         complex_id=complex_id,
-        total=total,
+        # 핀·섹션에서 빈 항목을 빼고 읽었으면 센 수가 모자랄 수 있어 모름(null)이다
+        total=None if pin_notes else total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=(
             # 아래 [일부] 안내의 '직방 목록 순으로' 와 같은 말로 쓴다 (한 응답에 '순서로'·'순으로' 가 섞였다, 2026-11-10 리뷰)
             excluded_notes(
@@ -245,9 +252,9 @@ def _list_officetel_building_listings(
             # 평형 조건이 없어(--pyeong 은 INVALID_ARGUMENT) 오피스텔에만 있는 방 구조·면적 조건을 권한다 (2026-11-10 실측:
             # officetel-2795 --limit 5 에 '평형' 을 권했다)
             + limit_notes(
-                total, len(listings), limit, max_limit=MAX_LIST_LIMIT, order='직방 목록',
+                None if pin_notes else total, len(listings), limit, max_limit=MAX_LIST_LIMIT, order='직방 목록',
                 narrow='거래 유형·방 구조·면적·가격 조건', inspected=len(scanned), has_more=has_more,
             )
-            + pin_null_notes('직방 오피스텔 건물 매물 핀·섹션', [response])
+            + pin_notes
         ),
     )

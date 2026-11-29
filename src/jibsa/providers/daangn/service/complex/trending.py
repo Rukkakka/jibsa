@@ -122,9 +122,19 @@ def list_trending_complexes(client: DaangnClient, region: DaangnTrendingRegion) 
         '나올 수 있고, 지역 단지 목록은 jibsa daangn search complexes <동·구> 에서 봅니다'
     ]
     if dropped_complexes:
-        notes.append(null_items_note('당근 인기 급상승 단지', dropped_complexes, ('rank',)))
+        notes.append(null_items_note('당근 인기 급상승 단지', dropped_complexes, ('rank', 'total')))
     if dropped_pyeongs:
         notes.append(null_items_note('당근 인기 단지 평형', dropped_pyeongs, ('representative_area_m2', 'latest_trades 의 sale')))
     if dropped_trades:
         notes.append(null_items_note('당근 인기 단지 최근 매매', dropped_trades, ('latest_trades 의 sale',)))
-    return DaangnTrendingComplexesResult(region=region, returned=len(complexes), complexes=complexes, notes=notes)
+    return DaangnTrendingComplexesResult(
+        region=region,
+        # 웹 순위의 끝까지 받은 것이라 그 수가 전체다. 0곳은 당근이 주지 않은 것(안내)이고 빈 항목을 뺐으면 셀 수 없어 모른다
+        total=len(complexes) if complexes and not dropped_complexes else None,
+        total_approximate=False,
+        returned=len(complexes),
+        limit=None,
+        has_more=False if complexes else None,
+        items=complexes,
+        notes=notes,
+    )

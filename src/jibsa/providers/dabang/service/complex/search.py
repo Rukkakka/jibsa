@@ -125,7 +125,7 @@ def search_complexes(
 
     # limit 은 받은 단지 수로 센다. 다른 동이라 뺀 단지만큼 다음 쪽을 더 받지 않는다 (매물 목록과 같다)
     pages = fetch_pages(fetch, limit)
-    total, has_more, received = pages.total, pages.has_more, len(pages.rows)
+    total, has_more, received = pages.total, None if pages.failed else pages.has_more, len(pages.rows)
     complexes: list[DabangComplexSummary] = []
     other_dong = duplicate = 0
     # 다방 단지 목록은 쪽마다 순서가 흔들려 앞 쪽 끝의 단지를 다음 쪽 첫머리에 다시 준다 (정렬 옵션이 없다). 2026-10-26 실측:
@@ -167,6 +167,7 @@ def search_complexes(
             pages, limit, seen=f'단지가 더 있습니다 (다방 목록 순 앞 {received}곳을 봤습니다)', max_limit=MAX_LIST_LIMIT,
             narrow=narrow,
         )
+    # 사각형(bbox)으로 받은 검색(아파트 동·반경·좌표·아파트 대학)의 total 은 사각형 안 수라 근사값이다
     return DabangComplexListResult(
-        region=place, scope=scope, total=total, returned=len(complexes), has_more=has_more, complexes=complexes, notes=notes,
+        region=place, scope=scope, total=total, total_approximate=search_type == 'bbox', returned=len(complexes), limit=limit, has_more=has_more, items=None if pages.failed else complexes, notes=notes,
     )

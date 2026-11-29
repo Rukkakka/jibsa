@@ -37,6 +37,7 @@ from jibsa.providers.naver.service.common.models import (
     PageScan,
 )
 from jibsa.providers.naver.service.common.paging import (
+    has_more_results,
     pagination_notes,
     scan_pages,
 )
@@ -149,7 +150,7 @@ def test_unknown_trade_code_is_skipped_in_list() -> None:
         result = list_complex_articles(client, 100001, limit=10)
     first_id = load('complex_article_list_v1')['result']['list'][0]['representativeArticleInfo']['articleNumber']
     assert result.returned == 2
-    assert first_id not in {listing.id for listing in result.listings}
+    assert first_id not in {listing.id for listing in result.items}
 
 
 def test_unknown_trade_code_detail_is_unavailable() -> None:
@@ -206,7 +207,7 @@ def test_real_prices_in_manwon() -> None:
     requests: list[httpx.Request] = []
     with make_client(requests) as client:
         result = get_real_prices(client, 100001, 1, pages=3)
-    first = result.trades[0]
+    first = result.items[0]
     assert (first.trade_date, first.price_manwon) == ('2026-01-10', 145000)
     # v2 는 페이지가 0부터고, 다음 페이지가 없다고 하면(hasNextPage false) 더 묻지 않는다
     [request] = requests
@@ -266,8 +267,8 @@ def test_complex_articles_and_real_price_omit_not_applicable() -> None:
     with make_client() as client:
         articles = list_complex_articles(client, 100001, limit=1).model_dump(mode='json')
         real = get_real_prices(client, 100001, 1).model_dump(mode='json')
-    assert 'distance_km' not in articles['listings'][0]
-    sale = real['trades'][0]
+    assert 'distance_km' not in articles['items'][0]
+    sale = real['items'][0]
     assert 'price_manwon' in sale and 'deposit_manwon' not in sale and 'trade_type' not in sale
     # 갱신 계약은 전월세에만 있다
     assert 'renewal' not in sale
@@ -550,7 +551,7 @@ def test_list_complex_articles_price_filter() -> None:
     assert (body['minDealPrice'], body['maxDealPrice'], body['maxWarrantyPrice']) == (1600000000, 1700000000, 500000000)
     assert 'minRentPrice' not in body and 'maxRentPrice' not in body
     # 픽스처는 가격 밖 매물도 담고 있지만 서버 응답으로 보고 그대로 둔다
-    assert [listing.id for listing in result.listings] == ['1000000001', '1000000002', '1000000003']
+    assert [listing.id for listing in result.items] == ['1000000001', '1000000002', '1000000003']
 
 
 def test_real_prices_keep_zero_deposit() -> None:
@@ -559,7 +560,7 @@ def test_real_prices_keep_zero_deposit() -> None:
     data['result']['list'] = [{**data['result']['list'][0], 'dealPrice': 0, 'deposit': 0, 'monthlyRent': 1500000}]
     with make_path_client([], {'/complex/v2/pyeong/realPrice': data}) as client:
         result = get_real_prices(client, 100001, 1, trade_type='월세')
-    dumped = result.trades[0].model_dump()
+    dumped = result.items[0].model_dump()
     assert (dumped['deposit_manwon'], dumped['rent_manwon']) == (0, 150)
     assert 'price_manwon' not in dumped
 
@@ -592,7 +593,7 @@ def test_list_complex_articles_stops_at_request_cap() -> None:
     with client:
         result = list_complex_articles(client, 100001, limit=180)
     assert len(requests) == MAX_COMPLEX_ARTICLE_PAGE_REQUESTS
-    assert len(result.listings) == 3 * MAX_COMPLEX_ARTICLE_PAGE_REQUESTS
+    assert len(result.items) == 3 * MAX_COMPLEX_ARTICLE_PAGE_REQUESTS
     assert any('번까지만 받았습니다' in note for note in result.notes)
 
 
@@ -603,12 +604,23 @@ def test_list_complex_articles_stops_when_cursor_stalls() -> None:
     with make_path_client(requests, {'/complex/article/list': stuck}) as client:
         result = list_complex_articles(client, 100001, limit=90)
     assert _paths(requests) == ['/complex/article/list', '/complex/article/list']
-    assert [listing.id for listing in result.listings] == ['1000000001', '1000000002']
+    assert [listing.id for listing in result.items] == ['1000000001', '1000000002']
     # 되풀이된 쪽은 세지 않고, 더 있다면서 새 매물을 주지 않아 멈췄다고 알린다 ('전부입니다' 가 아니다)
     assert any(note.startswith('[일부]') and '새 매물을 주지 않아' in note for note in result.notes)
     assert not any('전부입니다' in note for note in result.notes)
     # 단지 매물은 이어 받지 않아 has_more 가 받지 않은 매물이 남았다는 뜻이다. [일부] 안내와 같게 true 다
     assert result.has_more is True
+
+
+def test_list_complex_articles_has_more_false_when_limit_reaches_server_total() -> None:
+    # 받은 수가 서버 수(totalCount)에 닿았으면 다음 쪽 커서가 남아 있어도 더 없다 ([일부] 안내와 has_more 가 같다)
+    page = _complex_article_page(['1000000001', '1000000002'], has_next=True)
+    page['result']['totalCount'] = 2
+    requests: list[httpx.Request] = []
+    with make_path_client(requests, {'/complex/article/list': page}) as client:
+        result = list_complex_articles(client, 100001, limit=2)
+    assert (result.total, result.returned, result.has_more) == (2, 2, False)
+    assert not any(note.startswith('[일부]') for note in result.notes)
 
 
 # --- 매물 상세 중개보수·세금·시설 글자 ------------------------------------------
@@ -839,7 +851,7 @@ def test_whole_dong_stops_when_cursor_stalls() -> None:
     with make_path_client(requests, {'/article/legalDivisionArticleList': stuck}) as client:
         result = search_area(client, 37.5, 127.0, legal_division_code='1168010100', sort='랭킹순', limit=120)
     assert len(requests) == 2
-    assert [listing.id for listing in result.listings] == ['1000000001', '1000000002']
+    assert [listing.id for listing in result.items] == ['1000000001', '1000000002']
     # 되풀이된 쪽은 세지 않고, 더 있다면서 새 매물을 주지 않아 멈췄다고 알린다 ('전부입니다' 가 아니다)
     assert any(note.startswith('[일부]') and '새 매물을 주지 않아' in note for note in result.notes)
     assert not any('전부입니다' in note for note in result.notes)
@@ -1308,7 +1320,7 @@ def test_school_complex_assigned_dongs(all_assigned: bool, groups: list[list[str
     pages = [{'totalCount': 1, 'hasNextPage': False, 'list': [_school_complex_item(1, all_assigned, groups)]}]
     with _school_complex_client(pages, []) as client:
         result = list_school_complexes(client, 'B100000898', sort='거리순', limit=20)
-    assert result.complexes[0].assigned_dongs == expected
+    assert result.items[0].assigned_dongs == expected
 
 
 def test_school_complexes_null_cells_are_unknown_not_a_parse_error() -> None:
@@ -1319,7 +1331,7 @@ def test_school_complexes_null_cells_are_unknown_not_a_parse_error() -> None:
     with _school_complex_client(pages, []) as client:
         result = list_school_complexes(client, 'B100000898', sort='거리순', limit=20)
     assert (result.total, result.returned, result.has_more) == (None, 1, None)
-    assert result.complexes[0].assigned_dongs is None
+    assert result.items[0].assigned_dongs is None
     assert [text for text in result.notes if text.startswith('[제외]')] == ['[제외] 네이버가 단지 정보를 주지 않은 1곳은 뺐습니다']
     # 목록 자체가 null 이면 그 쪽은 0곳이다
     with _school_complex_client([{'totalCount': None, 'hasNextPage': None, 'list': None}], []) as client:
@@ -1524,7 +1536,7 @@ def test_villa_period_keeps_unknown_trade_date_and_does_not_stop_on_it() -> None
     with make_path_client(requests, overrides) as client:
         result = get_real_prices(client, 100002, 4, trade_type='전세', period='1년', today=date(2026, 11, 19))
     assert _paths(requests).count('/complex/villa/realPricePage') == MAX_VILLA_PERIOD_PAGES
-    assert [trade.trade_date for trade in result.trades[:2]] == [None, '2026-09-05']
+    assert [trade.trade_date for trade in result.items[:2]] == [None, '2026-09-05']
     assert any(text.startswith('[일부]') for text in result.notes)
 
 
@@ -1598,7 +1610,9 @@ def test_pagination_notes_do_not_say_both_all_and_partial() -> None:
     def notes(total: int, returned: int, limit: int, inspected: int, **kwargs: Any) -> list[str]:
         kwargs.setdefault('stalled', False)
         kwargs.setdefault('exhausted', False)
-        return pagination_notes(total, returned, limit, inspected, narrow='조건·지역', **kwargs)
+        more_keys = ('truncated', 'resumable', 'resumed', 'stalled', 'exhausted')
+        has_more = has_more_results(total, limit, inspected, **{key: kwargs[key] for key in more_keys if key in kwargs})
+        return pagination_notes(total, returned, limit, inspected, has_more=has_more, narrow='조건·지역', **kwargs)
 
     # 다음 쪽이 있다며 새 항목을 주지 않고 멈췄다 → '없습니다' 없이 확인한 데까지만 알린다
     stalled = notes(500, 0, 120, 0, stalled=True)

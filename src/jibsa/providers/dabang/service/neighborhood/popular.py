@@ -4,7 +4,9 @@ from jibsa.core.listing import (
     listing_as,
 )
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     limit_notes,
+    note,
     null_items_note,
 )
 from jibsa.providers.dabang.api.client import DabangClient
@@ -54,6 +56,10 @@ def get_popular_listings(
     total: int | None = None
     has_more = False
     page = 1
+    # 첫 쪽을 못 받았다 (결과가 0건이어도 다방은 result 를 null 로 주지 않고 빈 list 를 준다. 2026-11-29 실측)
+    failed = False
+    # 앞 쪽이 hasMore 인데 다음 쪽을 못 받아 멈췄다
+    cut_short = False
     # 다방은 (page - 1) × limit 번째부터 준다. 쪽마다 크기를 바꾸면 앞 쪽과 겹쳐 쪽 크기를 고정하고 넘치는 건 자른다
     # (2026-10-25 실측: 50건 다음 20건을 물으니 21~40위를 다시 줬다)
     page_size = min(POPULAR_ROOM_PAGE_LIMIT, limit)
@@ -68,6 +74,8 @@ def get_popular_listings(
             )
         ).result
         if result is None:
+            failed = page == 1
+            cut_short = not failed
             break
         total = result.total if total is None else total
         rows = result.list_[:limit - received]
@@ -93,6 +101,11 @@ def get_popular_listings(
             break
         page += 1
     notes: list[str] = []
+    if failed:
+        notes.append(note('실패', f'다방이 인기 매물을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+        return DabangPopularResult(
+            region=place, total=None, total_approximate=False, returned=0, limit=limit, has_more=None, items=None, notes=notes,
+        )
     notes += unreadable_note(unreadable)
     if dropped:
         notes.append(null_items_note('다방 인기 매물', dropped, ('rank',)))
@@ -106,8 +119,13 @@ def get_popular_listings(
         else '매물 유형 조건' if one_trade
         else '매물 유형·거래 유형 조건'
     )
-    notes += limit_notes(
-        total, len(listings), limit, max_limit=POPULAR_MAX_LIMIT, order='선호도 높은', narrow=narrow,
-        inspected=received, has_more=has_more,
-    )
-    return DabangPopularResult(region=place, total=total, returned=len(listings), has_more=has_more, listings=listings, notes=notes)
+    if cut_short:
+        notes.append(note(
+            '일부', f'다방이 다음 쪽 결과를 주지 않아 {received}건에서 멈췄습니다 (요청 {limit}건, 다방은 더 있다고 했음). 다시 찾아 보세요',
+        ))
+    else:
+        notes += limit_notes(
+            total, len(listings), limit, max_limit=POPULAR_MAX_LIMIT, order='선호도 높은', narrow=narrow,
+            inspected=received, has_more=has_more,
+        )
+    return DabangPopularResult(region=place, total=total, total_approximate=False, returned=len(listings), limit=limit, has_more=has_more, items=listings, notes=notes)

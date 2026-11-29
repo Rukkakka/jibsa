@@ -102,6 +102,8 @@ class _Reachable(NamedTuple):
     unknown_time_count: int
     # 시간 상한과 상관없이 서버가 시간을 알려 준 역(조건에 맞는 매물이 있는 역)이 있었는지. 시간을 모르는 역은 상한을 늘려도 들어오지 않아 세지 않는다
     offered: bool
+    # 갈 수 있는 역 목록에서 빼고 읽은 빈 항목 수. 0 보다 크면 역 수(`total`)를 알 수 없다
+    dropped_stations: int
 
 
 class _StationArticlesUnknown(Exception):
@@ -117,13 +119,17 @@ class _StationArticles(NamedTuple):
     # 역마다 예산에 센 수 (빼고 읽은 빈 edge 포함)와 그중 빈 edge 수
     inspected_by_station: dict[str, int]
     dropped_by_station: dict[str, int]
-    has_more_by_station: dict[str, bool]
+    has_more_by_station: dict[str, bool | None]
     # 다음이 있다면서 이어 받을 쪽을 주지 않아 멈춘 역 (`connection_edges` 의 stopped)
     stopped_stations: set[str]
     # 역 주변 매물 목록에서 빈 edge 를 빼고 읽은 안내 (역 이름을 붙였다)
     notes: list[str]
     # 당근이 첫 쪽의 매물 목록(edges)을 주지 않아 매물을 모르는 역
     unknown_stations: set[str]
+    # 역마다 edge 는 있는데 node 나 article 이 null 인 수. 0 보다 크면 그 역의 `total` 을 알 수 없다
+    empty_by_station: dict[str, int]
+    # 첫 쪽의 페이지 정보가 null 이라 더 없다고 보고 끝낸 역 (`connection_edges` 의 unpaged). 그 역의 `total` 을 알 수 없다
+    unpaged_stations: set[str]
 
 
 def search_commute(
@@ -198,9 +204,12 @@ def search_commute(
                 f'매물이 있는 역만 줍니다). {widen}{nearby}'
             )
         notes.append(note('범위', message))
-    if len(stations) > len(searched):
+    # 갈 수 있는 역이 찾아본 역보다 많은지. 아래 `[일부]` 안내와 `has_more` 가 같은 값을 쓴다
+    more_stations = len(stations) > len(searched)
+    if more_stations:
+        # 리뷰 오탐 (2026-11-27): 더 먼 역 이름 목록은 내지 않는다. --station 은 사용자가 아는 아무 역 이름이나 받아(find_station) 안내대로 따를 수 있다
         notes.append(note(
-            '범위',
+            '일부',
             f'지하철 {max_minutes}분 안에 조건에 맞는 매물이 있는 역 {len(stations)}곳 중 가까운 {len(searched)}곳 주변만 찾았습니다. '
             # 찾는 역은 조건과 상관없이 지하철 시간 짧은 COMMUTE_MAX_STATIONS 곳이라 '조건을 좁히거나' 는 따라 해도 더 먼 역이
             # 나오지 않는다 (2026-11-11 리뷰)
@@ -217,23 +226,34 @@ def search_commute(
             groups.append(DaangnCommuteStationListings(
                 station_name=name, subway_minutes=minutes, transfers=transfers, route=route,
                 one_way_minutes=minutes + workplace.walk_minutes if workplace.walk_minutes is not None else None,
-                inspected=0, returned=0, listings=None,
+                inspected=0, total=None, total_approximate=False, returned=0, limit=limit, has_more=None, items=None,
             ))
             continue
         station_listings = [listing for listing in listings if listing.commute_station == name]
         inspected = found.inspected_by_station[name]
         dropped = found.dropped_by_station[name]
+        empty = found.empty_by_station[name]
+        # 당근은 전체 수를 주지 않는다. 끝까지 받았고(더 없음·멈춤 없음) 빈 항목이 없을 때만 그 역에서 받은 서로 다른 매물 수가 전체 수다
+        station_total = (
+            None
+            if found.has_more_by_station[name] or name in found.stopped_stations or name in found.unpaged_stations
+            or dropped or empty
+            else len(found.ids_by_station.get(name, []))
+        )
         groups.append(DaangnCommuteStationListings(
             station_name=name, subway_minutes=minutes, transfers=transfers, route=route,
             one_way_minutes=minutes + workplace.walk_minutes if workplace.walk_minutes is not None else None,
-            inspected=inspected, returned=len(station_listings), listings=station_listings,
+            inspected=inspected, total=station_total, total_approximate=False, returned=len(station_listings), limit=limit,
+            has_more=found.has_more_by_station[name], items=station_listings,
         ))
         # 역 목록이 다음이 있다면서 이어 받을 쪽을 주지 않아 멈췄으면 --limit 안내 대신 멈췄다고 알린다 (`connection_edges`)
         stopped = name in found.stopped_stations
         for text in listing_budget_notes(
             limit, inspected, len(station_listings), max_limit=COMMUTE_STATION_MAX_LIMIT, has_more=found.has_more_by_station[name],
-            narrow='조건', narrowable=not stopped, dropped=dropped,
-        ) + ([note('일부', cursor_stopped_note('역 주변 매물', f'{inspected - dropped}건'))] if stopped else []):
+            narrow='조건', narrowable=not stopped, dropped=dropped + empty,
+            # 같은 안내는 역 이름을 붙여 한 줄로 묶는다 (`station_notes`). 받은 수가 들어가면 역마다 글자가 달라 묶이지 않았다 (2026-11-29)
+            unpaged_count=False,
+        ) +([note('일부', cursor_stopped_note('역 주변 매물', f'{inspected - dropped - empty}건'))] if stopped else []):
             station_notes.setdefault(text, []).append(name)
     notes += [
         _station_note(f'찾아본 {len(searched)}곳 모두' if len(names) == len(searched) > 1 else '·'.join(names), text)
@@ -247,10 +267,15 @@ def search_commute(
     return DaangnCommuteResult(
         workplace_station=workplace,
         max_minutes=max_minutes,
-        reachable_station_count=len(stations),
-        returned=len(listings),
+        # 갈 수 있는 역 목록에서 빈 항목을 빼고 읽었으면 역 수를 알 수 없다
+        total=None if reach.dropped_stations else len(stations),
+        total_approximate=False,
+        returned=len(groups),
+        limit=None,
+        has_more=more_stations,
+        listing_count=len(listings),
         unique_returned=len({listing.id for listing in listings}),
-        stations=groups,
+        items=groups,
         listings=listings,
         notes=notes,
     )
@@ -384,10 +409,10 @@ def _reachable_stations(
             ),
         )
     feed_notes: list[str] = []
-    # 갈 수 있는 역 목록에서 빈 항목을 뺐으면 가까운 역을 고르는 목록이 모자란다. 값은 그대로 두고 알리기만 한다
+    # 갈 수 있는 역 목록에서 빈 항목을 뺐으면 가까운 역을 고르는 목록이 모자라고 갈 수 있는 역 수(total)를 알 수 없다
     dropped_stations = response.data.null_items('commute_stations') if response.data else 0
     if dropped_stations:
-        feed_notes.append(null_items_note('당근 출퇴근 역', dropped_stations))
+        feed_notes.append(null_items_note('당근 출퇴근 역', dropped_stations, ('total',)))
     if dropped_waypoints:
         feed_notes.append(null_items_note('당근 출퇴근 경로 역', dropped_waypoints, ('route',)))
     if max_minutes > COMMUTE_SERVER_MAX_MINUTES:
@@ -396,7 +421,10 @@ def _reachable_stations(
             f'당근 출퇴근 지도는 지하철 {COMMUTE_SERVER_MAX_MINUTES}분 안 역까지만 줍니다. '
             f'--max-minutes {max_minutes} 이어도 {COMMUTE_SERVER_MAX_MINUTES}분까지의 역만 찾았습니다',
         ))
-    return _Reachable(list(first_routes.values()), feed_notes, unknown_time_count, offered=any(node.duration_minutes is not None for node in reachable))
+    return _Reachable(
+        list(first_routes.values()), feed_notes, unknown_time_count,
+        offered=any(node.duration_minutes is not None for node in reachable), dropped_stations=dropped_stations,
+    )
 
 
 def _station_articles(
@@ -411,7 +439,9 @@ def _station_articles(
     ids_by_station: dict[str, list[str]] = {}
     inspected_by_station: dict[str, int] = {}
     dropped_by_station: dict[str, int] = {}
-    has_more_by_station: dict[str, bool] = {}
+    empty_by_station: dict[str, int] = {}
+    unpaged_stations: set[str] = set()
+    has_more_by_station: dict[str, bool | None] = {}
     stopped_stations: set[str] = set()
     notes: list[str] = []
     unknown_stations: set[str] = set()
@@ -437,16 +467,21 @@ def _station_articles(
                 raise _StationArticlesUnknown
             return connection
 
-        edge_notes: list[str] = []
         try:
-            edges, has_more, _, stopped, dropped = connection_edges(fetch, limit, STATION_PAGE_SIZE, notes=edge_notes)
+            edges, has_more, _, stopped, dropped, unpaged = connection_edges(fetch, limit, STATION_PAGE_SIZE)
         except _StationArticlesUnknown:
             unknown_stations.add(station[0])
             continue
-        notes += [_station_note(station[0], text) for text in edge_notes]
+        empty = sum(1 for edge in edges if edge.node is None or edge.node.article is None)
+        if dropped + empty:
+            # 맨 위 total(갈 수 있는 역 수)이 아니라 items 안 이 역의 total 이 null 이 된다 (search locations 의 칸 경로와 같은 까닭, 2026-11-29)
+            notes.append(_station_note(station[0], null_items_note('당근 매물', dropped + empty, ('items 안 이 역의 total',))))
         # 조회 예산에 센 수라 빼고 읽은 빈 edge 도 센다. 빼면 예산을 다 쓰고 더 있는데도 받은 수가 limit 에 못 미쳐 [일부] 안내가 빠진다
         inspected_by_station[station[0]] = len(edges) + dropped
         dropped_by_station[station[0]] = dropped
+        empty_by_station[station[0]] = empty
+        if unpaged:
+            unpaged_stations.add(station[0])
         has_more_by_station[station[0]] = has_more
         if stopped:
             stopped_stations.add(station[0])
@@ -459,7 +494,7 @@ def _station_articles(
                 ids_by_station.setdefault(station[0], []).append(article.original_id)
     return _StationArticles(
         articles_by_id, ids_by_station, inspected_by_station, dropped_by_station, has_more_by_station, stopped_stations, notes,
-        unknown_stations,
+        unknown_stations, empty_by_station, unpaged_stations,
     )
 
 

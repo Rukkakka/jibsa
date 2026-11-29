@@ -576,9 +576,11 @@ def search_place_complexes(
         place_type=place.place_type,
         place_address=place.address,
         total=total,
+        total_approximate=False,
         returned=len(complexes),
+        limit=limit,
         has_more=has_more,
-        complexes=complexes,
+        items=complexes,
         school=school,
         notes=notes,
     )

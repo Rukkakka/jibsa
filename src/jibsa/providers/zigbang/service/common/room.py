@@ -187,18 +187,21 @@ def section_ordered_ids(
     return list(dict.fromkeys([*(item_id for kind in order for item_id in by_section[kind]), *unsectioned]))
 
 
-def pin_null_notes(what: str, responses: Iterable[ResponseModel]) -> list[str]:
+def pin_null_notes(what: str, responses: Iterable[ResponseModel], *, total_unknown: bool) -> list[str]:
     """핀(`items`)·섹션(`sections`) 목록에서 빈 항목(null)을 빼고 읽었으면 그 안내, 없으면 빈 목록. `section_ordered_ids` 로 세운 목록을 쓰는 곳이 부른다.
 
-    빈 항목은 어느 섹션·어느 매물인지 알 수 없어 그 매물이 목록에서 빠졌을 수 있다. 목록 순서·수(`total`)는 받은 핀·섹션으로 센 값이라
-    빠진 만큼 모자랄 수 있다고만 알린다.
+    빈 항목은 어느 섹션·어느 매물인지 알 수 없어 그 매물이 목록에서 빠졌을 수 있다. 정확히 센 `total`(오피스텔 건물)은 셀 수 없어
+    null 로 두므로 안내에도 그렇게 밝힌다 (이 목록으로 `total` 을 세는 곳은 안내가 있으면 `None` 으로 둔다).
+    원룸처럼 `total` 이 처음부터 대략의 핀 수인 곳은 숫자로 두므로, 목록 순서·수(`total`)는 받은 핀·섹션으로 센 값이라 빠진 만큼
+    모자랄 수 있다고만 알린다.
 
     Args:
         what: 사이트 이름을 붙인 목록 이름 (예: '직방 지도 매물 핀·섹션').
         responses: 핀과 섹션을 준 응답들 (지도 칸 여럿이면 칸마다).
+        total_unknown: 이 안내가 있으면 `total` 을 null 로 두는 곳이면 True (오피스텔 건물), 숫자로 두는 곳이면 False (원룸).
     """
     dropped = sum(response.null_items('items', 'sections') for response in responses)
-    return [null_items_note(what, dropped)] if dropped else []
+    return [null_items_note(what, dropped, ('total',) if total_unknown else ())] if dropped else []
 
 
 def tradeable_summaries(client: ZigbangClient, ids: list[int]) -> TradeableSummaries:

@@ -8,7 +8,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.service.common.models import (
@@ -23,8 +23,12 @@ from typing import (
 )
 
 
-class ZigbangStaySearchResult(Result):
+class ZigbangStaySearchResult(Page[ZigbangStayListing]):
     """직방 단기임대 검색 결과.
+
+    `total` 은 범위 안 조건에 맞는 매물 수다 (limit 적용 전). 이름 검색이면 직방 검색 결과 수, 지도로 찾았으면 반경·동 경계 안 핀 수이고,
+    핀 목록에 빈 항목이 섞여 셀 수 없으면 null 이다.
+    `has_more` 는 범위 안에 요약을 받지 않은 매물이 더 있는지다 (이어 받기는 없다).
 
     `notes`: 일부만 보여 준다는 안내
     """
@@ -51,22 +55,6 @@ class ZigbangStaySearchResult(Result):
             '찾았으면 그 경계 안만이다. 반경으로 찾았으면 키가 없다'
         ))
     ] = None
-    total: Annotated[
-        int,
-        Field(description='범위 안 조건에 맞는 매물 수 (limit 적용 전). 이름 검색이면 직방 검색 결과 수, 지도로 찾았으면 반경·동 경계 안 핀 수')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='범위 안에 요약을 받지 않은 매물이 더 있는지 (이어 받기는 없다. --limit·조건으로)')
-    ] = False
-    listings: Annotated[
-        list[ZigbangStayListing],
-        Field(description='선택한 정렬 순서의 매물 (직방이 준 순서 또는 웹 지도 목록과 같은 순서)')
-    ]
 
     @model_serializer(mode='wrap')
     def drop_unused_scope(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

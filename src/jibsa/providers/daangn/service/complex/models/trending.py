@@ -9,7 +9,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     AmountSet,
-    Result,
+    Page,
 )
 from jibsa.providers.daangn.service.common.models import (
     region_name_parts,
@@ -92,9 +92,12 @@ class DaangnTrendingRegion(BaseModel):
         return {**region_name_parts(self.sido, self.sigungu), 'region_id': self.region_id, 'level': self.level}
 
 
-class DaangnTrendingComplexesResult(Result):
+class DaangnTrendingComplexesResult(Page[DaangnTrendingComplex]):
     """인기 급상승 단지 목록.
 
+    `total`·`returned`: 받은 급상승 단지 수 (웹 순위의 끝까지 받은 것이라 그 수가 전체다). 한 곳도 받지 못했거나 당근이 빈 항목을 줘
+    빼고 읽었으면 `total` 은 null. 한 곳도 받지 못하면 `has_more` 도 null.
+    `items`: 어제 대비 오늘 조회가 급상승한 순 단지.
     `notes`: 빈 결과 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -103,5 +106,3 @@ class DaangnTrendingComplexesResult(Result):
     )
 
     region: Annotated[DaangnTrendingRegion, Field(description='본 범위')]
-    returned: Annotated[int, Field(description='반환한 단지 수')]
-    complexes: Annotated[list[DaangnTrendingComplex], Field(description='어제 대비 오늘 조회가 급상승한 순 단지')]

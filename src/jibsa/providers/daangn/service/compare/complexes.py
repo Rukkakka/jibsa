@@ -324,8 +324,12 @@ def compare_complexes(client: DaangnClient, complex_ids: list[int], *, area_m2: 
         if first and first.area_m2 else '단지마다 대표 평형'
     )
     return DaangnCompareResult(
+        total=len(complexes),
+        total_approximate=False,
         returned=len(complexes),
-        complexes=complexes,
+        limit=None,
+        has_more=False,
+        items=complexes,
         notes=[
             # 단지 전체가 아니라 웹 기본값대로 평형 하나씩 본 것이라 [범위] 다. --area 로 크기를 골랐으면 고른 대로라 [참고] 다
             note(

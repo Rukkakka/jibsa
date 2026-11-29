@@ -125,6 +125,10 @@ def get_sale_schedule(
             ))
             matched_lookup.append(looked_up)
     shown = rows[:limit]
+    # `[일부]` 안내와 출력의 has_more 가 같이 쓰는 판정
+    has_more = len(rows) > limit
+    # 출력의 total: 지역으로 거르면 거른 뒤 수다. 멈췄으면 뒷날을 세지 못하고, 빈 항목을 뺐으면 셀 수 없어 null
+    out_total = total if wanted is None else None if stopped_at is not None or dropped else len(rows)
     # 맞춰 본 줄만 찾지 못한 것으로 센다. 표를 받았어도 다방이 분양 ID·종류를 주지 않아 맞춰 보지 못한 줄은 따로 센다
     tried = sum(matched_lookup[:len(shown)])
     unmatched = sum(item.presale is None and looked for item, looked in zip(shown, matched_lookup))
@@ -156,7 +160,7 @@ def get_sale_schedule(
         notes.append(note(
             '제외', f'{seen_days}주소도 일정 글의 시·도도 없어 지역을 모르는 {unknown}건을 뺐습니다 (--region 없이 부르면 나옵니다)',
         ))
-    if len(rows) > limit:
+    if has_more:
         # --limit 이 이미 최대값이면 늘리라고 하지 않는다 (2026-11-10 리뷰). 멈췄으면 뒷날을 보지 않아 남은 수를 모른다
         at_least = '' if stopped_at is None and not dropped else '적어도 '
         notes.append(note(
@@ -169,5 +173,6 @@ def get_sale_schedule(
     if table_dropped:
         notes.append(null_items_note('다방 분양 단지 표', table_dropped))
     return DabangSaleSchedule(
-        start_date=start.isoformat(), end_date=end.isoformat(), total=total, returned=len(shown), schedules=shown, notes=notes,
+        start_date=start.isoformat(), end_date=end.isoformat(), total=out_total, total_approximate=False, returned=len(shown), limit=limit, has_more=has_more,
+        items=shown, notes=notes,
     )

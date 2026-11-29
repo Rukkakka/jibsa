@@ -198,9 +198,13 @@ def get_region_real_prices(
         )
         return unwrap_graphql(feed_response, feed_response.data.realsale_feed if feed_response.data else None, '지역 실거래', conditions=False)
 
-    def page(count: int, cursor: str | None) -> tuple[list[DaangnRealsaleFeedItemModel], DaangnPageInfoModel | None]:
+    def page(count: int, cursor: str | None) -> tuple[list[DaangnRealsaleFeedItemModel], DaangnPageInfoModel | None, int]:
         feed = fetch(count, cursor)
-        return [edge.node for edge in feed.edges if edge.node], feed.page_info
+        nodes = [edge.node for edge in feed.edges if edge.node and edge.node.realsale is not None]
+        # edges 안의 null 원소와 node 가 null 인 edge, 실거래 내용(`realsale`)이 빈 node 는 빼고 읽은 빈 항목이다
+        # (`collect_pages` 가 전체 수를 null 로 둔다. 2026-11-27 실측: 정상 응답에는 realsale 이 빈 줄이 없었다)
+        # 리뷰 오탐 (2026-11-28): realsale 이 빈 줄만 있는 쪽은 next_cursor 규칙대로 받은 쪽으로 세지 않고 멈춘다 (매물 목록의 node 가 모두 null 인 쪽과 같다)
+        return nodes, feed.page_info, feed.null_items('edges') + len(feed.edges) - len(nodes)
 
     # 웹에 있는 조회(docstring 의 매매·가장 최근 공개일 신고가)만 당근 웹으로 안내하고, 웹에 없는 조회는 더 받을 수 없다고
     # 알린다 (개발 가이드 지역 실거래 절). 구는 동 이름으로 좁히면 더 받는다
@@ -228,7 +232,8 @@ def get_region_real_prices(
         # 웹처럼 하루치라 동처럼 좁은 지역은 자주 비고(2026-11-12 실측: 역삼동 0건), 빈 목록을 '신고가가 없다' 로 읽지 않게 알린다
         notes.append(note(
             '범위',
-            ('가장 최근 공개일에 이 지역 신고가가 없습니다' if not collected else '당근 웹처럼 가장 최근 공개일의 신고가만 줍니다')
+            # 더 있는지 모르면(`found.has_more` 가 None) 없다고 단정하지 않는다. 페이지 정보가 없다는 안내(`unpaged_note`)가 따로 나간다
+            ('가장 최근 공개일에 이 지역 신고가가 없습니다' if not collected and found.has_more is not None else '당근 웹처럼 가장 최근 공개일의 신고가만 줍니다')
             + '. 이전 공개일 신고가까지 보려면 --previous-days 를 붙이세요',
         ))
     return DaangnRegionRealPriceResult(
@@ -237,8 +242,11 @@ def get_region_real_prices(
         new_high_only=new_high,
         sort=REALSALE_SORT_LABEL_BY_SORT['TRADE_PRICE_DESC' if new_high else sort],
         summary=summary,
+        total=found.total,
+        total_approximate=False,
         returned=len(collected),
+        limit=limit,
         has_more=found.has_more,
-        trades=[realsale_to_real_price(item, trade_type, new_high) for item in collected],
+        items=[realsale_to_real_price(item, trade_type, new_high) for item in collected],
         notes=notes,
     )

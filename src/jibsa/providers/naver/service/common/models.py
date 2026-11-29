@@ -10,7 +10,7 @@ from pydantic import (
 from jibsa.core.listing import (
     AmountRange,
     Listing,
-    Result,
+    Page,
 )
 from jibsa.core.schema import RequestModel
 from jibsa.providers.naver.service.common.constants import (
@@ -117,8 +117,13 @@ class NaverListing(Listing):
         )
 
 
-class NaverListingsResult(Result):
+class NaverListingsResult(Page[SerializeAsAny[Listing]]):
     """매물 목록 결과.
+
+    `total` 은 서버 집계 매물 수다. search 는 반경을 감싸는 사각형 안, 동·시·군·구 경계로 찾았으면 그 경계 안 정확한 수 (조건 적용 후, limit 적용 전).
+    `has_more` 는 같은 조건으로 더 받을 매물이 남았는지다. 이어 받을 수 있으면 next_position 도 있어 CLI 가 이어 받기 표(next)를 붙인다.
+    네이버가 더 있다면서 새 매물을 주지 않아 멈췄으면 이어 받을 수 없어도(next 없음) true 다.
+    `items` 는 중복 묶음 필드(NaverListing)까지 내보낸다 (SerializeAsAny 가 없으면 공통 Listing 필드만 나간다).
 
     `notes`: 요청 상한으로 일부만 훑었다는 안내 등
     """
@@ -127,30 +132,10 @@ class NaverListingsResult(Result):
         extra='forbid',
     )
 
-    total: Annotated[
-        int,
-        Field(description='서버 집계 매물 수. search 는 반경을 감싸는 사각형 안, 동·시·군·구 경계로 찾았으면 그 경계 안 정확한 수 (조건 적용 후, limit 적용 전)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description=(
-            '같은 조건으로 더 받을 매물이 남았는지. 이어 받을 수 있으면 next_position 도 있어 CLI 가 이어 받기 표(next)를 붙인다. '
-            '네이버가 더 있다면서 새 매물을 주지 않아 멈췄으면 이어 받을 수 없어도(next 없음) true 다'
-        ))
-    ] = False
     next_position: Annotated[
         dict[str, Any] | None,
         Field(exclude=True, description='이어 받을 위치 (목록 커서 seed·last_info). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        # 중복 묶음 필드(NaverListing)까지 내보낸다 (SerializeAsAny 가 없으면 공통 Listing 필드만 나간다)
-        list[SerializeAsAny[Listing]],
-        Field(description='매물')
-    ]
 
 
 class NaverMarketBand(BaseModel):

@@ -7,7 +7,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Result,
+    Page,
 )
 from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
@@ -25,9 +25,12 @@ class DaangnRankedListing(Listing):
     ]
 
 
-class DaangnPopularListingsResult(Result):
+class DaangnPopularListingsResult(Page[DaangnRankedListing]):
     """조회수 많은 매물 목록.
 
+    `total`: 거래 불가 등을 빼기 전 받은 순위 수. 서버가 순위를 limit 건에서 잘라 줘 더 있을 수 있거나(`has_more` true) 당근이 빈 항목을 줘
+    빼고 읽었으면 null.
+    `items`: 조회수 순위 순 매물.
     `notes`: 순위 범위·제외 안내
     """
 
@@ -36,5 +39,3 @@ class DaangnPopularListingsResult(Result):
     )
 
     region: Annotated[DaangnRegion, Field(description='기준 동 (순위는 그 구 전체)')]
-    returned: Annotated[int, Field(description='반환한 매물 수')]
-    listings: Annotated[list[DaangnRankedListing], Field(description='조회수 순위 순 매물')]

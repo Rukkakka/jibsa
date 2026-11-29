@@ -16,7 +16,7 @@ def complex_not_found(complex_id: str) -> JibsaError:
     return JibsaError(
         code='NOT_FOUND',
         message=f"직방에서 단지를 찾을 수 없습니다: '{complex_id}'",
-        hint='jibsa zigbang search locations <단지 이름> 으로 단지를 다시 찾아 결과의 complexes[].complex_id 를 그대로 주세요',
+        hint='jibsa zigbang search locations <단지 이름> 으로 단지를 다시 찾아 결과의 complexes.items[].complex_id 를 그대로 주세요',
         details={'complex_id': complex_id},
     )
 

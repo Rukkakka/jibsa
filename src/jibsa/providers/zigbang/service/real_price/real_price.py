@@ -140,7 +140,8 @@ def get_real_prices(
     all_types = trade_type == '전체'
     # 고른 거래 (받은 꼴 그대로). --limit 에서 자른 뒤에 출력 꼴로 바꾼다 (아래 `transactions`)
     kept: list[ZigbangRtPriceModel] = []
-    has_next = False
+    # 마지막으로 받은 쪽의 다음 쪽 여부. 직방이 주지 않으면 None(모름)이다
+    has_next: bool | None = False
     unknown = 0
     # 쪽의 거래 목록에서 뺀 빈 항목(null) 수 (받은 쪽 전부의 합)
     dropped_transactions = 0
@@ -178,9 +179,7 @@ def get_real_prices(
             # 거래 유형은 `rt_price_to_real_price` 와 같은 표로 가린다
             transaction_trade = TRADE_BY_RT_DEAL_TYPE.get(transaction.deal_type or '')
             if transaction_trade is None:
-                # 이미 limit 건을 모았으면 이 거래는 어차피 잘려 안 보일 자리라 세지 않는다
-                if len(kept) < limit:
-                    unknown += 1
+                unknown += 1
             elif all_types or transaction_trade == trade_type:
                 kept.append(transaction)
         # 빈 항목만 온 쪽을 빈 쪽으로 보고 멈추지 않는다
@@ -201,7 +200,8 @@ def get_real_prices(
             '매매와 전월세를 계약일 최신 순으로 합친 목록입니다 (거래마다 trade_type). '
             '전월세가 많은 단지는 앞쪽이 전월세뿐일 수 있으니 매매만 보려면 --trade 매매',
         ))
-    has_more = has_next or len(kept) > limit
+    # 직방이 다음 쪽 여부를 주지 않았으면 더 있는지 모른다 (None). 끝으로 읽으면 '끝까지 받았습니다' 로 일부를 전부처럼 냈다 (2026-11-28 리뷰)
+    has_more = True if len(kept) > limit else has_next
     filled = len(kept) >= limit
     # 잘려 안 보일 거래까지 바꾸면 그 계약일을 못 읽은 날짜 안내([참고], `rt_deal_date`)에 세어 건수가 출력과 어긋난다.
     # 거래 유형을 위에서 가렸으므로 None 은 나오지 않는다
@@ -210,7 +210,13 @@ def get_real_prices(
         if (real_price := rt_price_to_real_price(transaction, show_trade_type=all_types)) is not None
     ]
     url = APT_DANJI_URL.format(number)
-    if not has_more:
+    if has_more is None:
+        notes.append(note(
+            '참고',
+            f'직방이 다음 쪽이 있는지 알려 주지 않아 받은 실거래 {len(kept)}건까지입니다 (더 있는지 모름). '
+            f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
+        ))
+    elif not has_more:
         notes.append(note('참고', '직방이 주는 실거래를 끝까지 받았습니다'))
     elif filled and page < REAL_PRICE_MAX_PAGES:
         # --limit 에서 멈췄으면 늘려서 더 받을 수 있다. 직방에서 직접 보라는 안내는 쪽 상한까지 보고도 남았을 때만 맞다.
@@ -225,18 +231,21 @@ def get_real_prices(
     else:
         notes.append(note('일부', f'더 조회할 실거래가가 있습니다. 더 오래된 거래는 직방에서 직접 확인하세요: {url}'))
     if unknown:
-        notes.append(note('제외', f'거래 유형을 읽지 못한 실거래 {unknown}건을 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
+        notes.append(note('제외', f'거래 유형이 없거나 jibsa 가 모르는 유형인 실거래 {unknown}건은 금액이 매매가인지 보증금인지 알 수 없어 뺐습니다 (total 은 셀 수 없어 null). {UPDATE_MAYBE_NEEDED}'))
     if dropped_transactions:
-        notes.append(null_items_note('직방 실거래', dropped_transactions))
+        notes.append(null_items_note('직방 실거래', dropped_transactions, ('total',)))
     if dropped_candidates := sum(transaction.dropped_candidates for transaction in transactions):
         notes.append(null_items_note('직방 실거래 평형 후보', dropped_candidates, ('pyeong_name',)))
     return ZigbangRealPriceResult(
         complex_id=complex_id,
         trade_type=trade_type,
         pyeong_id=pyeong_id,
+        total=None if has_next is not False or dropped_transactions or unknown else len(kept),
+        total_approximate=False,
         returned=len(transactions),
+        limit=limit,
         has_more=has_more,
-        trades=transactions,
+        items=transactions,
         url=url,
         notes=notes,
     )

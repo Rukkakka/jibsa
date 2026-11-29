@@ -192,7 +192,7 @@ def search_listings(
             outside += 1
             continue
         collected.append(listing)
-    has_more = pages.has_more
+    has_more = None if pages.failed else pages.has_more
     next_position = DabangListPosition(
         page=pages.page, skip=pages.skip, received=resume.received + len(pages.rows) + pages.dropped_used, bbox=bbox,
     ) if has_more else None
@@ -208,20 +208,23 @@ def search_listings(
     notes += premium_note(premium)
     if pages.dropped:
         notes.append(null_items_note('다방 매물', pages.dropped))
-    notes += limit_notes(
-        pages.total, len(collected), limit, max_limit=MAX_LIST_LIMIT, narrow=f"조건·{'반경' if radius_km is not None else '지역'}",
-        order='다방 목록', approximate=approximate, inspected=len(pages.rows), offset=resume.received,
-        resumable=has_more, has_more=has_more,
-    )
+    if not pages.failed:
+        notes += limit_notes(
+            pages.total, len(collected), limit, max_limit=MAX_LIST_LIMIT, narrow=f"조건·{'반경' if radius_km is not None else '지역'}",
+            order='다방 목록', approximate=approximate, inspected=len(pages.rows), offset=resume.received,
+            resumable=pages.has_more, has_more=pages.has_more,
+        )
     notes += fetch_stop_notes(pages, limit, cap_next=NEXT_HINT, cut_next=NEXT_HINT)
     return DabangSearchResult(
         region=place,
         scope=scope,
         radius_km=radius_km,
         total=pages.total,
+        total_approximate=approximate,
         returned=len(collected),
+        limit=limit,
         has_more=has_more,
         next_position=next_position,
-        listings=collected,
+        items=None if pages.failed else collected,
         notes=notes,
     )

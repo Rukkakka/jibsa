@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Result,
+    Page,
     with_floor_number,
 )
 from jibsa.providers.daangn.service.region.models.area import DaangnRealsaleRegion
@@ -154,9 +154,11 @@ class DaangnRealsaleSummary(BaseModel):
     ] = None
 
 
-class DaangnRegionRealPriceResult(Result):
+class DaangnRegionRealPriceResult(Page[DaangnRegionRealPrice]):
     """동·구의 최근 실거래 또는 신고가.
 
+    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`.
+    `items`: 실거래.
     `notes`: 지역을 고른 방법, 넘겨 본 범위 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -184,15 +186,3 @@ class DaangnRegionRealPriceResult(Result):
         DaangnRealsaleSummary | None,
         Field(description='가장 최근 공개일과 그날의 매매·신고가 수 (웹 실거래 화면 머리). 받지 못하면 null 이고 notes 가 알린다')
     ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 거래 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 있는지')
-    ]
-    trades: Annotated[
-        list[DaangnRegionRealPrice],
-        Field(description='실거래')
-    ]

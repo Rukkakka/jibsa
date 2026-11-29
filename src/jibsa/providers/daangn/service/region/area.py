@@ -89,6 +89,10 @@ class _AreaPage(NamedTuple):
     stalled: bool
     # 위치·ID·시·도 이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못한 지역. 이름이 같은 지역 수에만 센다
     unusable: list[DaangnSearchRegionNodeModel]
+    # 응답에서 빼고 읽은 빈 항목 수 (응답 모델이 뺀 빈 edge 와 node 가 null 인 edge)
+    empty: int
+    # 쪽 정보(pageInfo)가 null 이었는지. 첫 쪽이면 서버가 끝이라고 한 것이 아니라 알 수 없어 끝낸 것이다
+    unpaged: bool
 
 
 def relay_id(region: DaangnRegionModel) -> str | None:
@@ -118,10 +122,12 @@ def _search_area_page(client: DaangnClient, query: str, after: str | None = None
     cursor = next_cursor(page, after, received=received) if more else None
     areas: list[DaangnArea] = []
     unusable: list[DaangnSearchRegionNodeModel] = []
+    empty = connection.null_items('edges')
     # 단계·ID·중심·시·도 이름이 빠진 결과는 쓰지 않는다 (실측에는 없었다)
     for edge in connection.edges:
         node = edge.node
         if node is None:
+            empty += 1
             continue
         level = AREA_LEVEL_BY_DEPTH.get(node.depth or 0)
         center = coordinate_point(node.center_coordinate)
@@ -142,10 +148,10 @@ def _search_area_page(client: DaangnClient, query: str, after: str | None = None
                 node_id=relay_id(node),
             )
         )
-    return _AreaPage(areas, cursor, more, stalled_page(page, after), unusable)
+    return _AreaPage(areas, cursor, more, stalled_page(page, after), unusable, empty, page is None)
 
 
-def search_areas(client: DaangnClient, query: str) -> tuple[list[DaangnArea], bool, int]:
+def search_areas(client: DaangnClient, query: str) -> tuple[list[DaangnArea], bool | None, int, int]:
     """지역 이름으로 법정동·구·시·도 후보 첫 쪽과 뒤에 더 있는지를 받는다 (`searchRegion`, 요청 1회). 시·도 → 구 → 동 순이다.
 
     한 번에 100곳까지 받는다 (웹 검색창은 4곳씩). 동 이름은 비슷한 이름까지 합쳐도 100곳에 못 미치고 (2026-11-12 실측: 중앙동
@@ -153,11 +159,11 @@ def search_areas(client: DaangnClient, query: str) -> tuple[list[DaangnArea], bo
     첫 쪽에 다 있다. 구 아래 동을 모두 봐야 할 때만 나머지 쪽을 받는다 (`_remaining_areas`).
 
     Returns:
-        (받은 지역, 서버가 다음 쪽이 있다고 했는지, 위치·ID·시·도 이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못해 뺀 지역 수). 받는 쪽이 후보가
-        잘렸거나 빠졌다고 알릴 때 쓴다 (`search locations`).
+        (받은 지역, 서버가 다음 쪽이 있다고 했는지(첫 쪽 페이지 정보가 없으면 None), 위치·ID·시·도 이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못해 뺀 지역 수,
+        빼고 읽은 빈 항목 수). 받는 쪽이 후보가 잘렸거나 빠졌다고 알리고 전체 수를 모른다고 할 때 쓴다 (`search locations`).
     """
     page = _search_area_page(client, query)
-    return page.areas, page.more, len(page.unusable)
+    return page.areas, None if page.unpaged else page.more, len(page.unusable), page.empty
 
 
 def _in_context(area: DaangnArea | DaangnSearchRegionNodeModel, context: list[str]) -> bool:
@@ -173,7 +179,8 @@ def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tupl
     채우기(`sido_of` 의 구 이름 찾기)는 목록을 둘로 풀다 실패해 받은 쪽을 버렸다 (2026-11-13 리뷰·실측: '중구' 나머지 122곳).
 
     앞 쪽이 되풀이된 쪽(같은 커서 되풀이·pageInfo 없음, `_AreaPage.stalled`)은 더하기 전에 멈춘다. 예전에는 더한 뒤 멈춰 같은 동이
-    두 번 후보에 들었다 (2026-11-19 리뷰). 멈춘 것은 끝까지 받지 못한 것으로 돌려준다.
+    두 번 후보에 들었다 (2026-11-19 리뷰). 멈춘 것은 끝까지 받지 못한 것으로 돌려준다. 첫 쪽의 pageInfo 가 null 이면(커서 없음·`more` 거짓) 끝이
+    아니라 모르는 것이라 이것도 끝까지 받지 못한 것이다 (`unpaged`, 2026-11-29 리뷰·재현). 이어 받은 쪽의 null 은 `stalled` 가 이미 잡는다.
     """
     areas: list[DaangnArea] = []
     page = first
@@ -184,7 +191,7 @@ def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tupl
         if page.stalled:
             break
         areas += page.areas
-    return areas, page.cursor is None and not page.more and not page.stalled
+    return areas, page.cursor is None and not page.more and not page.stalled and not page.unpaged
 
 
 def place_in(place: str, *texts: str | None) -> bool:
@@ -340,6 +347,9 @@ def resolve_area(
     *context, last = query.split()
     # 검색은 마지막 낱말로만 하고 앞 낱말은 여기서 맞춘다. 비슷한 지역 후보(similar)의 수는 첫 쪽(100곳)에서 센다
     first = _search_area_page(client, last)
+    # 첫 쪽 뒤가 있거나 있는지 모른다. 당근은 끝 쪽도 늘 hasNextPage=False 를 줘 pageInfo 가 null 이면 끝이 아니라 모르는 것이다
+    # (2026-11-29 리뷰·재현: '창원' 첫 쪽(100곳, 끝까지 208곳)의 pageInfo 를 null 로 바꾸니 '100곳 있습니다'·candidate_count 100)
+    partial = first.more or first.unpaged
     areas = [area for area in first.areas if _in_context(area, context)]
     dongs = [area for area in areas if area.level == '동' and area.name3 == last]
     districts = [area for area in areas if area.level == '구' and _is_district_named(area.name2, last)]
@@ -426,7 +436,7 @@ def resolve_area(
         children = [area.full_name for area in areas if area.level == '동' and area.name1 == SEJONG]
         raise _choose_children(
             query, f"{quoted(query, '은/는')} 구가 없는 시라 시 전체로는 조회할 수 없습니다", children, '세종의 동 이름으로 다시 주세요',
-            complete=not first.more,
+            complete=not partial,
         )
     if sido is not None:
         # 구를 받지 않는 명령(인기 매물)에 구를 권하면 그 구도 받지 않는다 (2026-11-12 검증: 'popular-listings 서울' 의 예시
@@ -436,7 +446,7 @@ def resolve_area(
         raise _choose_children(
             query, f"{quoted(query, '은/는')} 시·도 이름이라 시·도 전체로는 조회할 수 없습니다", children, f'{unit} 이름으로 다시 주세요',
             # 시·도의 구는 동보다 앞에 와 첫 쪽에 다 있다 (`search_areas`)
-            complete=unit == '구' or not first.more,
+            complete=unit == '구' or not partial,
         )
     # 구가 있는 시('수원시')는 시 자체가 오지 않고 '수원시 권선구' 처럼 시 이름이 붙은 구만 온다 (2026-11-11 실측). 시 이름은
     # 전국에 하나라 '수원시 권선구' 는 그대로 다시 넣으면 찾힌다
@@ -449,7 +459,7 @@ def resolve_area(
         children = [area.full_name for area in areas if area.level == '동' and area.name2 in city_districts]
         raise _choose_children(
             query, f"{quoted(query, '은/는')} 구가 있는 시라 시 전체로는 조회할 수 없습니다", children, '동 이름으로 다시 주세요',
-            complete=not first.more,
+            complete=not partial,
         )
     admin_dong_hint = legal_dong_hint(query)
     # 좌표(--lat/--lng)는 받는 명령만 `other_inputs` 로 권한다. 예전에는 늘 권해 좌표를 받지 않는 명령(popular-listings·
@@ -470,7 +480,7 @@ def resolve_area(
         shown = [area.full_name for area in similar[:AMBIGUOUS_CANDIDATES_SHOWN]]
         # 첫 쪽 뒤가 있으면 전체 수를 모른다 (모름 → null). 예전에는 첫 쪽에서 센 수를 전체처럼 알렸다 (2026-11-13 리뷰·실측:
         # '창원' 은 첫 쪽 100곳·끝까지 208곳인데 '100곳 있습니다')
-        count = f'{len(similar)}곳 이상' if first.more else f'{len(similar)}곳'
+        count = f'{len(similar)}곳 이상' if partial else f'{len(similar)}곳'
         raise SimilarAreasError(
             code='REGION_AMBIGUOUS',
             message=f"{quoted(query, '과/와')} 이름이 같은 지역이 없습니다. 비슷한 지역이 {count} 있습니다",
@@ -481,7 +491,7 @@ def resolve_area(
                 f'후보의 {_level_words(levels)} 이름 그대로 다시 주세요 '
                 f"(예: '{similar[0].full_name}'). {other_inputs}"
             ).rstrip(),
-            details={'candidates': shown, 'candidate_count': None if first.more else len(similar)},
+            details={'candidates': shown, 'candidate_count': None if partial else len(similar)},
         )
     raise RegionNotFoundError(query, hint=hint)
 
@@ -591,7 +601,7 @@ def sido_of(
             # 동 이름 검색은 비슷한 이름까지 합쳐도 첫 쪽(100곳)에 다 온다 (`search_areas`). 찾지 못하거나 실패하면(요청 제한 포함)
             # (구, 동) 칸을 None 으로 두어 같은 조회에서 다시 찾지 않는다
             try:
-                areas, _, _ = search_areas(client, name3)
+                areas, _, _, _ = search_areas(client, name3)
             except OPTIONAL_LOOKUP_ERRORS:
                 areas = []
             _fill_dong_sidos(cache, name2, [area for area in areas if area.name3 == name3])

@@ -7,7 +7,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 
 from typing import (
@@ -44,8 +44,10 @@ class NaverRegionEntry(BaseModel):
     ] = None
 
 
-class NaverRegionList(Result):
+class NaverRegionList(Page[NaverRegionEntry]):
     """지역 하나의 바로 아래 지역 목록 (지역을 주지 않으면 시·도 전체).
+
+    `items` 는 하위 지역 (네이버 순서, 대개 가나다순). 한 번에 다 와서 `has_more` 는 false, `--limit` 이 없어 `limit` 은 null 이다.
 
     `notes`: 같은 이름이 여러 곳일 때 안내 등. CLI 가 결과 위에 붙인다
     """
@@ -62,7 +64,3 @@ class NaverRegionList(Result):
         str | None,
         Field(description='상위 지역 법정동 코드 (10자리). 시·도 전체 목록이거나 구가 있는 시면 null')
     ] = None
-    regions: Annotated[
-        list[NaverRegionEntry],
-        Field(description='하위 지역 (네이버 순서, 대개 가나다순)')
-    ]

@@ -6,9 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.listing import Page
 from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
 )
@@ -44,9 +42,14 @@ class DaangnNearbyComplex(BaseModel):
     ]
 
 
-class DaangnNearbyComplexesResult(Result):
+class DaangnNearbyComplexesResult(Page[DaangnNearbyComplex]):
     """같은 동 단지 목록.
 
+    `total`: 기준 단지를 뺀 같은 동 단지 수 (limit 적용 전). 같은 동 단지가 1200곳보다 많아(jibsa 는 하나 더 받아 본다) 앞 1200곳만 받았거나,
+    당근이 빈 항목을 줘 셀 수 없으면 null.
+    `has_more`: 단지가 limit 보다 많거나 같은 동 단지가 1200곳보다 많아 앞 1200곳만 받았으면 true. null 은 빈 자리까지 세어야 1200곳을 넘어
+    더 있는지 모를 때뿐이다.
+    `items`: 세대수 많은 순 단지.
     `notes`: 조회 한도 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -56,10 +59,4 @@ class DaangnNearbyComplexesResult(Result):
 
     complex_id: Annotated[str, Field(description='기준 단지 ID')]
     region: Annotated[DaangnRegion, Field(description='기준 단지가 있는 동')]
-    total: Annotated[
-        int | None,
-        Field(description='기준 단지를 뺀 같은 동 단지 수 (limit 적용 전). 1200곳에서 잘리면 notes 로 알린다. 당근이 빈 항목을 줘 셀 수 없으면 null')
-    ]
-    returned: Annotated[int, Field(description='반환한 단지 수')]
-    sort: Annotated[str, Field(description="정렬. 늘 '세대수' (많은 순. jibsa 정렬이며 웹 검색 엔진용 본문은 단지 ID 순 10곳이다)")]
-    complexes: Annotated[list[DaangnNearbyComplex], Field(description='세대수 많은 순 단지')]
+    sort: Annotated[str, Field(description="정렬. 늘 '세대수' (많은 순. jibsa 정렬이며 웹 검색 엔진용 본문은 단지 ID 순 10곳이다. 1200곳보다 많으면 받은 1200곳 안에서 세대수 순)")]

@@ -111,7 +111,7 @@ def search_apt_listings(
     tran_types = [APT_TRAN_TYPE_BY_TRADE[trade] for trade in conditions.trade_types if trade in APT_TRAN_TYPE_BY_TRADE]
     if conditions.trade_types and not tran_types:
         # 아파트에는 단기임대가 없다 (CLI 가 먼저 막는다). 조건을 비워 보내면 전체가 오므로 조회하지 않는다
-        return ZigbangAptSearchResult(region=region, total=0, returned=0, listings=[])
+        return ZigbangAptSearchResult(region=region, total=0, total_approximate=False, returned=0, limit=limit, has_more=False, items=[])
     listings: list[ZigbangAptListing] = []
     total = 0
     offset = 0
@@ -165,7 +165,8 @@ def search_apt_listings(
         done = not received or offset >= response.count
     has_more = not done
     notes = apt_pagination_notes(
-        len(listings), limit, inspected, has_more=has_more, resumable=has_more, resumed=start is not None, narrow='조건·지역',
+        len(listings), limit, inspected, has_more=has_more, resumable=has_more, resumed=start is not None, dropped=dropped_catalogs,
+        narrow='조건·지역',
     ) + catalog_null_notes('직방 지역 아파트', dropped_catalogs, dropped_id_lists)
     if filter_area:
         # 받은 원본(limit 건) 안에서만 거르므로 맞는 매물이 더 있어도 적게 나온다 (2026-10-09 실측: 대치동
@@ -203,9 +204,11 @@ def search_apt_listings(
     return ZigbangAptSearchResult(
         region=region,
         total=total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
         next_position={'code': local_code, 'offset': offset} if has_more else None,
-        listings=listings,
+        items=listings,
         notes=notes,
     )

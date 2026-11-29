@@ -5,9 +5,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.listing import Page
 from jibsa.core.schema import RequestModel
 from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
@@ -20,9 +18,11 @@ from typing import (
 )
 
 
-class DaangnRegionComplexesResult(Result):
+class DaangnRegionComplexesResult(Page[DaangnRegionComplex]):
     """동·구의 단지 목록.
 
+    `total`: 당근은 전체 수를 주지 않는다. 끝까지 받았고(더 없음·멈춤 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 받은 서로 다른 단지 수(ID 없어 뺀 단지 포함), 아니면 `null`.
+    `items`: 정렬 순 단지.
     `notes`: 지역을 고른 방법, 정렬·후기 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -41,18 +41,6 @@ class DaangnRegionComplexesResult(Result):
     sort: Annotated[
         str,
         Field(description='정렬 (세대수, 가격높은순, 가격낮은순, 입주최신순, 입주오래된순)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='단지가 더 있는지')
-    ]
-    complexes: Annotated[
-        list[DaangnRegionComplex],
-        Field(description='정렬 순 단지')
     ]
 
 
@@ -122,9 +110,11 @@ class DaangnComplexConditions(RequestModel):
     ] = None
 
 
-class DaangnBoundsComplexesResult(Result):
+class DaangnBoundsComplexesResult(Page[DaangnRegionComplex]):
     """지도 화면 범위의 단지 목록 (웹 지도 단지 탭의 '이 영역 단지').
 
+    `total`: 당근은 전체 수를 주지 않는다. 끝까지 받았고(더 없음·멈춤 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 받은 서로 다른 단지 수(ID 없어 뺀 단지 포함), 아니면 `null`.
+    `items`: 정렬 순 단지.
     `notes`: 범위·정렬·후기 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -155,16 +145,4 @@ class DaangnBoundsComplexesResult(Result):
     sort: Annotated[
         str,
         Field(description='정렬 (세대수, 가격높은순, 가격낮은순, 입주최신순, 입주오래된순)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='단지가 더 있는지')
-    ]
-    complexes: Annotated[
-        list[DaangnRegionComplex],
-        Field(description='정렬 순 단지')
     ]

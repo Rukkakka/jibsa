@@ -40,20 +40,20 @@ def same_university_notes(university: DaangnUniversity) -> list[str]:
         return []
     return [note(
         '모호',
-        f'대학 후보를 {UNIVERSITY_CANDIDATES}곳까지만 받아 이름이 같은 캠퍼스가 더 있을 수 있습니다. '
+        f'당근 대학 검색은 후보를 {UNIVERSITY_CANDIDATES}곳까지만 줘서 이름이 같은 캠퍼스가 더 있을 수 있습니다. '
         '다르면 --university 에 캠퍼스 이름까지 주세요',
     )]
 
 
 def search_universities(
     client: DaangnClient, name: str, notes: list[str] | None = None,
-) -> tuple[list[DaangnSchoolPoiModel], bool]:
-    """대학 이름으로 캠퍼스 후보와 뒤에 더 있을 수 있는지 (`searchSchoolPois`, 요청 1회). 웹 검색창의 대학 칸이다. 좌표가 없는
-    곳도 돌려준다 (`has_location`).
+) -> tuple[list[DaangnSchoolPoiModel], bool, int]:
+    """대학 이름으로 캠퍼스 후보와 뒤에 더 있을 수 있는지, 빼고 읽은 빈 항목 수 (`searchSchoolPois`, 요청 1회). 웹 검색창의 대학 칸이다.
+    좌표가 없는 곳도 돌려준다 (`has_location`).
 
-    웹의 이 쿼리는 다음 쪽을 받을 수 없어 서버가 받는 50곳(`UNIVERSITY_CANDIDATES`)을 한 번에 받는다 (웹 검색창은 4곳). 50곳이 다
-    오면 뒤에 더 있을 수 있다. 예전에는 20곳만 받아 고려대학교(23곳)의 치의학대학원 안암캠퍼스 등 3곳이 알림 없이 빠졌다
-    (2026-11-13 리뷰·실측). 서버는 빈 항목(null)도 한 곳으로 세어 50곳까지 주므로, 빼고 읽은 수를 받은 자리에 더해 50곳이 다 왔는지
+    웹의 이 쿼리는 다음 쪽을 받을 수 없어 당근이 주는 최대(`UNIVERSITY_CANDIDATES`, 100곳)를 한 번에 받는다 (웹 검색창은 4곳). 그만큼
+    다 오면 뒤에 더 있을 수 있다. 예전에는 20곳만 받아 고려대학교(23곳)의 치의학대학원 안암캠퍼스 등 3곳이 알림 없이 빠졌다
+    (2026-11-13 리뷰·실측). 서버는 빈 항목(null)도 한 곳으로 세어 그만큼까지 주므로, 빼고 읽은 수를 받은 자리에 더해 다 왔는지
     본다. `notes` 를 주면 빈 항목을 뺐을 때 그 안내를 덧붙인다. 좌표 없는 곳을 먼저 빼면 이름이 같은 캠퍼스 수가 줄어 하나뿐인 줄
     알고 다른 캠퍼스를 말없이 고르므로 (2026-11-19 리뷰) 빼지 않고, 이름이 같은 캠퍼스 수는 좌표 없는 곳까지 센다 (`find_university`).
     """
@@ -64,10 +64,13 @@ def search_universities(
     )
     connection = unwrap_graphql(response, response.data.search_school_pois if response.data else None, '대학 검색', conditions=False)
     pois = [edge.node for edge in connection.edges if edge.node]
-    dropped = connection.null_items('edges')
+    # 서버가 준 자리 수는 응답 모델이 뺀 빈 edge 를 더해 센다. 뺀 빈 항목은 빈 edge 와 node 가 null 인 edge 다
+    served = len(connection.edges) + connection.null_items('edges')
+    dropped = served - len(pois)
     if dropped and notes is not None:
-        notes.append(null_items_note('당근 대학', dropped))
-    return pois, len(connection.edges) + dropped >= UNIVERSITY_CANDIDATES
+        # `notes` 를 넘기는 곳은 search locations 의 대학 칸(`_university_candidates`) 하나라 total 은 `universities.total` 이다
+        notes.append(null_items_note('당근 대학', dropped, ('universities.total',)))
+    return pois, served >= UNIVERSITY_CANDIDATES, dropped
 
 
 def university_label(poi: DaangnSchoolPoiModel) -> str:
@@ -87,14 +90,14 @@ def _matching_universities(query: str, pois: list[DaangnSchoolPoiModel]) -> list
 def find_university(client: DaangnClient, name: str) -> DaangnUniversity:
     """대학 이름을 웹 대학 검색(`searchSchoolPois`)으로 캠퍼스 하나로 바꾼다 (요청 1회. 후보가 잘렸는데 못 찾으면 1회 더).
 
-    먼저 보여 주는 이름(`university_label`, `search locations` 의 `universities[].name`)이 같은 캠퍼스를 찾아 하나면 그곳을 쓴다.
+    먼저 보여 주는 이름(`university_label`, `search locations` 의 `universities.items[].name`)이 같은 캠퍼스를 찾아 하나면 그곳을 쓴다.
     본교는 캠퍼스 이름(`fullName`)이 없기도 해서다 (2026-11-13 실측: 고려대학교는 세종캠퍼스가 `name` '고려대학교'·`fullName`
     '고려대학교 세종캠퍼스', 본교가 `name` '고려대학교'·`fullName` null). 예전에는 대학 이름으로만 맞춰 '고려대학교' 가 늘
     REGION_AMBIGUOUS 였고 후보 '고려대학교' 를 다시 넣어도 같았다. 없거나 여럿이면 대학 이름(`name`)이나 캠퍼스까지 붙인
     이름(`fullName`)이 같은 곳을 보고, 여럿이면 웹처럼 고르게 한다 (2026-11-11 실측: 연세대학교 → 국제·미래·신촌캠퍼스, 서울대학교 →
     관악·연건·시흥·평창캠퍼스). 대학원은 `name` 이 따로라 ('경영대학원') 대학 이름에 섞이지 않는다.
 
-    캠퍼스 이름('연세대학교 신촌캠퍼스')은 대학 이름(첫 낱말)으로 찾아 맞춘다. 그 검색이 50곳에서 잘렸는데 못 찾으면 이름 전체로 한
+    캠퍼스 이름('연세대학교 신촌캠퍼스')은 대학 이름(첫 낱말)으로 찾아 맞춘다. 그 검색이 후보 상한(`UNIVERSITY_CANDIDATES`)에서 잘렸는데 못 찾으면 이름 전체로 한
     번 더 찾는다 (웹 검색창에 이름 전체를 넣은 것과 같고, `search locations` 도 통째로 보낸다).
 
     이름이 같은 캠퍼스 수는 위치(좌표)가 없는 캠퍼스까지 센다. 여럿이면 위치가 없는 후보에 `NO_LOCATION` 을 붙여 모호하다고 알리고,
@@ -111,10 +114,10 @@ def find_university(client: DaangnClient, name: str) -> DaangnUniversity:
     if not query:
         raise RegionNotFoundError(name, hint="대학 이름(예: '연세대학교')으로 다시 주세요")
     word = query.split()[0]
-    pois, cut = search_universities(client, word)
+    pois, cut, _ = search_universities(client, word)
     matched = _matching_universities(query, pois)
     if not matched and cut and query != word:
-        pois, cut = search_universities(client, query)
+        pois, cut, _ = search_universities(client, query)
         matched = _matching_universities(query, pois)
     located = [poi for poi in matched if has_location(poi)]
     if matched and not located:
@@ -148,7 +151,7 @@ def find_university(client: DaangnClient, name: str) -> DaangnUniversity:
         )
         if cut:
             hint += (
-                f'. 대학 검색은 {UNIVERSITY_CANDIDATES}곳까지만 받아 찾는 캠퍼스·대학원이 그 뒤에 있을 수 있습니다. '
+                f'. 당근 대학 검색은 {UNIVERSITY_CANDIDATES}곳까지만 줘서 찾는 캠퍼스·대학원이 그 뒤에 있을 수 있습니다. '
                 "'jibsa daangn search locations <캠퍼스·대학원까지 붙인 이름>' 으로 이름을 확인해 그대로 주면 그 이름으로 다시 찾습니다"
             )
         raise RegionNotFoundError(query, hint=hint)

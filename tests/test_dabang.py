@@ -102,8 +102,8 @@ def test_next_resumes_after_short_page_without_repeating_listings() -> None:
     with client:
         first = search_listings(client, 'room', place, limit=24)
         second = search_listings(client, 'room', place, limit=24, resume=first.next_position)
-    assert [listing.id for listing in first.listings] == [f'{number:024x}' for number in range(24)]
-    assert [listing.id for listing in second.listings] == [f'{number:024x}' for number in range(24, 48)]
+    assert [listing.id for listing in first.items] == [f'{number:024x}' for number in range(24)]
+    assert [listing.id for listing in second.items] == [f'{number:024x}' for number in range(24, 48)]
     # 사용자에게 보이는 '몇 번째부터' 는 받은 수 기준이다
     assert second.next_position is not None and second.next_position.received == 48
 
@@ -245,7 +245,7 @@ def test_null_items_make_computed_values_unknown() -> None:
     assert [item.property_type for item in neighborhood.listings.by_type] == ['아파트', '오피스텔']
     assert any(text.startswith('[제외]') and 'listings.count' in text for text in neighborhood.notes)
     # 인기 매물 순위: 빈 항목을 뺀 쪽은 어느 자리가 빠졌는지 몰라 순위를 셀 수 없다 (받은 순서로 1·2 를 매기면 틀린다)
-    assert [listing.rank for listing in popular.listings] == [None, None]
+    assert [listing.rank for listing in popular.items] == [None, None]
     assert any(text.startswith('[제외]') and 'rank' in text for text in popular.notes)
 
 

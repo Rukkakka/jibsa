@@ -37,7 +37,7 @@ class DaangnSearchSubwayStationPoisDataModel(DaangnBaseResponseModel):
 
     search_subway_station_pois: Annotated[
         list[DaangnSubwayStationPoiModel],
-        Field(description='앞부분이 같은 역 (최대 50)', alias='searchSubwayStationPois')
+        Field(description='이름이 들어간 역 (최대 50, 이름이 똑같은 역이 맨 앞)', alias='searchSubwayStationPois')
     ] = []
 
 

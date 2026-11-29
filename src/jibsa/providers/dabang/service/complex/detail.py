@@ -165,6 +165,11 @@ def get_complex(client: DabangClient, complex_id: str) -> DabangComplexDetail:
     except OPTIONAL_LOOKUP_ERRORS as exc:
         summary = None
         notes.append(lookup_failure_note(exc, '다방', '최근 실거래 요약', 'latest_trades 의 sale·jeonse 는 모름(null)입니다. 실거래는 real-price 로 보세요'))
+    else:
+        # 요청은 성공했는데 result 를 주지 않은 경우 (예외일 때의 안내와 겹치지 않게 else). 다방은 결과가 없어도 result 를 null 로
+        # 주지 않아 (2026-11-29 실측) 이 null 은 '최근 거래 없음' 이 아니라 '못 받음' 이다
+        if summary is None:
+            notes.append(note('실패', '다방이 최근 실거래 요약을 주지 않았습니다. latest_trades 의 sale·jeonse 는 모름(null)입니다. 실거래는 real-price 로 보세요'))
     # 웹 단지 화면이 단지 상세 바로 뒤에 부르는 대출 계산 조건이다 (complex 청크 `je`). 금리는 다방 계산기 기본값이라 내지 않는다
     try:
         loan = client.run_request_complex_loan_calc_condition_v5(

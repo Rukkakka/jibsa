@@ -30,12 +30,21 @@
    예: `providers/zigbang/service/common/apt.py` `apt_pagination_notes`, `providers/zigbang/service/local/ranking.py`
    `get_region_ranking`·`providers/zigbang/service/local/trades.py` `get_region_trades` (순위 수·실거래 수가 받은 수보다 크면
    끝까지 받았는데도 '--limit 을 늘리세요' `[일부]`, 2026-11-22). `providers/naver/service/common/models.py` `PageScan.stopped_short`
-   (서버 수를 다 받으면 멈춤을 끄는 판정이 안내 함수 안에만 있어 단지 매물이 '전부입니다' 와 `has_more: true` 를 함께 냈다, 2026-11-24).
+   (서버 수를 다 받으면 멈춤을 끄는 판정이 안내 함수 안에만 있어 단지 매물이 '전부입니다' 와 `has_more: true` 를 함께 냈다, 2026-11-24). 네이버 단지 매물·재개발 구역 매물(`--limit` 만큼 받았는데 그게 서버 수 전부일 때 커서가 남아 `has_more: true` 인데 `[일부]` 는 없었다. `has_more` 를 커서로, 안내를 `pagination_notes` 안에서 따로 계산했다, 2026-11-27)과 다방 `real-price`(`has_more: true` 인데 `[일부]` 가 없었다, 2026-11-27).
    언제: `has_more`·`[일부]`·`inspected`·`received`·`total` 을 정하는 줄이나 결과를 빼는(거르는) 줄을 바꾼 diff.
 3. **덜 받은 것을 "전부·없음" 으로 단정.** 첫 쪽·상한·멈춘 목록의 수를 전체 수로 쓰거나, 남았는데 "없습니다"·"이 N건이 전부"
-   라고 하지 않는가 ('이상'·`[일부]`·`null` 로 알린다). 확인: 수·'없'·'전부' 가 든 안내마다 그 수가 끝까지 받은 수인지 본다.
-   예: `providers/daangn/service/region/area.py:466` (첫 쪽 100곳을 "100곳 있습니다", 실제 208곳).
-   언제: 수를 담은 안내('곳'·'건'·'없'·'전부')나 `total` 을 쓰는 `+` 줄.
+   라고 하지 않는가 ('이상'·`[일부]`·`null` 로 알린다). 결과 객체를 받지 못한 것(`result` null)도 '0곳, 더 없음' 이 아니라
+   `total`·`has_more` 모두 `null` 이고 (목록 칸 자체를 받지 못한 것, 곧 연결이 null 인 것은 `items: null`(`OptionalPage`)과 `[실패]` 로 알리고 '받은 0건' 이 아니다. 예: 당근 단지 매물 `providers/daangn/service/complex/listings.py:166`, 2026-11-29), `total` 이 `null` 인 결과의 안내 문장도 전체 수를 단정하지 않는다 (`limit_notes` 의 첫 인자에 `None`).
+   확인: 수·'없'·'전부' 가 든 안내마다 그 수가 끝까지 받은 수인지 본다.
+   예: `providers/daangn/service/region/area.py:466` (첫 쪽 100곳을 "100곳 있습니다", 실제 208곳). `providers/dabang/service/ranking/trade.py`
+   (순위 `result` 가 없는데 `total: 0`·`has_more: false` 로 냈다), `providers/zigbang/service/stay/search.py` (빈 항목을 빼 `total` 이 `null` 인데
+   센 핀 수를 `limit_notes` 에 넘겨 '조건에 맞는 매물이 N건' 으로 단정했다), 2026-11-27 diff 리뷰. 같은 응답 꼴(첫 쪽 `pageInfo` null)인데 경로마다 `total` 규칙이 달랐다: 역·대학 주변·통근·실거래는 null 로 두고 지역 단지·단지 매물·단지 후보·학교 칸은 받은 수를 전체 수로 냈다. 예: `providers/daangn/service/school/school.py:83` `search_school_candidates` 와 `cli/daangn.py:911` `_school_candidates` (2026-11-28 리뷰).
+   확인(추가): 끝까지 받았나 판정하는 조건을 바꾼 diff 면 같은 응답 꼴을 받는 다른 경로도 같은 조건인지 grep 한다 (`page_info is None`·`unpaged`).
+   사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/listing.py` `PageFields`). '전부' 안내는
+   `has_more` 가 `false` 이고 빈 항목을 빼지 않았을 때만 낸다. 예: 당근 `listing_budget_notes`·네이버 `pagination_notes` 가 빈 항목을 빼 `total` 을 모르거나
+   `has_more: true` 인데 '이 N건이 전부입니다' 를 냈고, 직방 `real-price` 는 `hasNext` 가 없으면 false 로 읽어 '끝까지 받았습니다' 라고 했다 (2026-11-28 diff 리뷰). 직방 `apt_pagination_notes` 는 당근·네이버만 빈 항목을 제외 사유에서 빼고 직방 아파트가 남아, 빈 항목만 빠졌는데 `[제외] … 중복·거래 불가·조건 불일치를 빼고` 나 '이 N건이 전부입니다' 를 냈다 (2026-11-29). `has_more` 를 `null` 로 낼 때는 업데이트 문구가 든 `[참고]` 도 함께 내야 매일 감시가 잡는다. 예: 네이버 `real-price` 가 `hasNextPage` 없음을 안내 없이 `null` 로 냈다 (`providers/naver/service/real_price/real_price.py:403` `_unknown_more_note`, 2026-11-29 diff 리뷰).
+   모름 판정은 `has_more` 를 true 로 만드는 다른 짐작(쪽이 꽉 참·거품 수)보다 먼저 본다. 뒤에 두면 짐작이 모름 갈래를 건너뛰어, 다음 커서가 없어 false 로 끝난다. 같은 응답을 받는 이름 고르기(`resolve_school`·`resolve_area`)와 당근 주소 해석(`search_addresses`·`find_address`)도 같은 규칙이다. 예: 당근 역삼동 첫 쪽 pageInfo 를 null 로 바꾸니 6151건 동에 '이 20건이 전부' 였다 (2026-11-29 리뷰·재현. search locations 만 고치고 고르기 경로가 남았다). 당근 주소 검색만 pageInfo null 을 끝으로 읽어 첫 쪽 20곳을 '20곳입니다' 로 냈다 (2026-11-29 diff 리뷰·재현).
+   언제: 수를 담은 안내('곳'·'건'·'없'·'전부')나 `total` 을 쓰는 `+` 줄, `result` 가 없을 수 있는 응답에서 `total`·`has_more` 를 `len(...)`·`False` 로 정하는 줄, `limit_notes` 에 `total` 을 넘기는 줄.
 4. **후보를 다 모은 뒤 판정하나.** "하나뿐"·"없음"·"이름이 같은 것이 여럿" 을 판정하는 목록이 그 시점에 완전한가.
    - 좌표 없음 같은 이유로 **거른 뒤** 개수를 세지 않는가 (웹에는 후보가 둘인데 남은 하나를 고름).
    - 전체 수는 거르기 전 목록으로 셌어도, 그 안의 하위 판정(정확히 같은 이름 하나 고르기 등)을 거른 목록에서 세지 않는가 (거른 목록에서
@@ -82,6 +91,7 @@
 8. **`--next` 로 이어 받을 때.** 첫 쪽 전용 안내를 되풀이하지 않는가, 앞 쪽의 모름(total None, 실패)을 이어 쓰지 않는가, 이어
    받은 첫 쪽이 비거나 null 일 때 "다 받음" 으로 끝내지 않는가. 확인: `resumed` 갈래마다 첫 쪽·이어 받은 쪽을 따라간다.
    예: `providers/daangn/service/search/map.py:305`, `providers/dabang/service/common/paging.py:97`.
+   다방 `fetch_pages` 가 새로 받은 첫 쪽 null 을 끝으로 읽어 여섯 명령이 '0건' 이었다 (2026-11-29 diff 리뷰·실측: 다방은 0건이면 빈 목록을 준다).
    언제: `resumed`·`--next`·커서 이어 받기(`cli/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
 9. **실패·취소 경로 (주로 `core/`).** 예외·Ctrl+C·다른 프로세스와 겹칠 때 브라우저·잠금·쿠키 파일을 정리하는가, 다른 프로세스가
    새로 쓴 파일을 덮지 않는가, 잠깐의 실패에 오래 남는 상태를 만들지 않는가. 예: `core/browser/errors.py:123`·`core/browser/transport.py:516`·`core/browser/proxy.py:78`.
@@ -111,7 +121,7 @@
 14. **모르는 값을 같은 diff 안에서 같은 기준으로 다루는가.** 값이 `None`·빈 글자일 때 한 곳은 '요청하지 않음', 다른 곳은 '요청함' 이거나
     한 필드는 키를 빼고 다른 필드는 `null` 로 두지 않는가 (같은 모름을 요청할지·키를 뺄지로 갈라 쓰지 않는다). 확인: 같은 입력(상태 `None`,
     `''`)을 요청 조건·키 제거 조건·출력 값 세 곳에 넣어 같은 결론인지 본다. 예: `providers/naver/service/listing/models/detail.py:189`
-    (`draws_sale_taxes`, 분양 상태를 모를 때 요청 조건과 키 제거 조건이 한 판정을 쓰게 했다, 2026-11-17).
+    (`draws_sale_taxes`, 분양 상태를 모를 때 요청 조건과 키 제거 조건이 한 판정을 쓰게 했다, 2026-11-17). 서버가 다음 쪽 여부를 주지 않은 null 을 쪽 상한까지 받았다는 이유로 `True`(더 있음)로 단정했고 같은 함수의 아파트 경로는 `has_more: null` 이었다: `providers/naver/service/real_price/real_price.py:457` `_villa_real_prices` (2026-11-28 리뷰).
     언제: 직거래 여부·분양 상태처럼 '있는지 모르는' 값으로 요청이나 키 제거를 정하는 `+` 줄, 같은 값을 읽는 조건이 둘 이상 생긴 diff.
 15. **0 을 `null` 로 바꾸면 같은 점의 파생 값도.** 시세 평균·범위의 0 을 시세 없음으로 바꾸면서 같은 점의 전세가율 같은 파생
     값(`[0, 0]`)을 그대로 두지 않는가. 확인: 바꾼 필드와 같은 응답 항목에서 나오는 다른 필드를 모두 보고 같은 0 을 넣어 본다.
@@ -279,6 +289,15 @@
 21. **명령 단위로 모으는 안내가 출력에 없는 항목까지 세지 않는가.** `read_date`·`read_month`·`null_item_tally` 처럼 명령 안에서 모았다가 `emit` 이 한 줄로 알리는 안내는, 변환한 뒤에 거르거나(반경·중복) 자르는(`[:limit]`) 목록이면 출력에 없는 항목의 것까지 센다. 확인: 그 변환 뒤에 거르기·자르기·`continue` 가 있는지 보고, 있으면 변환을 `holding_unread_dates` 블록 안에서 하고 남은 항목의 것만 `keep_unread_dates` 로 넣는지(`--limit 1`·결과 0건·반경 밖 항목에 못 읽은 날짜를 넣어 안내 건수가 출력과 같은지) 본다.
     예: `providers/naver/service/common/listing.py` `listing_keeper` (2026-11-26 리뷰: 반경 밖으로 걸러져 매물이 0건인데 "등록일 30건" 안내가 나왔다).
     언제: 날짜·연월을 읽는 변환(`read_date`·`read_month`)이나 notes 에 건수를 모으는 변환 뒤에 거르기·자르기를 더하거나 순서를 바꾼 diff.
+22. **목록 결과 모델이 페이지 칸을 따로 만들지 않고 값이 맞는가.** 목록 결과는 `Page`·`OptionalPage` 를 물려받고 목록 칸은 `items` 이며 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 모델에 따로 선언하지 않는다. 응답 목록에 빈 항목이 섞이면 정확히 센 수인 `total` 은 `null` 이다 (처음부터 대략의 수인 직방 원룸 핀 수는 숫자). 끝까지 받은 목록(`has_more: false`, 멈춤·쪽 상한 아님, 빈 항목 없음)은 `total` 이 받은 수다. 소스가 전체 수를 주지 않는다고 `total=None` 으로 고정하지 않고, 반대로 빈 항목을 뺀 목록의 길이를 `total` 로 넘기지도 않는다. 사이트(API)가 더 주지 않아 멈춘 목록(당근 유치원 20곳·대학 후보 100곳·역 후보 50곳, 다방 장소 후보 종류마다 50곳. 대학 100곳만 안내하고 짝인 역·다방을 빠뜨렸던 적이 있다, 2026-11-29 리뷰)은 `has_more: false` 이고 안내 태그는 `[참고]` 며 그 N 은 정확한 수라 `total_approximate` 도 `false` 다. jibsa 가 정한 상한(당근 `nearby-complexes` 1200곳)은 결과에서 빼는 것(기준 단지·기타 유형)을 뺀 뒤 세고, 넘으면 jibsa 가 자른 것이라 `has_more: true` 이고 `[일부]` 다 (2026-11-29 재현: 상한 259 에서 259곳을 받고 258곳만 내며 `[일부]` 였다). `total_approximate` 는 안내의 '약' 과 같은 조건이다 (서버가 숫자를 잘라 주면 `true`).
+    확인: 결과 모델의 부모와 생성자의 `total_approximate=` 를 grep 하고, `total=` 을 넘기는 생성자마다 끝까지 받은 응답(`has_more` false)·빈 항목을 섞은 응답·더 주지 않는 API 의 한도·jibsa 상한을 넘는 응답으로 `total`·`has_more`·태그를 본다.
+    예: `providers/daangn/service/compare/nearby.py:95` (jibsa 가 정한 1200곳 상한을 넘어도 더 있는지 몰라 `has_more: null` 이었다. 넉넉히 받아 뺄 것을 뺀 뒤 넘는지 본다, 2026-11-28).
+    언제: 목록 결과 모델·`Page`/`OptionalPage` 생성자를 더하거나 고친 diff, `total` 을 `null` 로 두는 조건을 바꾼 diff, `total=None` 을 고정으로 넘기는 생성자, 빈 항목을 뺀 목록 길이를 `total` 로 넘기는 생성자, jibsa 가 상한을 정해 자르는 목록의 `has_more`·안내 태그.
+
+23. **안내가 가리키는 칸 이름이 실제 출력 경로인가.** `null_items_note` 의 `unknown` 처럼 notes 가 칸 이름을 댈 때, 칸마다 작은 페이지가 든 결과(`search locations`)는 `regions.total` 처럼 칸 경로로 쓴다 (결과에 없는 `total` 이라고 하지 않는다).
+    확인: `null_items_note(` 의 셋째 인자를 grep 해 그 결과 JSON 에 그 경로가 있는지 본다.
+    예: `cli/daangn.py` search locations (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
+    언제: `null_items_note`·칸 이름을 문구에 넣는 `+` 줄, 결과 모양(칸 이동·묶음)을 바꾼 diff.
 
 ## `web` 웹 대응
 
@@ -411,6 +430,10 @@
    바로 아래 조건의 시·도 이름 빠짐을 적지 않았다, 2026-11-23 리뷰). 같은 파일 `resolve_area` 의 `dong_hint` 주석
    (`_same_dong_hint` docstring 을 옮긴 주석이 쓸 수 있는 동의 빈 구 이름을 견주는 것을 빠뜨렸다, 2026-11-23 리뷰).
    언제: 함수·클래스를 새로 더하거나, 한 곳에서만 부르던 함수를 부르는 자리에 합친 diff.
+6. **같은 사실을 두 값으로 돌려주지 않는가.** 튜플·결과의 한 값이 다른 값에서 늘 정해지면(둘째 값 `None` ⇔ 다섯째 값 `True`) 호출부가 둘을 따로 견줘 한쪽만 고치면 어긋난다.
+   확인: 새로 더한 반환 값이 이미 있는 값으로 정해지는지 본다.
+   예: `providers/daangn/service/region/area.py:154` `search_areas` (2026-11-29).
+   언제: 함수 반환 튜플에 값을 더한 diff.
 
 ## `convention` 규약 위반
 
@@ -466,6 +489,10 @@
    한 소스의 안내 문구를 넣으면 다른 소스에서는 틀린 말이 된다. 확인: 공통 문서에 새로 적은 동작을 네 소스 코드에서 찾아 모두 그런지 본다.
    예: `docs/common.md` 의 `has_more`·`next` 문단 (네이버만 내는 '조건을 좁히라' 안내를 공통으로 적었다, 당근은 같은 상황에 업데이트 안내, 2026-11-25).
    언제: `docs/common.md`·`docs/llm.md` 를 고친 diff.
+11. **감시에 새 경고(또는 고장) 종류를 더하면 이슈 본문·라벨 설명·판정 표·`/api-broken` 도 그 종류에 맞췄는가.** 새 종류의 이슈 본문이 기존 종류의 대응(예: '알려 준 웹 값으로 jibsa 를 맞춘다')만 말하면 읽는 쪽이 엉뚱하게 고친다.
+    확인: `scripts/monitor/api_check.py` 에서 새 WARN·BROKEN 사유를 grep 하고 이슈 본문·라벨 `--description` 과 [판정 표](README.md#매일-api-감시)에 그 종류가 있는지 본다.
+    예: `scripts/monitor/api_check.py` `_more_mismatch` (2026-11-28 diff 리뷰: 이슈 본문이 '알려 준 웹 값으로 jibsa 를 맞춘다' 고만 했다).
+    언제: 감시 판정·경고 종류를 더하거나 바꾼 diff.
 
 ## 지적하지 말 것
 
@@ -502,3 +529,4 @@
 10. **"응답 모델 칸의 자료형이 바뀌면 그 응답을 같이 읽는 다른 명령까지 `PARSE_ERROR` 가 된다".** 글자 칸에 숫자가 오는 것처럼 응답 형식이 바뀌는 일은 [매일 API 감시](README.md#매일-api-감시)가 잡는 고장이라 칸마다 받는 형식을 미리 넓혀 두지 않는다 ([코드 리뷰](agents.md#코드-리뷰) 2단계). 서버가 소수·0 처럼 지금 값의 연장을 줄 수 있는 칸(`correctness` 6)과는 다르다. 예: 직방 단지 상세 `relateDanji`·`landTradePermit` (2026-11-21).
 11. **웹이 만원 정수로만 보여 주는 금액을 원 단위로 반올림하는 식을 웹 `Math.round` 와 견주지 않는다.** 금액은 원 단위까지 내는
     것이 규약이고(`convention` 4), 견줄 웹 값이 없다. 예: `providers/daangn/service/compare/complexes.py:272` 관리비 (2026-11-19 리뷰 오탐).
+12. **파이썬 정문의 한 줄 포장.** `providers/<source>/__init__.py` 가 `with_notes` 로 내보내는 함수의 한 줄 포장은 부르는 곳이 하나뿐이어도 반환형을 지키려는 것이라 지적하지 않는다. 예: 당근 `search_complexes` (`providers/daangn/service/complex/common.py:41`, 리뷰 오탐 2026-11-29).

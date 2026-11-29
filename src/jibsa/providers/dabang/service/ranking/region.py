@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from jibsa.core.dates import add_unread_date
 from jibsa.core.errors import JibsaError
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     more_hint,
     note,
     null_items_note,
@@ -422,11 +423,17 @@ def get_region_ranking(
     # 첫 쪽이 찼는지 보면 limit 이 한도보다 작을 때 다음 쪽을 한도 크기로 물어 첫 쪽 뒤 순위를 건너뛴다)
     dropped = 0
     page = 1
+    # 첫 쪽을 못 받았다 (순위가 0곳이면 다방은 result 를 null 로 주지 않고 빈 list 를 준다. 2026-11-29 실측)
+    failed = False
+    # 앞 쪽이 hasMore 인데 다음 쪽을 못 받아 멈췄다
+    cut_short = False
     while len(entries) + dropped < limit:
         # 쪽 크기를 바꾸면 쪽 번호가 어긋나 둘째 쪽부터는 한도(page_limit)로 받는다. limit 이 한도보다 크면 첫 쪽도 한도다
         result = fetch(page, min(page_limit, limit - len(entries)) if page == 1 else page_limit)
         ranking = result.ranking if result else None
         if result is None or ranking is None:
+            failed = page == 1
+            cut_short = not failed
             break
         total = ranking.total if total is None else total
         if result.formatted_price_date is not None:
@@ -457,7 +464,13 @@ def get_region_ranking(
         entry._applicable = applicable
     shown_kind = kind_label if isinstance(spec, InfoMetricSpec) and spec.kinds else None
     notes = []
-    if has_more:
+    if failed:
+        notes.append(note('실패', f'다방이 순위를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    elif cut_short:
+        notes.append(note(
+            '일부', f'다방이 다음 쪽 결과를 주지 않아 {len(entries)}곳에서 멈췄습니다 (요청 {limit}곳, 다방은 더 있다고 했음). 다시 찾아 보세요',
+        ))
+    elif has_more:
         among = f' {total}곳 중' if total is not None else ''
         label = f'{metric_label}({shown_kind or shown_building})' if shown_kind or shown_building else metric_label
         # --limit 이 이미 최대값이면 늘리라고 하지 않는다 (2026-11-10 리뷰·실측: 서울 단지 평균가 --limit 100 11135곳에 '--limit 을
@@ -481,8 +494,8 @@ def get_region_ranking(
         notes.append(note('참고', 'area 가 시·도까지만 와서 같은 이름의 동은 어느 시·군·구인지 알 수 없습니다. 범위를 시·군·구로 주면 그 안의 동만 나옵니다'))
     ranking_result = DabangRegionRanking(
         scope=scope, unit=unit, metric=metric_label, tab=tab, complex_type=shown_type, property_type=shown_building, kind=shown_kind,
-        comparison=spec.comparison if isinstance(spec, MetricSpec) else None, base_month=base_month, total=total,
-        returned=len(entries), has_more=has_more, rankings=entries, notes=notes,
+        comparison=spec.comparison if isinstance(spec, MetricSpec) else None, base_month=base_month, total=total, total_approximate=False,
+        returned=len(entries), limit=limit, has_more=None if failed else has_more, items=None if failed else entries, notes=notes,
     )
     ranking_result._base_month_unread = bool(unread_base)
     return ranking_result

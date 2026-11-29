@@ -140,6 +140,26 @@ def area_scope(legal_division_code: str | None, radius_km: float) -> AreaScope:
     )
 
 
+def has_more_results(
+    total: int,
+    limit: int,
+    inspected: int,
+    *,
+    truncated: bool = False,
+    resumable: bool = False,
+    resumed: bool = False,
+    stalled: bool,
+    exhausted: bool,
+) -> bool:
+    """더 받을 결과가 남았는지. `pagination_notes` 의 안내와 결과의 `has_more` 가 같은 판정을 쓰도록 한 곳에 둔다.
+
+    인자는 `pagination_notes` 에 넘기는 같은 이름의 값이다. 이어 받을 수 있거나, 요청 상한에서 멈췄거나, 다음 쪽이 있다며 새 항목을 주지
+    않았으면(stalled) 더 있다. 아니면 `limit` 까지 받았고 서버 수가 받은 수보다 클 때 더 있다 (이어 받은 결과는 견주지 않는다).
+    """
+    reached = inspected >= limit and not exhausted
+    return resumable or truncated or stalled or (not resumed and reached and total > inspected)
+
+
 def pagination_notes(
     total: int,
     returned: int,
@@ -156,6 +176,7 @@ def pagination_notes(
     null_items: int = 0,
     stalled: bool,
     exhausted: bool,
+    has_more: bool,
     narrow: str,
 ) -> list[str]:
     """조회 예산과 실제 제외 결과에 맞춰 추가 조회 없이 안내한다.
@@ -178,6 +199,7 @@ def pagination_notes(
             중복·거래 유형으로 뺀 수에서는 뺀다 (빈 항목은 따로 안내하므로 그 이유로 뺐다고 하지 않는다).
         stalled: 호출부가 `scan.stopped_short(resumed=...)` 를 넘긴다. 켜지면 '전부' 대신 확인한 데까지만 알린다.
         exhausted: 호출부가 `scan.exhausted` 를 넘긴다.
+        has_more: `has_more_results` 로 한 번 구한 값을 넘긴다. 결과의 `has_more` 칸과 같은 값이어야 한다.
         narrow: 더 남았을 때 좁히라고 권할 것 (`more_hint`). 동·구 검색은 '조건·지역', 반경 검색은 '조건·반경', 단지·재개발
             구역 하나의 매물은 좁힐 지역이 없어 그 매물의 조건만 준다 (2026-11-10 리뷰·실측: 헬리오시티 111515 2,257건
             --limit 120 에 '조건·지역을 좁히세요'). 기본값을 두지 않는다. 두었더니 재개발 구역 반경 검색이 값을 빠뜨려
@@ -187,24 +209,30 @@ def pagination_notes(
     excluded = min(inspected - null_items, limit) - returned
     # 단지·구역은 다른 소스처럼 '곳' 으로 센다 (2026-11-10 리뷰: 재개발 구역이 '전체 45건 중 2건입니다')
     unit = '곳' if subject in ('단지', '구역') else '건'
-    # 할당량을 다 써서 멈췄으면 서버 수가 받은 수보다 클 때 더 받을 매물이 남았다. 서버가 더 주지 않고 끝났으면(할당량 전에 멈춤)
-    # 서버 수가 커도 남은 매물이 아니다. 이어 받을 수 있거나, 요청 상한에서 멈췄거나, 다음 쪽이 있다며 새 항목을 주지 않았으면(stalled)
-    # 더 있다. 이어 받은 결과의 total 은 앞 결과까지 센 수라 받은 수와 견주지 않는다 (next 가 없으면 남은 매물이 없다)
-    reached = inspected >= limit and not exhausted
-    more = resumable or truncated or stalled or (not resumed and reached and total > inspected)
+    # 더 받을 매물이 남았는지는 호출부가 넘긴 `has_more` (`has_more_results` 가 정한다)를 따른다
     if returned < limit and excluded > 0:
         notes.append(note(
             '제외',
             f"{excluded_reason} {subject}{particle(subject, '을/를')} 빼고 {returned}{unit}입니다 "
-            + ('(뺀 만큼 다시 채우지 않음)' if more else f'(더 받을 {subject} 없음)'),
+            + ('(뺀 만큼 다시 채우지 않음)' if has_more else f'(더 받을 {subject} 없음)'),
         ))
-    elif returned < limit and not truncated and not stalled:
-        what = scope + (f'남은 {subject}' if resumed else f'조건에 맞는 {subject}')
-        # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 수완동 아파트 전세 3억 이하)
-        notes.append(
-            f"{what}{particle(subject, '은/는')} 이 {returned}{unit}이 전부입니다" if returned
-            else f"{what}{particle(subject, '이/가')} 없습니다"
-        )
+    # 더 받을 것이 남았으면 '전부' 라고 하지 않는다. 빈 항목 때문에 `excluded` 가 0 이 되면 이 갈래로 와서 아래 [일부] 와 함께
+    # '이 28건이 전부입니다' 가 나갔다 (2026-11-28 리뷰: --limit 30 에 빈 항목 2자리, 서버 수 100)
+    elif returned < limit and not truncated and not stalled and not has_more:
+        if null_items:
+            # 빈 항목은 무엇이었는지 몰라 '전부' 라고 하지 않는다. 빈 항목 안내([제외])와 맞선다 (2026-11-28 리뷰)
+            kept = f"{scope}빈 항목을 빼고 {'이어 ' if resumed else ''}받은 {subject}"
+            notes.append(
+                f"{kept}{particle(subject, '은/는')} {returned}{unit}이고, 더 받을 {subject}{particle(subject, '은/는')} 없습니다"
+                if returned else f"{kept}{particle(subject, '이/가')} 없고, 더 받을 {subject}{particle(subject, '은/는')} 없습니다"
+            )
+        else:
+            what = scope + (f'남은 {subject}' if resumed else f'조건에 맞는 {subject}')
+            # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 수완동 아파트 전세 3억 이하)
+            notes.append(
+                f"{what}{particle(subject, '은/는')} 이 {returned}{unit}이 전부입니다" if returned
+                else f"{what}{particle(subject, '이/가')} 없습니다"
+            )
     # 다른 소스의 [일부](`limit_notes`)처럼 전체 수를 먼저 말하고 그중 몇 건을 보여 주는지 잇는다. 네이버만 '전체 38건 중
     # 일부입니다' 라 몇 건을 보여 주는지 없었고, --limit 이 최대값이면 수 없이 '--limit 의 최대값은 …' 만 나갔다 (2026-11-11
     # LLM 사용 시험: 역삼역 원룸·강남역 단지)
@@ -230,16 +258,14 @@ def pagination_notes(
     # 이어 받은 결과의 returned 는 이번 몫이라 전체 수와 견주면 앞 결과에서 받은 매물을 빼먹는다
     if truncated or resumed:
         return notes
-    # 더 받을 것이 남았는지는 받은 수(inspected)로 본다. 돌려준 수와 견주면 다 받고 뺐을 뿐인데 '더 있다' 고 하거나, 1건만
+    # 더 받을 것이 남았는지는 받은 수(inspected)로 본다 (`has_more_results`). 돌려준 수와 견주면 다 받고 뺐을 뿐인데 '더 있다' 고 하거나, 1건만
     # 빠져도 더 있다는 안내가 사라졌다 (2026-10-23 리뷰: 반경 단지 --limit 1 이 전체 89건에 '[제외] … 0건' 만 냈다)
     # 서버가 더 주지 않고 끝났으면(할당량 전에 멈춤) '더 보려면' 을 권하지 않는다. 반경 검색은 total 이 반경을 감싼 사각형 기준이라
     # 받은 수보다 큰 것이 정상이므로 아무것도 더하지 않고, 경계 검색·단지·구역 매물만 총수가 다르다는 것을 알린다
-    if total > inspected and not reached:
-        if not total_basis:
-            notes.append(note('참고', f'네이버가 센 수는 {total}{unit}이지만 더 주지 않아 받은 {inspected - null_items}{unit}까지입니다'))
-        return notes
-    if total > inspected and reached:
+    if has_more:
         notes.append(note('일부', f'{shown}. {more_hint(limit, MAX_LIST_LIMIT, narrow)}'))
+    elif total > inspected and not total_basis:
+        notes.append(note('참고', f'네이버가 센 수는 {total}{unit}이지만 더 주지 않아 받은 {inspected - null_items}{unit}까지입니다'))
     return notes
 
 

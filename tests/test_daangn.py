@@ -189,7 +189,7 @@ def test_dong_search_uses_web_cluster_list_and_bubble_count() -> None:
         'includeBoundaries': False,
     }
     assert result.total == 726 and result.region.dong == '역삼동'
-    assert [listing.id for listing in result.listings] == ['1000101', '1000102', '1000103']
+    assert [listing.id for listing in result.items] == ['1000101', '1000102', '1000103']
     assert result.has_more and result.next_position == {'after': 'cursor-5', 'total': 726, 'received': 3}
 
     # 조건이 하나도 없으면 웹처럼 propertyFilter 를 null 로 명시해 보낸다 (변수 생략이 아니다)
@@ -244,7 +244,7 @@ def test_dong_search_continues_when_count_fails() -> None:
     from jibsa.providers.daangn.service.search.map import search_dong
 
     result = search_dong(_dong_client(_yeoksam_articles(), count=None), _yeoksam_area())
-    assert result.listings
+    assert result.items
     assert result.total is None
     assert result.notes[0].startswith('[실패]')
 
@@ -256,7 +256,7 @@ def test_dong_count_rate_limit_keeps_received_listings() -> None:
     client = _dong_client(_yeoksam_articles())
     client.run_request_article_clusters = _rate_limited
     result = search_dong(client, _yeoksam_area())
-    assert result.listings and result.total is None
+    assert result.items and result.total is None
     assert result.notes[0].startswith('[실패] 요청 제한에 걸려')
 
 
@@ -296,7 +296,7 @@ def test_dong_search_excludes_invisible_and_keeps_reserved() -> None:
     reserved = articles[3].model_copy(update={'status': 'RESERVED'})
     traded = articles[5].model_copy(update={'status': 'TRADED'})
     result = search_dong(_dong_client([blocked, reserved, traded]), _yeoksam_area())
-    assert [(listing.id, listing.status) for listing in result.listings] == [(reserved.original_id, '예약중')]
+    assert [(listing.id, listing.status) for listing in result.items] == [(reserved.original_id, '예약중')]
 
 
 def _rate_limited(_) -> None:
@@ -319,7 +319,7 @@ def test_missing_sido_stays_when_lookup_fails(lookup) -> None:
     neighbor = article.region.model_copy(update={'name1': None, 'name2': '고양시 덕양구', 'name3': '향동동'})
     client = _dong_client([article.model_copy(update={'region': neighbor})])
     client.run_request_search_region = lookup
-    assert search_dong(client, _yeoksam_area()).listings[0].address == '고양시 덕양구 향동동'
+    assert search_dong(client, _yeoksam_area()).items[0].address == '고양시 덕양구 향동동'
 
 
 # 웹 목록처럼 거래 유형만 보고 보여 줄 거래를 고르며, 맞는 거래가 없어도 매물을 빼지 않는다 (금액은 서버가 걸렀다)
@@ -650,7 +650,7 @@ def test_map_area_sends_web_view_bounds_and_keeps_order() -> None:
     assert payload['input']['resolution'] == 9 and payload['first'] == 5
     assert (width_km, height_km) == (result.width_km, result.height_km) == (1.6, 1.7)
     feed_ids = [edge['node']['article']['originalId'] for edge in article_feed()['data']['articleFeed']['edges']]
-    assert [listing.id for listing in result.listings] == [id_ for id_ in feed_ids if id_ in {listing.id for listing in result.listings}]
+    assert [listing.id for listing in result.items] == [id_ for id_ in feed_ids if id_ in {listing.id for listing in result.items}]
 
 
 def test_map_area_rejected_feed_query_raises() -> None:
@@ -889,7 +889,7 @@ def test_commute_unknown_workplace_walk_is_not_zero() -> None:
         result = search_commute(client, 37.5, 127.03)
     assert result.listings
     # 웹의 '편도 N분' 은 회사 도보 + 지하철이라 회사 도보를 모르면 null 이다
-    assert all(group.one_way_minutes is None for group in result.stations)
+    assert all(group.one_way_minutes is None for group in result.items)
 
 
 def test_commute_unknown_subway_time_is_not_zero() -> None:
@@ -898,9 +898,9 @@ def test_commute_unknown_subway_time_is_not_zero() -> None:
     stations['data']['commuteStations'][1]['transferCount'] = None
     with commute_client(stations_body=stations) as client:
         result = search_commute(client, 37.5, 127.03)
-    assert '가까운역' not in [station.station_name for station in result.stations]
+    assert '가까운역' not in [station.station_name for station in result.items]
     assert not any(item.commute_station == '가까운역' for item in result.listings)
-    assert all(group.transfers is None for group in result.stations if group.station_name == '먼역')
+    assert all(group.transfers is None for group in result.items if group.station_name == '먼역')
     assert any('지하철 시간을 모르는 역' in note for note in result.notes)
 
 
@@ -909,7 +909,7 @@ def test_commute_no_station_within_max_minutes_notes_workplace_station() -> None
     requests: list[tuple[str, dict]] = []
     with commute_client(requests) as client:
         result = search_commute(client, 37.5, 127.03, max_minutes=1)
-    assert result.stations == [] and result.listings == []
+    assert result.items == [] and result.listings == []
     assert not [name for name, _ in requests if name == 'station']
     assert any(
         '지하철 1분 안에는 조건에 맞는 매물이 있는 역이 없습니다' in note and "--station '테스트1호선 테스트역'" in note
@@ -930,10 +930,10 @@ def test_commute_limit_is_per_station_and_keeps_cross_station_matches(limit: int
     assert len(station_requests) == 2
     assert all(variables['first'] == limit for variables in station_requests)
     # 모든 검색 대상 역(30분 안 가까운역·먼역)을 조회하며 전체 결과 수로 조기 종료하지 않는다.
-    assert len(result.stations) == 2
-    assert all(group.returned <= limit for group in result.stations)
-    assert result.returned == sum(group.returned for group in result.stations)
-    assert result.unique_returned == len({listing.id for group in result.stations for listing in group.listings})
+    assert len(result.items) == 2
+    assert all(group.returned <= limit for group in result.items)
+    assert result.listing_count == sum(group.returned for group in result.items)
+    assert result.unique_returned == len({listing.id for group in result.items for listing in group.items})
 
 
 @pytest.mark.parametrize(('limit', 'total', 'expected_sizes'), [
@@ -1146,7 +1146,7 @@ def test_search_station_counts_received_cards_and_keeps_walk_minutes() -> None:
     # 3건만 받고, 거래 완료(2000102)로 뺀 몫을 다음 페이지에서 채우지 않는다
     assert [(variables['first'], variables.get('after')) for variables in sent] == [(3, None)]
     assert sent[0]['subwayStationPoiId'] == '91' and sent[0]['propertyFilter']['tradeTypes'] == ['MONTH']
-    assert [(listing.id, listing.walk_minutes) for listing in result.listings] == [('2000101', 3), ('2000103', 6)]
+    assert [(listing.id, listing.walk_minutes) for listing in result.items] == [('2000101', 3), ('2000103', 6)]
     assert result.has_more is True
     assert any('다시 채우지 않음' in note for note in result.notes)
 
@@ -1178,7 +1178,7 @@ def test_search_commute_pages_station_listings_up_to_limit() -> None:
     station_pages = [(variables['first'], variables.get('after')) for name, variables in sent
                      if name == 'station' and variables['stationName'] == '가까운역']
     assert station_pages == [(2, None), (1, 'cursor-1')]
-    assert result.stations[0].inspected == 2
+    assert result.items[0].inspected == 2
 
 
 # --- 출퇴근 경로·주소·지도 범위 단지·실거래 필드 (#215) ----------------------------
@@ -1191,7 +1191,7 @@ def test_commute_station_groups_carry_route() -> None:
     stations['data']['commuteStations'][0]['routeWaypoints'].reverse()
     with commute_client(stations_body=stations) as client:
         result = search_commute(client, 37.5, 127.03)
-    routes = {group.station_name: group.route for group in result.stations}
+    routes = {group.station_name: group.route for group in result.items}
     # 서버 경로(회사 역 → 타는 역, 역마다 다음 구간 노선)를 타는 역에서 회사 역으로 가는 구간으로 뒤집는다
     assert routes['먼역'] == [
         DaangnCommuteLeg(from_station_name='먼역', to_station_name='환승역', line='테스트2호선'),
@@ -1207,7 +1207,7 @@ def test_real_prices_month_is_sent_as_trade_year_month_and_splits_contract_field
         without_month = get_real_prices(client, 9000001, trade_type='월세', limit=3).model_dump()
     assert requests[0]['tradeYearMonth'] == '202608' and result.month == '2026-08'
     assert 'tradeYearMonth' not in requests[-1] and 'month' not in without_month
-    first = result.trades[0].model_dump()
+    first = result.items[0].model_dump()
     # 예전 renewal 은 계약 종류와 갱신요구권을 합쳤다. 웹 배지처럼 둘로 나눈다 (NEW → 신규, useRenewalOfContractRight → renewal_right)
     assert (first['contract_type'], first['renewal_right']) == ('신규', False) and 'renewal' not in first
 
@@ -1251,7 +1251,7 @@ def test_region_real_prices_mark_new_high_like_web_card_and_add_summary() -> Non
     requests: list[httpx.Request] = []
     with _realsale_feed_client(requests) as client:
         result = get_region_real_prices(client, '강남구 역삼동', limit=10)
-    rows = [row.model_dump() for row in result.trades]
+    rows = [row.model_dump() for row in result.items]
     # 웹 카드(MapShell `yc`): 신고가 배지는 isNewHigh 이고 해제되지 않은 거래, '직전 최고가 대비' 는 웹과 같은 비율의 소수 둘째 자리
     assert [(row['new_high'], row.get('prev_high_diff_percent')) for row in rows] == [(True, 22.03), (False, -16.67), (False, None), (False, None)]
     assert rows[0]['prev_high_manwon'] == 295000 and rows[0]['prev_high_date'] == '2025-05-09'
@@ -1334,7 +1334,7 @@ def test_bounds_complexes_send_map_view_bounds_instead_of_cluster() -> None:
     assert payload['input']['locationFilter'] == bounds.model_dump(by_alias=True) and 'clusterId' not in payload['input']
     assert (payload['input']['sort'], payload['tradeType'], payload['first']) == ('HOUSEHOLD_COUNT_DESC', 'BUY', 5)
     assert (result.zoom, result.width_km, result.height_km) == (15, width_km, height_km)
-    assert [complex_.complex_id for complex_ in result.complexes] == ['10000001', '10000002'] and result.region is not None
+    assert [complex_.complex_id for complex_ in result.items] == ['10000001', '10000002'] and result.region is not None
 
 
 def _address_client(candidates: list[dict], unit: dict | None) -> DaangnClient:
@@ -1428,7 +1428,7 @@ def test_null_items_make_computed_values_unknown() -> None:
     region = DaangnRegion(sido='서울특별시', sigungu='강남구', dong='역삼동', region_id=6035)
     popular = list_popular_listings(client, region, limit=2)
     # 받은 매물은 1건이지만 서버는 빈 자리까지 limit(2) 건을 줬으니 뒤 순위가 남아 있다. 순위는 자리를 몰라 null 이다
-    assert [listing.rank for listing in popular.listings] == [None]
+    assert [listing.rank for listing in popular.items] == [None]
     assert any(note.startswith('[일부]') for note in popular.notes)
     assert any(note.startswith('[제외]') and '빈 항목 1개' in note for note in popular.notes)
 
@@ -1458,5 +1458,5 @@ def test_trending_latest_trade_is_unknown_when_realsale_list_is_null_or_has_blan
     ]
     client = make_graphql_client({DaangnClient.trending_complexes_query_id: {'data': {'trendingComplexes': items}}})
     result = list_trending_complexes(client, DaangnTrendingRegion(level='전국'))
-    assert [complex_.latest_trades for complex_ in result.complexes] == [{'sale': None}, {'sale': None}, {'sale': None}, {}]
+    assert [complex_.latest_trades for complex_ in result.items] == [{'sale': None}, {'sale': None}, {'sale': None}, {}]
     assert sum(note.startswith('[제외]') and '당근 인기 단지 최근 매매' in note and '빈 항목 2개' in note for note in result.notes) == 1

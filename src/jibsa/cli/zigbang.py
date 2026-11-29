@@ -42,10 +42,15 @@ from jibsa.core.korean import (
     particle,
     quoted,
 )
-from jibsa.core.listing import normalize_address
+from jibsa.core.listing import (
+    Page,
+    normalize_address,
+)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
+    more_hint,
     note,
+    null_items_note,
 )
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.stay.search import (
@@ -84,6 +89,7 @@ from jibsa.providers.zigbang.service.complex.constants import (
     COMPLEX_ORDERS,
     DEFAULT_PRICE_TREND_PERIOD,
     DEFAULT_PYEONG_TREND_TRADE,
+    LOCATIONS_MAX_LIMIT,
     MAX_COMPARE_DANJIS,
     PRICE_TREND_PERIODS,
     PYEONG_TREND_TRADES,
@@ -95,6 +101,7 @@ from jibsa.providers.zigbang.service.complex.info import (
 from jibsa.providers.zigbang.service.complex.listings import (
     list_complex_listings,
 )
+from jibsa.providers.zigbang.service.complex.models.info import ZigbangComplexCandidate
 from jibsa.providers.zigbang.service.complex.search import (
     school_has_assigned_complexes,
     search_place_complexes,
@@ -182,7 +189,10 @@ from jibsa.providers.zigbang.service.store.store import (
     store_price_trade,
 )
 
-from typing import Annotated
+from typing import (
+    Annotated,
+    Any,
+)
 
 
 SOURCE: str = 'zigbang'
@@ -334,7 +344,7 @@ listings_app = typer.Typer(
 
 ComplexIdArgument = Annotated[
     str,
-    typer.Argument(help='단지 ID. search locations 결과의 complexes[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227)'),
+    typer.Argument(help='단지 ID. search locations 결과의 complexes.items[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227)'),
 ]
 
 RegionQueryArgument = Annotated[
@@ -523,37 +533,71 @@ search_app.add_typer(listings_app, name='listings')
 @search_app.command('locations')
 def locations_command(
     query: Annotated[str, typer.Argument(help='지역·역·학교·단지 이름 (예: 역삼동, 강남역, 디에이치퍼스티어아이파크)')],
-    limit: Annotated[int, typer.Option(min=1, max=1200, help='지역·단지 후보 각각의 최대 결과 수')] = 120,
+    limit: Annotated[int, typer.Option(min=1, max=LOCATIONS_MAX_LIMIT, help='지역·단지 후보 각각의 최대 결과 수')] = 120,
     pretty: PrettyOption = None,
 ) -> None:
     """지역/역 이름을 좌표와 법정동코드로 바꾸고, 이름이 맞는 아파트 단지·오피스텔 건물 후보도 찾는다.
 
-    complexes[].complex_id 를 jibsa zigbang complex·search listings --complex 에 넘긴다. 직방 검색은 예전 이름·별칭으로도
+    complexes.items[].complex_id 를 jibsa zigbang complex·search listings --complex 에 넘긴다. 직방 검색은 예전 이름·별칭으로도
     맞추므로 주소·세대수를 보고 원하는 단지인지 확인한다.
 
     예: jibsa zigbang search locations 디에이치퍼스티어아이파크
     """
     with handle_errors(SOURCE), ZigbangClient() as client:
-        regions, complexes = search_regions_and_complexes(client, query, limit=limit)
+        found = search_regions_and_complexes(client, query, limit=limit)
+        regions, complexes = found.regions, found.complexes
         items = regions[:limit]
+        shown = complexes[:limit]
+        region_page = Page[dict[str, Any]].of(
+            [
+                {
+                    'type': item.type,
+                    'name': item.name,
+                    'address': normalize_address(item.description),
+                    'lat': item.lat,
+                    'lng': item.lng,
+                    'legal_division_code': item.source.legal_division_code if item.source else None,
+                }
+                for item in items
+            ],
+            total=found.region_total,
+            has_more=len(regions) > limit,
+            limit=limit,
+        )
+        complex_page = Page[ZigbangComplexCandidate].of(
+            shown, total=found.complex_total, has_more=len(complexes) > limit, limit=limit,
+        )
+        # 자른 종류가 있으면 [일부] 로 알린다
+        cut = [
+            f'{name} {page.total}곳 중 {limit}곳' if page.total is not None else f'{name} 앞 {limit}곳'
+            for name, page in (('지역', region_page), ('단지', complex_page))
+            if page.has_more
+        ]
+        notes = [note(
+            '일부',
+            f"종류마다 직방 순서로 앞 {limit}곳만 보여 줍니다 ({', '.join(cut)}). {more_hint(limit, LOCATIONS_MAX_LIMIT, None)}",
+        )] if cut else []
+        # 좌표를 주지 않아 뺀 후보는 total 에는 세고 목록에서만 뺀다
+        if found.no_coordinate_regions:
+            notes.append(note(
+                '제외', f'직방이 좌표를 주지 않은 지역 후보 {found.no_coordinate_regions}곳은 위치를 줄 수 없어 뺐습니다',
+            ))
+        if found.no_coordinate_complexes:
+            notes.append(note('제외', f'직방이 좌표를 주지 않은 단지 후보 {found.no_coordinate_complexes}곳은 뺐습니다'))
+        # 오피스텔 응답에서 빈 항목을 뺐으면 지역·단지 total 이, 아파트 응답에서 뺐으면 단지 total 만 모른다
+        if found.officetel_null_items:
+            notes.append(null_items_note('직방 오피스텔 검색', found.officetel_null_items, ('results.total', 'complexes.total')))
+        if found.apt_null_items:
+            notes.append(null_items_note('직방 아파트 검색', found.apt_null_items, ('complexes.total',)))
         emit(
             {
                 'query': query,
                 # 리뷰 오탐 (2026-11-25): 직방 results 는 주소·역·학교 후보가 섞여(type) 용어집이 regions 로 바꾸는 '지역만 담은 results' 가 아니다 (다방은 지역 regions·역 stations 를 나눠 준다)
-                'results': [
-                    {
-                        'type': item.type,
-                        'name': item.name,
-                        'address': normalize_address(item.description),
-                        'lat': item.lat,
-                        'lng': item.lng,
-                        'legal_division_code': item.source.legal_division_code if item.source else None,
-                    }
-                    for item in items
-                ],
-                'complexes': [candidate.model_dump() for candidate in complexes],
+                'results': region_page.model_dump(mode='json'),
+                'complexes': complex_page.model_dump(mode='json'),
             },
             pretty,
+            notes=notes,
         )
 
 
@@ -1285,7 +1329,7 @@ def stay_command(
             result = search_stay_listings(
                 client, region, conditions=conditions, sort=stay_sort, radius_km=radius_km, limit=limit, boundary=boundary,
             )
-        if check_in is not None and result.listings:
+        if check_in is not None and result.items:
             notes.append(STAY_WEEKLY_PRICE_NOTE)
         emit(result, pretty, notes=notes, fields=fields)
 
@@ -1294,7 +1338,7 @@ def stay_command(
 def real_price_command(
     complex_id: Annotated[
         str,
-        typer.Argument(help='아파트 단지 ID (search locations 결과의 complexes[].complex_id, search listings apt·listing의 complex_id, 예: apt-68579)'),
+        typer.Argument(help='아파트 단지 ID (search locations 결과의 complexes.items[].complex_id, search listings apt·listing의 complex_id, 예: apt-68579)'),
     ],
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세, 전체 중 하나. 전체는 매매와 전월세를 계약일 최신 순으로 한 목록에 주고, 거래마다 trade_type 이 붙는다')] = '매매',
     pyeong: Annotated[

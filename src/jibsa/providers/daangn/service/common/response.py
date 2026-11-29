@@ -8,6 +8,7 @@ from jibsa.core.errors import JibsaError
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     UPDATE_NEEDED,
+    note,
 )
 from jibsa.core.ratelimit import RateLimitedError
 from jibsa.providers.daangn.api.models.response.common import (
@@ -188,4 +189,25 @@ def cursor_stopped_note(subject: str, received: str) -> str:
     return (
         f'당근이 {subject} 다음 페이지가 있다고 하면서 이어 받을 페이지를 주지 않아 {received}에서 멈췄습니다. '
         f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'
+    )
+
+
+def unpaged_note(subject: str, received: str | None) -> str:
+    """첫 쪽의 페이지 정보(pageInfo)가 null 이라 더 있는지 모르고 끝냈다는 `[참고]` 안내. 결과의 `has_more` 는 null 이다.
+
+    실측 응답의 목록 끝은 늘 hasNextPage=False 로 와서(`next_cursor`) 페이지 정보가 없는 것은 응답이 바뀐 것이다. 업데이트 문구를
+    넣어 매일 API 감시가 알리게 한다.
+
+    `cursor_stopped_note` 와 달리 태그를 붙여 돌려준다. 태그가 늘 `[참고]` 하나라서이고, 호출부는 다시 감싸지 않는다
+    (2026-11-28 리뷰).
+
+    Args:
+        subject: 무엇의 목록인지 (예: '단지 후보').
+        received: 끝낼 때까지 받은 수와 단위 (예: '50곳'). None 이면 수 없이 '받은 데까지' 라고 쓴다 (출퇴근 역별 매물처럼
+            같은 안내를 여러 목록에 한 줄로 묶는 호출부. 수가 들어가면 목록마다 글자가 달라 묶이지 않는다).
+    """
+    return note(
+        '참고',
+        f"당근이 {subject} 다음 페이지가 있는지 알려 주지 않아 받은 {received or '데'}까지입니다 (더 있는지 모름). "
+        f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
     )

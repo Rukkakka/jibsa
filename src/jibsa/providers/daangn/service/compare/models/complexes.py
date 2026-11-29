@@ -12,7 +12,7 @@ from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
     AmountSet,
     NumberRange,
-    Result,
+    Page,
     with_floor_number,
 )
 from jibsa.providers.daangn.service.common.models import (
@@ -317,9 +317,11 @@ class DaangnComplexComparison(BaseModel):
     url: Annotated[str, Field(description='당근 단지 페이지')]
 
 
-class DaangnCompareResult(Result):
+class DaangnCompareResult(Page[DaangnComplexComparison]):
     """단지 비교 결과.
 
+    `total`·`returned`: 비교한 단지 수 (넣은 단지를 다 비교하므로 같다). `limit` 은 null, `has_more` 는 false.
+    `items`: 넣은 순서대로 단지.
     `notes`: 비교한 평형 기준과 평균 호가 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -327,5 +329,3 @@ class DaangnCompareResult(Result):
         extra='forbid',
     )
 
-    returned: Annotated[int, Field(description='비교한 단지 수')]
-    complexes: Annotated[list[DaangnComplexComparison], Field(description='넣은 순서대로 단지')]

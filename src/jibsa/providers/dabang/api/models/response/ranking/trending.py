@@ -71,9 +71,9 @@ class DabangWatchRankingsResultModel(DabangBaseResponseModel):
         Field(description="기준 기간 ('26.10.12 ~ 26.10.18', '26.10.25 17:09 기준')", alias='formatBasePeriod')
     ] = None
     list_: Annotated[
-        list[DabangWatchRankingItemModel],
-        Field(description='순위', alias='list')
-    ] = []
+        list[DabangWatchRankingItemModel] | None,
+        Field(description='순위. null·키 없음은 모름이다 (웹은 오류로 그린다)', alias='list')
+    ] = None
 
 
 class DabangRealTimeWatchRankingsV5ResponseModel(DabangV5ResponseModel[DabangWatchRankingsResultModel]):

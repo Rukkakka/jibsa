@@ -8,7 +8,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     AmountRange,
-    Result,
+    Page,
 )
 from jibsa.providers.naver.service.common.constants import (
     ASKING_RANGES_DESCRIPTION,
@@ -72,8 +72,11 @@ class NaverAreaComplex(BaseModel):
     ]
 
 
-class NaverAreaComplexesResult(Result):
+class NaverAreaComplexesResult(Page[NaverAreaComplex]):
     """지역 단지 목록.
+
+    `total` 은 서버 집계 단지 수 (동·시·군·구면 그 경계 안, 반경이면 반경을 감싸는 사각형 안. limit 적용 전).
+    `items` 는 단지 (네이버 정렬 순서).
 
     `notes`: 일부만 보여 준다는 안내 등
     """
@@ -81,16 +84,3 @@ class NaverAreaComplexesResult(Result):
     model_config = ConfigDict(
         extra='forbid',
     )
-
-    total: Annotated[
-        int,
-        Field(description='서버 집계 단지 수 (동·시·군·구면 그 경계 안, 반경이면 반경을 감싸는 사각형 안. limit 적용 전)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    complexes: Annotated[
-        list[NaverAreaComplex],
-        Field(description='단지 (네이버 정렬 순서)')
-    ]

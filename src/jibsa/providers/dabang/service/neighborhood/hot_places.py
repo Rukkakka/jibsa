@@ -63,8 +63,10 @@ def get_hot_places(client: DabangClient, dong: DabangDong, *, type_label: str, l
         basis="다방 동네정보 '핫플레이스': 미쉐린·블루리본 가이드에 오른 식당 (출처 미쉐린·블루리본)",
         base_month=base_month(update_dates),
         total=pages.total,
+        total_approximate=False,
         returned=len(places),
-        has_more=pages.has_more,
-        places=places,
+        limit=limit,
+        has_more=None if pages.failed else pages.has_more,
+        items=None if pages.failed else places,
         notes=notes,
     )

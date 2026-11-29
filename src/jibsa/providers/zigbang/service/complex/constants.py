@@ -21,6 +21,9 @@ ZigbangComplexPlaceType = Literal['역', '학교', '동', '구']
 ZigbangPriceTrendPeriod = Literal['1년', '3년', '전체']
 ZigbangPyeongTrendTrade = Literal['전체', '매매', '전월세']
 
+# `search locations --limit` 의 최대값
+LOCATIONS_MAX_LIMIT: int = 1200
+
 ZigbangComplexOrder = Literal['인기', '최근입주', '시세급변동', '평당가']
 
 # 단지 정보에서 한쪽 유형에만 있는 필드. 다른 유형은 출력에서 키를 뺀다

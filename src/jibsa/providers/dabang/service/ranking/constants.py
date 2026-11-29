@@ -21,6 +21,8 @@ from typing import Literal
 RANKING_TRADE_BY_LABEL: dict[str, DabangRankingPriceType] = {'매매': 'SALE', '전세': 'LEASE', '월세': 'MONTHLY_RENT'}
 
 REGION_RANKING_MAX_LIMIT: int = 100
+# trending-complexes·trade-rankings 의 --limit 최대값. 다방이 전국 순위를 50곳까지 준다
+WATCH_RANKING_MAX_LIMIT: int = 50
 # 동네정보 '매물정보' 랭킹 (room-info 청크, 2026-11-13). 매물 유형에 주택/빌라가 있는 순위는 이 화면뿐이라 -t 빌라 로 고른다.
 # 항목은 매물수·거래량·선호도, 동 순위만 있다 (빌라 이름은 service/common/constants.py 의 `VILLA_LABEL`)
 ROOM_RANKING_METRIC_BY_LABEL: dict[str, DabangRoomRankingMetric] = {

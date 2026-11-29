@@ -10,7 +10,7 @@ from pydantic import (
 from jibsa.core.listing import (
     Listing,
     ListingDetail,
-    Result,
+    Page,
 )
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.api.models.request.store import ZigbangStoreSalesType
@@ -102,8 +102,12 @@ class ZigbangStoreListingDetail(ListingDetail):
         )
 
 
-class ZigbangStoreSearchResult(Result):
+class ZigbangStoreSearchResult(Page[ZigbangStoreListing]):
     """상가·사무실 검색 결과.
+
+    `total` 은 반경(또는 동) 안 직방 목록의 매물 수다. 직방이 이 지역 비어있는 상가 공실 묶음을 주면 업종 조건과 상관없이 공실도 세고,
+    가격 필터를 적용하기 전 수다. 직방이 위치 묶음 목록에 빈 항목을 줘 셀 수 없으면 null 이다.
+    `has_more` 는 범위(반경·동) 안에 요약을 받지 않은 매물이 남았거나 --limit 에 맞춰 잘랐다는 뜻이다 (이어 받기는 없다).
 
     `notes`: 일부만 보여 준다·공실 묶음을 이었다는 안내
     """
@@ -124,13 +128,6 @@ class ZigbangStoreSearchResult(Result):
         str | None,
         Field(description="반경 대신 법정동 코드로 그 안을 찾은 동 이름 (여럿이면 '·' 로 잇는다). 반경으로 찾았으면 키가 없다")
     ] = None
-    total: Annotated[
-        int | None,
-        Field(description=(
-            '반경(또는 동) 안 직방 목록의 매물 수 (직방이 이 지역 비어있는 상가 공실 묶음을 주면 업종 조건과 상관없이 공실 포함). 가격 필터 적용 전. '
-            '직방이 위치 묶음 목록에 빈 항목을 줘 셀 수 없으면 null'
-        ))
-    ]
     inspected_in_radius: Annotated[
         int | None,
         Field(description='반경(또는 동) 안 직방 목록 앞에서부터 요약을 요청한 매물 수. 가격 조건이 있을 때만 출력')
@@ -139,18 +136,6 @@ class ZigbangStoreSearchResult(Result):
         int | None,
         Field(description='확인한 후보 중 거래 가능하고 가격 조건에 맞는 수. 전체 매물 수가 아니다')
     ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='범위(반경·동) 안에 더 있는지: 요약을 받지 않은 매물이 남았거나 --limit 에 맞춰 잘랐다 (이어 받기는 없다. --limit·조건으로)')
-    ] = False
-    listings: Annotated[
-        list[ZigbangStoreListing],
-        Field(description='직방 목록 순서 그대로의 매물 (거리순이 아니다)')
-    ]
 
     @model_serializer(mode='wrap')
     def drop_unused_scope(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

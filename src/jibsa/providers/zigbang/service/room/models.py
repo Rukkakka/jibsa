@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Result,
+    Page,
 )
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangListing,
@@ -24,8 +24,12 @@ from typing import (
 )
 
 
-class ZigbangSearchResult(Result):
+class ZigbangSearchResult(Page[SerializeAsAny[Listing]]):
     """매물 검색 결과.
+
+    `total` 은 범위(반경·동 경계, 역은 서버가 준 역 반경) 안 서로 다른 매물 수의 근사값이다 (지도 핀 수. limit 적용 전, 거래 불가를 빼기 전).
+    종류 여럿에 함께 있는 매물은 한 번만 센다.
+    `has_more` 는 범위 안에 아직 받지 않은 매물이 남은 종류가 있는지다. 있으면 CLI 가 이어 받기 표(`next`)를 붙인다.
 
     `notes`: 매물이 limit 보다 많아 일부만 보여 준다는 안내
     """
@@ -46,30 +50,10 @@ class ZigbangSearchResult(Result):
         str | None,
         Field(description='반경 대신 경계 안을 찾은 동 이름. 반경으로 찾았으면 키가 없다')
     ] = None
-    total: Annotated[
-        int,
-        Field(description=(
-            '범위(반경·동 경계, 역은 서버가 준 역 반경) 안 서로 다른 매물 수 근사값 (limit 적용 전, 거래 불가를 빼기 전). '
-            '종류 여럿에 함께 있는 매물은 한 번만 센다'
-        ))
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='범위 안에 아직 받지 않은 매물이 남은 종류가 있는지. 있으면 CLI 가 이어 받기 표(next)를 붙인다')
-    ] = False
     next_position: Annotated[
         dict[str, Any] | None,
         Field(exclude=True, description='이어 받을 위치 ({"offsets": {종류: 그 종류 직방 목록에서 다음에 받을 자리}}). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        # 오피스텔의 complex_id 까지 내보낸다 (SerializeAsAny 가 없으면 공통 Listing 필드만 나간다)
-        list[SerializeAsAny[Listing]],
-        Field(description='직방 목록 순서의 매물. 종류 여럿이면 요청한 종류 순서로 종류별 묶음을 잇는다')
-    ]
 
     @model_serializer(mode='wrap')
     def drop_unused_scope(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

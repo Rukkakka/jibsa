@@ -5,7 +5,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.providers.zigbang.service.local.constants import (
     LOCAL_DONG_DESCRIPTION,
@@ -99,8 +99,12 @@ class ZigbangDanjiRank(ZigbangLocalModel):
     ]
 
 
-class ZigbangRegionRankingResult(ZigbangLocalModel, Result):
+class ZigbangRegionRankingResult(ZigbangLocalModel, Page[ZigbangDanjiRank]):
     """동·구의 단지 랭킹 (직방 웹 지역 화면 '단지랭킹', 웹처럼 100위까지).
+
+    `total` 은 직방이 준 순위 수(count)다. 직방이 200 에서 잘라 주므로 200 이상이면 대략의 수(`total_approximate`)이고 실제 단지가 더 많을 수 있으며,
+    웹은 100위까지만 보여 준다. 직방이 주지 않으면 null 이다.
+    `has_more` 는 웹이 보여 주는 100위 안에 --limit 을 늘리면 더 받을 수 있는 단지가 남았는지다 (직방이 목록을 순위 수보다 일찍 끝내면 false. 이어 받기는 없다).
 
     `notes`: 일부만 받았다는 안내·100위까지만 본다는 안내·쪽을 받지 못했다는 안내. CLI 가 결과 위에 붙인다
     """
@@ -132,20 +136,4 @@ class ZigbangRegionRankingResult(ZigbangLocalModel, Result):
     updated_at: Annotated[
         str | None,
         Field(description='갱신 시각 (YYYY-MM-DD HH:MM, 한국 시간). 거래량·하락률·상승률 정렬만 있고 시세·평당가·전세가율·인기는 서버가 주지 않아 키가 없다. 읽지 못하면 null')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='직방이 준 순위 수 (count). 서버가 200 에서 막아 실제 단지가 더 많을 수 있고 웹은 100위까지만 보여 준다. 직방이 주지 않으면 null')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='웹이 보여 주는 100위 안에 --limit 을 늘리면 더 받을 수 있는 단지가 남았는지 (직방이 목록을 순위 수보다 일찍 끝내면 false. 이어 받기는 없다)')
-    ]
-    rankings: Annotated[
-        list[ZigbangDanjiRank],
-        Field(description='단지 랭킹 (직방 순위 순서 그대로)')
     ]

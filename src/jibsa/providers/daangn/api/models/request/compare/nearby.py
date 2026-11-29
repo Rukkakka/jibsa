@@ -13,7 +13,13 @@ class DaangnNearbyComplexesRequestPayloadModel(RequestModel):
 
     first: Annotated[
         int,
-        Field(ge=1, le=1200, description='받을 단지 수. 페이지 정보 없이 이만큼 한 번에 준다 (웹은 300, 화곡동은 703곳이다)')
+        Field(
+            ge=1, le=2401,  # service/compare/constants.py 의 NEARBY_COMPLEXES_FETCH (1200 × 2 + 1). api 층은 service 상수를 가져오지 않아 숫자로 둔다
+            description=(
+                '받을 단지 수. 페이지 정보 없이 이만큼 한 번에 준다. jibsa 는 상한(1200)의 두 배보다 하나 더(2401) 받아, 기준 단지·기타 유형 단지를 뺀 뒤 상한을 넘는지 본다 '
+                '(웹은 300. 2026-11-28 실측: 20000 을 보내도 거절하지 않고 화곡동 707곳을 다 줬다)'
+            ),
+        )
     ] = 300
     region3_id: Annotated[
         int,

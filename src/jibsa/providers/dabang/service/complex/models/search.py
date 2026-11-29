@@ -8,7 +8,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     AmountSet,
-    Result,
+    OptionalPage,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangPlace,
@@ -67,10 +67,14 @@ class DabangComplexSummary(BaseModel):
     ]
 
 
-class DabangComplexListResult(Result):
+class DabangComplexListResult(OptionalPage[DabangComplexSummary]):
     """단지 목록.
 
-    `notes`: 범위·제외 안내
+    `total` 은 다방이 센 범위 안 단지 수다. 사각형으로 받은 검색(아파트 동, `--radius`, 좌표, 아파트 대학)은
+    사각형 안의 수라 `total_approximate` 가 true 다. 역(다방 역 반경)·오피스텔 동·오피스텔 대학은 다방이 그 범위로 센 수라 false 다.
+    `has_more` 는 더 받을 단지가 있는지다.
+
+    `notes`: 범위·제외 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """
 
     model_config = ConfigDict(
@@ -84,20 +88,4 @@ class DabangComplexListResult(Result):
     scope: Annotated[
         str,
         Field(description='찾은 범위')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='다방이 센 범위 안 단지 수 (반경·아파트 동 검색은 사각형 안의 수)')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 받을 단지가 있는지')
-    ] = False
-    complexes: Annotated[
-        list[DabangComplexSummary],
-        Field(description='다방 목록 순 단지')
     ]

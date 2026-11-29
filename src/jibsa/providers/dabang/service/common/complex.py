@@ -14,6 +14,7 @@ from jibsa.providers.dabang.api.models.response.common import (
     DabangAreaAveragePriceModel,
     DabangComplexResultModel,
 )
+from jibsa.providers.dabang.service.common.constants import UPSTREAM_MISSING_HINT
 from jibsa.providers.dabang.service.common.error import is_missing_id
 from jibsa.providers.dabang.service.common.models import (
     DabangAreaPrice,
@@ -30,7 +31,7 @@ def complex_not_found(complex_id: str) -> JibsaError:
 
 
 def fetch_complex(client: DabangClient, complex_id: str) -> DabangComplexResultModel:
-    """단지 상세 (요청 1회, 단지 정보·평형·대표 평형). 없는 단지 ID 는 NOT_FOUND (단지 정보·단지 매물·실거래가 같이 쓴다)."""
+    """단지 상세 (요청 1회, 단지 정보·평형·대표 평형). 없는 단지 ID 는 NOT_FOUND, 다방이 result 를 주지 않으면 UPSTREAM_ERROR (단지 정보·단지 매물·실거래가 같이 쓴다)."""
     try:
         result = client.run_request_complex_v5(DabangComplexV5RequestParameterModel(complex_id=complex_id)).result
     except HTTPStatusError as exc:
@@ -38,7 +39,8 @@ def fetch_complex(client: DabangClient, complex_id: str) -> DabangComplexResultM
             raise complex_not_found(complex_id) from None
         raise
     if result is None:
-        raise complex_not_found(complex_id)
+        # 없는 단지는 위에서 400 으로 가려내므로 여기 null 은 못 받은 것이다
+        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 단지 상세를 주지 않았습니다: {complex_id}', hint=UPSTREAM_MISSING_HINT)
     return result
 
 

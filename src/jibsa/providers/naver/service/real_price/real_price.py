@@ -30,6 +30,7 @@ from jibsa.core.listing import (
 )
 from jibsa.core.notes import (
     SAME_AREA_PYEONG_TRADES_NOTE,
+    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -76,6 +77,7 @@ from jibsa.providers.naver.service.real_price.constants import (
     AROUND_WEB_MAP_HEIGHT_PX,
     AROUND_WEB_MAP_WIDTH_PX,
     AROUND_ZOOM,
+    MAX_REAL_PRICE_PAGES,
     MAX_VILLA_PERIOD_PAGES,
     NEARBY_TRADES_LIMIT_NOTE,
     PRICE_PER_PYEONG_YEARS,
@@ -333,6 +335,9 @@ def _get_real_prices_by_page(
 
     transactions: list[NaverRealPrice] = []
     villa = False
+    # 더 오래된 거래가 있는지. 마지막으로 받은 쪽의 hasNextPage 를 따르고 (null 이면 모름이라 `[참고]` 로 알린다),
+    # 빈 쪽에서 멈췄으면 없다
+    has_more: bool | None = False
     # 빈 항목(null)이라 빼고 읽은 수. 서버는 그 자리도 거래로 센 쪽이라 쪽이 비었는지 볼 때 더한다
     dropped = 0
     for page in range(pages):
@@ -350,14 +355,18 @@ def _get_real_prices_by_page(
             # 아파트 단지에는 주변 실거래 범위가 없어 더 받기 전에 막는다 (거래 없는 아파트 평형도 단지 종류는 정해졌다)
             _require_villa_for_around_km(around_km, villa)
             if villa:
-                transactions, _, dropped = _villa_real_prices(
+                transactions, has_more, dropped = _villa_real_prices(
                     client, complex_number, pyeong_number, trade_type=trade_type, size=REAL_PRICE_PAGE_SIZE, max_pages=pages,
                 )
                 break
+        # 리뷰 오탐 (2026-11-28): 앞 쪽이 hasNextPage true 였어도 빈 쪽이면 끝으로 본다. 빈 쪽은 네이버가 그 쪽에 거래가 없다고
+        # 답한 것이고 마지막 쪽 뒤도 빈 목록으로 온다 (`_villa_real_prices` 주석). 빈 항목(null)만 온 쪽은 `empty` 가 아니다
         if empty:
+            has_more = False
             break
         transactions.extend(_real_price(item, trade_type) for item in result.items or [])
-        if result.has_next_page is False:
+        has_more = result.has_next_page
+        if has_more is False:
             break
     # 네이버는 같은 거래를 면적이 다른 평형 여러 곳에 함께 주기도 하고 거래마다 면적은 주지 않아 가려낼 수 없다
     # (2026-10-24 실측: 단지 65 전세 평형 1·2 응답에 2026-09-11 3층 19억 등 3건이 같이 있었다. 요청의 pyeongTypeNumber 는
@@ -368,17 +377,49 @@ def _get_real_prices_by_page(
         notes.append(PYEONG_GROUP_TRADES_NOTE)
     elif transactions and not villa:
         notes.append(SAME_AREA_PYEONG_TRADES_NOTE)
+    if has_more:
+        notes.append(_more_pages_note(pages, len(transactions), group))
+    elif has_more is None:
+        notes.append(_unknown_more_note(len(transactions)))
     if dropped:
-        notes.append(null_items_note('네이버 실거래', dropped))
+        notes.append(null_items_note('네이버 실거래', dropped, ('total',)))
     real_prices = NaverRealPriceResult(
         complex_id=complex_number,
         pyeong_id=pyeong_number,
         trade_type=trade_type,
         pyeong_group=pyeong_group,
-        trades=transactions,
+        # 마지막까지 받았고(더 없음) 빈 항목을 빼지 않았을 때만 거래 수가 전체 수다
+        total=len(transactions) if has_more is False and not dropped else None,
+        total_approximate=False,
+        returned=len(transactions),
+        limit=None,
+        has_more=has_more,
+        items=transactions,
         notes=notes,
     )
     return real_prices, villa
+
+
+def _unknown_more_note(count: int) -> str:
+    """네이버가 `hasNextPage` 를 주지 않아 더 있는지 모를 때의 `[참고]` 안내. 끝말로 매일 API 감시가 응답이 바뀐 것을 잡는다."""
+    return note(
+        '참고',
+        f'네이버가 다음 쪽이 있는지 알려 주지 않아 받은 실거래 {count}건까지입니다 (더 있는지 모름). '
+        f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
+    )
+
+
+def _more_pages_note(pages: int, count: int, group: bool) -> str:
+    """`--pages` 로 받은 뒤에도 더 오래된 거래가 있을 때의 `[일부]` 안내. 이미 최대 쪽 수면 늘리라고 하지 않는다."""
+    found = f'{pages}쪽에서 거래 {count}건을 받았고 더 오래된 거래가 있습니다'
+    if pages < MAX_REAL_PRICE_PAGES:
+        return note('일부', f'{found}. 더 보려면 --pages 를 늘리세요 (최대 {MAX_REAL_PRICE_PAGES})')
+    if group:
+        return note('일부', f'{found}. --pages 의 최대값은 {MAX_REAL_PRICE_PAGES}입니다')
+    return note(
+        '일부',
+        f'{found}. --pages 의 최대값은 {MAX_REAL_PRICE_PAGES}입니다. 더 오래된 거래는 --pages 대신 --period 로 기간을 정해 보세요',
+    )
 
 
 def _find_pyeong_group(
@@ -437,17 +478,20 @@ def _villa_real_prices(
     size: int,
     max_pages: int,
     since: str | None = None,
-) -> tuple[list[NaverRealPrice], bool, int]:
+) -> tuple[list[NaverRealPrice], bool | None, int]:
     """빌라 단지 실거래를 최근 순으로 `max_pages` 쪽까지 받는다. `since` 를 주면 그보다 오래된 거래가 나온 쪽에서 멈춘다.
 
     `check_pyeong_numbers` 로 빌라 단지임을 정한 뒤에만 부른다. 빌라 단지에 그 거래가 없으면 서버는 실패가 아니라
     빈 목록을 주므로(서진빌라 724112 월세: isSuccess true·0건, 2026-10-10) 실패 응답은 0건으로 보지 않고 에러로 낸다.
 
     Returns:
-        tuple[list[NaverRealPrice], bool, int]: 거래, 쪽 수 상한에 걸려 멈췄는지 (더 있을 수 있음), 빈 항목(null)이라 빼고 읽은 수.
+        tuple[list[NaverRealPrice], bool | None, int]: 거래, 쪽 수 상한에 걸려 멈췄는지 (더 있을 수 있음. None 은 마지막 쪽이
+            다음 쪽이 있는지 주지 않아 모름), 빈 항목(null)이라 빼고 읽은 수.
     """
     transactions: list[NaverRealPrice] = []
     dropped = 0
+    # 마지막으로 받은 쪽의 hasNextPage. 쪽을 받지 않았으면(max_pages 0) 더 있을 수 있는 것으로 둔다
+    last_has_next: bool | None = True
     for page in range(max_pages):
         result = unwrap(
             client.run_request_complex_villa_real_price_page_v1(
@@ -491,7 +535,8 @@ def _villa_real_prices(
         # 않는다 (2026-10-09 확인). 빈 항목(null)만 온 쪽은 비지 않은 쪽이다 (서버가 그 자리를 거래로 센다)
         if len(kept) < len(recent) or (not result.items and not page_dropped) or result.has_next_page is False:
             return transactions, False, dropped
-    return transactions, True, dropped
+        last_has_next = result.has_next_page
+    return transactions, last_has_next, dropped
 
 
 def _get_real_prices_in_period(
@@ -527,6 +572,8 @@ def _get_real_prices_in_period(
     dropped = response.null_items('result')
     transactions = [_real_price(item, trade_type) for item in items]
     notes: list[str] = [SAME_AREA_PYEONG_TRADES_NOTE] if transactions else []
+    # 기간 목록(아파트)은 한 번에 다 받는다. 빌라 단지만 쪽 수 상한에 걸려 멈출 수 있다 (null 이면 모름이라 `[참고]` 로 알린다)
+    truncated: bool | None = False
     # 목록이 비어 오면 평형 번호를 확인하면서 단지 종류를 정한다. 비지 않았으면 아파트 단지다
     villa = not transactions and not dropped and check_pyeong_numbers(
         client, complex_number, [pyeong_number], pyeong_required=True,
@@ -538,21 +585,28 @@ def _get_real_prices_in_period(
             client, complex_number, pyeong_number,
             trade_type=trade_type, size=VILLA_PERIOD_PAGE_SIZE, max_pages=MAX_VILLA_PERIOD_PAGES, since=since,
         )
-        if truncated:
+        if truncated is True:
             notes.append(note(
                 '일부',
                 f'빌라 단지 실거래를 {MAX_VILLA_PERIOD_PAGES * VILLA_PERIOD_PAGE_SIZE}건까지만 받았습니다. '
                 '기간 안 거래가 더 있을 수 있으니 --period 를 줄여 보세요',
             ))
+        elif truncated is None:
+            notes.append(_unknown_more_note(len(transactions)))
     if dropped:
-        notes.append(null_items_note('네이버 실거래', dropped))
+        notes.append(null_items_note('네이버 실거래', dropped, ('total',)))
     real_prices = NaverRealPriceResult(
         complex_id=complex_number,
         pyeong_id=pyeong_number,
         trade_type=trade_type,
         period=period,
         start_date=since,
-        trades=transactions,
+        total=None if truncated is not False or dropped else len(transactions),
+        total_approximate=False,
+        returned=len(transactions),
+        limit=None,
+        has_more=truncated,
+        items=transactions,
         notes=notes,
     )
     return real_prices, villa

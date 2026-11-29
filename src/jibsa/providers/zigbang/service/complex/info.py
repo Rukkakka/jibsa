@@ -69,9 +69,15 @@ from jibsa.providers.zigbang.service.complex.models.info import (
     ZigbangLandTradePermitDay,
     ZigbangPyeong,
 )
-from jibsa.providers.zigbang.service.region import search_regions
+from jibsa.providers.zigbang.service.region import (
+    has_coordinates,
+    search_items,
+)
 
-from typing import TypeVar
+from typing import (
+    NamedTuple,
+    TypeVar,
+)
 
 
 NumberT = TypeVar('NumberT', bound=float)
@@ -112,12 +118,28 @@ def complex_candidate_of(item: ZigbangSearchItemModel) -> ZigbangComplexCandidat
     )
 
 
+class ZigbangLocationCandidates(NamedTuple):
+    """`search_regions_and_complexes` 의 결과. 좌표 없는 후보는 `regions`·`complexes` 에 없지만 전체 수(`*_total`)에는 센다."""
+
+    regions: list[ZigbangSearchItemModel]
+    complexes: list[ZigbangComplexCandidate]
+    # 지역·단지 후보의 전체 수. 응답에서 빈 항목(null)을 빼고 읽었으면 센 수가 모자랄 수 있어 None (모름)
+    region_total: int | None
+    complex_total: int | None
+    # 직방이 좌표를 주지 않아 뺀 후보 수 (단지는 서로 다른 단지 ID 수)
+    no_coordinate_regions: int
+    no_coordinate_complexes: int
+    # 오피스텔·아파트 검색 응답에서 빈 항목(null)이라 뺀 수
+    officetel_null_items: int
+    apt_null_items: int
+
+
 def search_regions_and_complexes(
     client: ZigbangClient,
     query: str,
     *,
     limit: int,
-) -> tuple[list[ZigbangSearchItemModel], list[ZigbangComplexCandidate]]:
+) -> ZigbangLocationCandidates:
     """이름으로 지역·역·학교와 아파트 단지·오피스텔 건물 후보를 함께 찾는다 (2회 호출, 관련도 순).
 
     직방 검색은 서비스 유형마다 다른 결과를 준다. 오피스텔로 찾으면 원룸으로 찾을 때와 같은
@@ -126,24 +148,49 @@ def search_regions_and_complexes(
     예전 이름·별칭으로도 맞추므로 이름이 달라 보이는 후보가 섞일 수 있다.
 
     Returns:
-        (지역 결과, 단지 후보). 지역 결과에는 단지가 없다. 단지 후보는 `limit` 곳까지.
+        지역 결과(단지 없음)와 단지 후보 (자르지 않고 전부, 중복 뺀 단지 후보·좌표 없는 후보 뺀 지역), 그 전체 수와 뺀 수
+        (`ZigbangLocationCandidates`). 좌표 없는 후보는 목록에서 빼되 전체 수에는 센다.
     """
     # 후보 목록이라 하나를 고르지 않고 좌표(`search locations` 가 지역마다 lat·lng 로 낸다)를 그대로 내보낸다. 좌표 없는 후보는
     # 위치를 줄 수 없어 지금처럼 뺀다
-    officetel_items = search_regions(client, query, service_type='오피스텔', require_coordinates=True)
-    regions = [item for item in officetel_items if item.type not in COMPLEX_KIND_BY_SEARCH_TYPE]
+    officetel_items, officetel_null = search_items(client, query, service_type='오피스텔')
+    apt_items, apt_null = search_items(client, query, service_type='아파트')
+    regions = [
+        item for item in officetel_items if item.type not in COMPLEX_KIND_BY_SEARCH_TYPE and has_coordinates(item)
+    ]
+    no_coordinate_regions = sum(
+        1 for item in officetel_items if item.type not in COMPLEX_KIND_BY_SEARCH_TYPE and not has_coordinates(item)
+    )
     candidates: dict[str, ZigbangComplexCandidate] = {}
     held: dict[str, list[tuple[str, str]]] = {}
-    for item in [*search_regions(client, query, service_type='아파트', require_coordinates=True), *officetel_items]:
+    no_coordinate_ids: set[str] = set()
+    for item in [*apt_items, *officetel_items]:
+        if not has_coordinates(item):
+            # 좌표 없는 결과로는 단지 후보를 만들지 않는다 (못 읽은 날짜 안내가 새어 나간다). 단지 ID 만 계산해 센다
+            kind = COMPLEX_KIND_BY_SEARCH_TYPE.get(item.type)
+            if kind is not None:
+                no_coordinate_ids.add(f'{kind}-{item.id}')
+            continue
         with holding_unread_dates() as dates:
             candidate = complex_candidate_of(item)
         if candidate is not None and candidate.complex_id not in candidates:
             candidates[candidate.complex_id] = candidate
             held[candidate.complex_id] = dates
-    result = list(candidates.values())[:limit]
-    for candidate in result:
+    result = list(candidates.values())
+    # 날짜 안내는 호출자가 내보낼 앞 `limit` 곳에만 남긴다
+    for candidate in result[:limit]:
         keep_unread_dates(held[candidate.complex_id])
-    return regions, result
+    no_coordinate_complexes = len(no_coordinate_ids - candidates.keys())
+    return ZigbangLocationCandidates(
+        regions=regions,
+        complexes=result,
+        region_total=None if officetel_null else len(regions) + no_coordinate_regions,
+        complex_total=None if officetel_null or apt_null else len(result) + no_coordinate_complexes,
+        no_coordinate_regions=no_coordinate_regions,
+        no_coordinate_complexes=no_coordinate_complexes,
+        officetel_null_items=officetel_null,
+        apt_null_items=apt_null,
+    )
 
 
 def _positive_or_none(value: NumberT | None) -> NumberT | None:

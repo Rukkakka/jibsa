@@ -234,7 +234,7 @@ def limit_notes(
     오해하지 않도록 알리고 조건이나 지역을 좁히게 한다.
 
     Args:
-        total: 조건에 맞는 매물 수 (모르면 None).
+        total: 조건에 맞는 매물 수 (모르면 None). None 이면 `has_more` 가 True 일 때만 전체 수 없이 안내한다.
         returned: 돌려준 매물 수.
         limit: 요청한 최대 결과 수.
         max_limit: 그 명령의 `--limit` 최대값. 이미 최대값이면 늘리라고 하지 않는다. 늘리면 옵션 검사에서 막혀
@@ -259,13 +259,24 @@ def limit_notes(
     """
     if inspected < limit or has_more is False:
         return []
-    if total is None or total <= offset + returned:
+    if total is not None and total <= offset + returned:
         return []
+    start = f'{offset + 1}번째부터 ' if offset else ''
+    if total is None:
+        # 전체 수를 모르면 has_more 가 참일 때만 안내한다 (has_more 와 [일부] 는 같은 판정이다)
+        if has_more is not True:
+            return []
+        if returned:
+            shown = f"전체 수는 셀 수 없었고, {order} 순으로 {start}{returned}건{'을' if offset else '만'} 보여 줍니다"
+        else:
+            shown = f'전체 수는 셀 수 없었고, {order} 순으로 {start}확인한 매물이 모두 빠져 보여 줄 매물이 없습니다'
+        if resumable:
+            return [note('일부', f'{shown}. {NEXT_HINT}')]
+        return [note('일부', f'{shown}. {more_hint(limit, max_limit, narrow)}')]
     # 전체 수를 먼저 말하고 그중 몇 건을 보여 주는지 잇는다. 예전 '약 41건 중 검색 중심에서 가까운 1건입니다' 는 무엇이
     # 1건인지 바로 와닿지 않았다 (2026-11-10). 1건만 준 까닭으로 --limit 을 들지 않는다: 확인한 뒤 뺀 매물이 있으면
     # '--limit 15 라 14건' 처럼 어긋나고, 이어 받을 수 있는 검색에서 next 대신 --limit 을 늘려 처음부터 다시 찾게 한다
     found = f"조건에 맞는 매물이 {'약 ' if approximate else ''}{total}건"
-    start = f'{offset + 1}번째부터 ' if offset else ''
     if returned:
         shown = f"{found} 있고, 그중 {order} 순으로 {start}{returned}건{'을' if offset else '만'} 보여 줍니다"
     else:
