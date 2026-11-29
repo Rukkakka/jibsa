@@ -71,43 +71,47 @@ uv 로 설치하고 직접 조회해 본 장면이다. 설치는 실제 PyPI 설
     "[일부] 조건에 맞는 매물이 약 12건 있고, 그중 직방 목록 순으로 1건만 보여 줍니다. 이어 보려면 같은 명령에 --next <결과의 next 값> 을 붙이세요",
     "[참고] 직방은 매물 종류마다 목록이 따로라 --limit 을 종류별로 나눠 각 목록 순서대로 받았습니다: 원룸 약 6건 중 1건 (1번째), 오피스텔 약 3건 중 0건, 빌라 약 3건 중 0건"
   ],
-  "region": {
-    "name": "강남역",
-    "address": "서울특별시 강남구 역삼동",
-    "lat": 37.497942,
-    "lng": 127.027621,
-    "legal_division_code": null
-  },
-  "radius_km": 1,
-  "total": 12,
-  "returned": 1,
-  "has_more": true,
-  "next": "a654422641",
-  "listings": [
-    {
-      "source": "zigbang",
-      "id": "99990001",
-      "url": "https://www.zigbang.com/home/oneroom/items/99990001",
-      "trade_type": "월세",
-      "property_type": "원룸",
-      "room_type": "분리형원룸",
-      "title": "[가상] 예시 원룸 1",
-      "deposit_manwon": 1,
-      "rent_manwon": 1,
-      "manage_cost_manwon": 1,
-      "area_m2": 1,
-      "area_pyeong": 0.3,
-      "floor": "1",
-      "floor_number": 1,
-      "building_floor": "1",
-      "address": "서울특별시 강남구 역삼동 000-1",
-      "distance_km": 0.15,
-      "registered_date": "2026-10-09",
-      "approved_date": null,
-      "hug_lessor": null,
-      "actual_listing_checked": null
-    }
-  ]
+  "result": {
+    "total": 12,
+    "total_approximate": true,
+    "returned": 1,
+    "limit": 1,
+    "has_more": true,
+    "next": "517ade72f5",
+    "region": {
+      "name": "강남역",
+      "address": "서울특별시 강남구 역삼동",
+      "lat": 37.497942,
+      "lng": 127.027621,
+      "legal_division_code": null
+    },
+    "radius_km": 1,
+    "items": [
+      {
+        "source": "zigbang",
+        "id": "99990001",
+        "url": "https://www.zigbang.com/home/oneroom/items/99990001",
+        "trade_type": "월세",
+        "property_type": "원룸",
+        "room_type": "분리형원룸",
+        "title": "[가상] 예시 원룸 1",
+        "deposit_manwon": 1,
+        "rent_manwon": 1,
+        "manage_cost_manwon": 1,
+        "area_m2": 1,
+        "area_pyeong": 0.3,
+        "floor": "1",
+        "floor_number": 1,
+        "building_floor": "1",
+        "address": "서울특별시 강남구 역삼동 000-1",
+        "distance_km": 0.15,
+        "registered_date": "2026-10-09",
+        "approved_date": null,
+        "hug_lessor": null,
+        "actual_listing_checked": null
+      }
+    ]
+  }
 }
 ```
 

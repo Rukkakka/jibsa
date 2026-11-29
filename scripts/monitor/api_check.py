@@ -15,7 +15,8 @@
   빔. 사이트가 바뀐 것인지 알 수 없다
 - 경고: 주 1회 검사(웹 값 대조)에서 jibsa 가 웹에서 옮겨 적은 값이 지금 웹과 다르거나, 검사가 번들에서 값을 찾지 못함(번들 구조가
   바뀜·검사 코드 오류). jibsa 는 아직 동작한다. 실행은 성공으로 끝나고 `api-warning` 이슈로 알린다. 직방 위약금 표가 웹과 다른
-  것은 출력이 틀린 것이라 고장이다
+  것은 출력이 틀린 것이라 고장이다. 매일 명령 줄에서 목록 결과의 `has_more` 와 `[일부]` 안내가 어긋나면(`_more_mismatch`)
+  명령은 정상으로 보고 경고로 알린다 (웹 값과 상관없는 jibsa 판정 어긋남)
 
     python scripts/monitor/api_check.py run zigbang --out result-zigbang.json
     python scripts/monitor/api_check.py report result-*.json [--issues] [--dry-run]
@@ -60,7 +61,8 @@ class Capture:
 
     Args:
         name: 뒤 명령 인자의 `{name}` 에 채울 이름. 이미 담긴 이름이면 덮어쓰지 않는다.
-        items: 결과의 목록 칸 (예: `listings`). 비우면 결과 맨 위 칸에서 꺼낸다 (이어 받기 표 `next`).
+        items: 결과(`result`)의 목록 칸. 점으로 이어 안쪽 목록을 가리킨다 (예: `items`, `complexes.items`). 비우면 결과 바로 아래
+            칸에서 꺼낸다 (이어 받기 번호 `next`).
         field: 항목에서 꺼낼 칸 (예: `id`). 숫자면 문자열로 바꾼다.
         prefix: 이 글자로 시작하는 값만 (직방 단지 ID 의 `apt-`·`officetel-`).
         largest: 주면 이 칸이 가장 큰 항목에서 꺼낸다 (거래가 있을 평형을 고르려고 세대수가 가장 많은 평형).
@@ -84,7 +86,8 @@ class Step:
         command: CLI 명령 경로 (예: `('zigbang', 'search', 'listings', 'room')`). 그룹 옵션으로 부르는 경로는 그룹까지
             (`('zigbang', 'search', 'listings')` + `--complex`).
         args: 인자. `{name}` 은 앞 명령의 `Capture` 값으로 채운다.
-        expect: 값이 있어야 정상인 칸. 점으로 이어 안쪽 칸을 가리킨다 (`listing_count_trend.weeks`).
+        expect: 값이 있어야 정상인 칸. 결과(`result`) 아래 경로이고 점으로 이어 안쪽 칸을 가리킨다 (목록은 `items`,
+            `listing_count_trend.weeks`).
         captures: 이 결과에서 뒤 명령에 넘길 값.
         may_be_empty: 사이트가 같은 지역에도 빈 목록을 줄 때가 있는 칸이면 True. 비어 있으면 고장 대신 확인 못 함이다
             (다방 청약 일정).
@@ -127,33 +130,33 @@ DABANG_LISTINGS: tuple[str, ...] = ('dabang', 'search', 'listings')
 # 그 방식마다 앞 결과의 next 로 한 번 더 부른다. 인자는 앞 명령과 같아야 한다 (다른 지역·조건의 next 는 INVALID_ARGUMENT)
 GROUPS: dict[str, tuple[Step, ...]] = {
     'zigbang': (
-        Step('지역 찾기 역삼동', ('zigbang', 'search', 'locations'), ('역삼동',), 'results'),
+        Step('지역 찾기 역삼동', ('zigbang', 'search', 'locations'), ('역삼동',), 'results.items'),
         Step(
-            '원룸 동 경계 역삼동', ROOM, ('역삼동', '--limit', '2'), 'listings',
-            (Capture('room', 'listings', 'id'), Capture('room_next', '', 'next')),
+            '원룸 동 경계 역삼동', ROOM, ('역삼동', '--limit', '2'), 'items',
+            (Capture('room', 'items', 'id'), Capture('room_next', '', 'next')),
         ),
-        Step('원룸 이어 받기 역삼동', ROOM, ('역삼동', '--limit', '2', '--next', '{room_next}'), 'listings'),
+        Step('원룸 이어 받기 역삼동', ROOM, ('역삼동', '--limit', '2', '--next', '{room_next}'), 'items'),
         Step('원룸 상세', ZIGBANG_LISTING, ('{room}',), 'id'),
         # 오피스텔 건물은 매물이 있는 건물이어야 해서 매물 목록에서 고른다
         Step(
-            '원룸 역 반경 강남역', ROOM, ('강남역', '--limit', '5'), 'listings',
-            (Capture('officetel', 'listings', 'complex_id', prefix='officetel-'),),
+            '원룸 역 반경 강남역', ROOM, ('강남역', '--limit', '5'), 'items',
+            (Capture('officetel', 'items', 'complex_id', prefix='officetel-'),),
         ),
         Step(
-            '아파트 동 목록 역삼동', APT, ('역삼동', '--limit', '2'), 'listings',
-            (Capture('apt_listing', 'listings', 'id'), Capture('apt_next', '', 'next')),
+            '아파트 동 목록 역삼동', APT, ('역삼동', '--limit', '2'), 'items',
+            (Capture('apt_listing', 'items', 'id'), Capture('apt_next', '', 'next')),
         ),
-        Step('아파트 이어 받기 역삼동', APT, ('역삼동', '--limit', '2', '--next', '{apt_next}'), 'listings'),
+        Step('아파트 이어 받기 역삼동', APT, ('역삼동', '--limit', '2', '--next', '{apt_next}'), 'items'),
         # 신규분양 빼기는 다른 서버 인자(includeOfferItem=false)를 보내는 경로다. 호 묶음은 여기서 고른다: 신규분양 호는 직방시세가
         # 없어(2026-11-20 리뷰 실측: 서패동 분양 묶음 19034254-trade 는 시세 null·[실패] 안내 없음) 아래 단계가 고장으로 잘못 알린다.
         # 묶인 매물이 가장 많은 줄의 묶음을 본다 (여러 매물을 매물마다 상세로 바꾸는 길까지 확인)
         # 단지(`{apt}`)도 여기서 고른다: 신규분양 카드도 `apt-` 단지 ID 를 갖고 그 단지는 단지 직방시세가 없다(2026-11-20 리뷰 실측:
         # 서패동 신규분양 카드의 apt-94091 은 직방시세 범위(지금 estimated_ranges.sale)가 null 이고 [실패] 안내가 없다)
         Step(
-            '아파트 동 목록 신규분양 빼기 역삼동', APT, ('역삼동', '--no-new-sale', '--limit', '2'), 'listings',
+            '아파트 동 목록 신규분양 빼기 역삼동', APT, ('역삼동', '--no-new-sale', '--limit', '2'), 'items',
             (
-                Capture('apt', 'listings', 'complex_id', prefix='apt-'),
-                Capture('apt_catalog', 'listings', 'catalog_id', largest='realtor_count'),
+                Capture('apt', 'items', 'complex_id', prefix='apt-'),
+                Capture('apt_catalog', 'items', 'catalog_id', largest='realtor_count'),
             ),
         ),
         Step('아파트 상세', ZIGBANG_LISTING, ('{apt_listing}',), 'id'),
@@ -161,31 +164,31 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # jibsa 가 null 로 낸다(service/apt/detail.py `_known_price`). 그래서 시세가 비면 고장 대신 확인 못 함이다. 응답 형식이 바뀌어 호
         # 정보를 읽지 못하면 [실패] 안내에 업데이트 문구가 붙어 고장으로 잡힌다
         Step(
-            '아파트 같은 호 묶음', ('zigbang', 'catalog'), ('{apt_catalog}',), 'listings',
+            '아파트 같은 호 묶음', ('zigbang', 'catalog'), ('{apt_catalog}',), 'items',
             also_expect=('estimated_prices.sale.price_manwon',), may_be_empty=True,
         ),
         # 역 이름은 그 역이 속한 동을 찾아(/apt/locals/polygon) 그 동의 지역 목록을 준다
-        Step('아파트 역이 속한 동 강남역', APT, ('강남역', '--limit', '2'), 'listings'),
+        Step('아파트 역이 속한 동 강남역', APT, ('강남역', '--limit', '2'), 'items'),
         # 역 주변 단지는 웹 '주변단지' 목록(/apt/danjis/ids, 조회수 순)에 역 주변 단지 정보(/apt/subways/{id})의 거리를 붙인다
-        Step('역 주변 아파트 단지 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--limit', '3'), 'complexes'),
+        Step('역 주변 아파트 단지 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--limit', '3'), 'items'),
         # 학교·동·구는 같은 단지 ID 목록 API(/apt/danjis/ids)에 type 만 바꿔 보내고(school·local), 이름·주소·세대수·둘째 줄은 단지 카드
         # (/apt/danjis/details)에서 받는다. 학교는 주변 단지 정보(/apt/schools/{학교 코드}), 동·구는 지역 해석을 더 부른다
         # 학교 정보(`school`)는 배정단지를 찾으려고 먼저 받는 학교 조회(/apt/schools/{학교 코드})의 같은 응답이라 본 조회 칸이다 (실패하면 명령이 에러)
         Step(
-            '학교 배정 아파트 단지 해누리중학교', ('zigbang', 'search', 'complexes'), ('해누리중학교', '--limit', '3'), 'complexes',
+            '학교 배정 아파트 단지 해누리중학교', ('zigbang', 'search', 'complexes'), ('해누리중학교', '--limit', '3'), 'items',
             also_expect=('school',),
         ),
         # 최근입주 목록은 곧 입주 예정이거나 최근 1년 내 입주한 단지만 담아 사이트가 정상이어도 빌 수 있다 (2026-11-20 실측: 가락동 1곳·송파구 4곳)
         Step(
-            '동 최근입주 아파트 단지 가락동', ('zigbang', 'search', 'complexes'), ('가락동', '--limit', '3'), 'complexes',
+            '동 최근입주 아파트 단지 가락동', ('zigbang', 'search', 'complexes'), ('가락동', '--limit', '3'), 'items',
             may_be_empty=True,
         ),
         Step(
-            '구 최근입주 아파트 단지 송파구', ('zigbang', 'search', 'complexes'), ('송파구', '--limit', '3'), 'complexes',
+            '구 최근입주 아파트 단지 송파구', ('zigbang', 'search', 'complexes'), ('송파구', '--limit', '3'), 'items',
             may_be_empty=True,
         ),
         # --order 는 순서 탭(order=areaPrice 등)을 서버에 보내는 경로다
-        Step('역 주변 아파트 단지 평당가 순 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--order', '평당가', '--limit', '3'), 'complexes'),
+        Step('역 주변 아파트 단지 평당가 순 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--order', '평당가', '--limit', '3'), 'items'),
         # 지역 화면(동·구)은 평형대별 시세(/apt/locals/{코드} 응답의 price 칸)를 기대 칸으로 보고, 지역 거래량·평당 추이는 덤 조회라 같이 본다.
         # 인구·세대는 구에서만 받는 덤이다 (동은 서버가 빈 목록을 주고 웹도 인구 탭이 없어 키가 없다)
         Step(
@@ -196,9 +199,9 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             '지역 정보 구 송파구', ('zigbang', 'region-info'), ('송파구',), 'by_pyeong_range',
             also_expect=('population.people', 'population.household_months'),
         ),
-        Step('지역 실거래 송파구', ('zigbang', 'region-trades'), ('송파구', '--period', '30일', '--limit', '3'), 'trades'),
+        Step('지역 실거래 송파구', ('zigbang', 'region-trades'), ('송파구', '--period', '30일', '--limit', '3'), 'items'),
         # 랭킹(거래량순)은 실거래 등록 기준이라 기본 기간(이번달)은 매달 1일 새벽(감시 시각)에 비어 고장으로 잡힐 수 있어 지난달로 부른다
-        Step('지역 단지 랭킹 송파구', ('zigbang', 'region-ranking'), ('송파구', '--period', '지난달', '--limit', '3'), 'rankings'),
+        Step('지역 단지 랭킹 송파구', ('zigbang', 'region-ranking'), ('송파구', '--period', '지난달', '--limit', '3'), 'items'),
         # 평형 정보(danjis/{id}/room-types)는 덤이라 실패해도 명령은 성공한다. 그 칸(단지 직방시세 범위)은 직방이 정상 단지에도 시세를
         # 주지 않아 null 일 수 있다 (2026-11-21 실측: 아크로서초 minSalesPrice 가 null). 그래서 비면 고장 대신 확인 못 함이고,
         # 응답 형식이 바뀌어 읽지 못하면 [실패] 안내에 업데이트 문구가 붙어 고장으로 잡힌다
@@ -206,9 +209,9 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             '아파트 단지', ('zigbang', 'complex'), ('{apt}',), 'name', (Capture('apt_pyeong', 'pyeongs', 'pyeong_id'),),
             also_expect=('estimated_ranges.sale',), may_be_empty=True,
         ),
-        Step('아파트 실거래가', ('zigbang', 'real-price'), ('{apt}', '--limit', '3'), 'trades'),
+        Step('아파트 실거래가', ('zigbang', 'real-price'), ('{apt}', '--limit', '3'), 'items'),
         # 전체는 서버 거래 유형 all 을 보내 매매와 전월세를 한 목록으로 받는다 (거래마다 trade_type)
-        Step('아파트 실거래가 전체', ('zigbang', 'real-price'), ('{apt}', '--trade', '전체', '--limit', '3'), 'trades'),
+        Step('아파트 실거래가 전체', ('zigbang', 'real-price'), ('{apt}', '--trade', '전체', '--limit', '3'), 'items'),
         # 평형별 실거래는 다른 API 다. 고른 평형에 거래가 없을 수 있어 거래 칸 대신 평형 칸을 본다. API 가 바뀌면 첫 응답의 평형
         # 목록 확인(`get_real_prices` 의 첫 쪽 확인)이 NOT_FOUND 를 내 고장으로 잡힌다
         Step('아파트 평형 실거래가', ('zigbang', 'real-price'), ('{apt}', '--pyeong', '{apt_pyeong}', '--limit', '3'), 'pyeong_id'),
@@ -221,19 +224,19 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             '아파트 평형 시세 추이', ('zigbang', 'price-trend'), ('{apt}', '--pyeong', '{apt_pyeong}', '--period', '1년'), 'pyeong_id',
             also_expect=('months',), may_be_empty=True,
         ),
-        Step('아파트 단지 매물', ZIGBANG_LISTINGS, ('--complex', '{apt}', '--limit', '2'), 'listings'),
+        Step('아파트 단지 매물', ZIGBANG_LISTINGS, ('--complex', '{apt}', '--limit', '2'), 'items'),
         Step('오피스텔 건물', ('zigbang', 'complex'), ('{officetel}',), 'name'),
-        Step('오피스텔 건물 매물', ZIGBANG_LISTINGS, ('--complex', '{officetel}', '--limit', '2'), 'listings'),
+        Step('오피스텔 건물 매물', ZIGBANG_LISTINGS, ('--complex', '{officetel}', '--limit', '2'), 'items'),
         Step(
-            '상가 역 반경 강남역', ('zigbang', 'search', 'listings', 'store'), ('강남역', '--limit', '2'), 'listings',
-            (Capture('store', 'listings', 'id'),),
+            '상가 역 반경 강남역', ('zigbang', 'search', 'listings', 'store'), ('강남역', '--limit', '2'), 'items',
+            (Capture('store', 'items', 'id'),),
         ),
         Step('상가 상세', ZIGBANG_LISTING, ('{store}',), 'id'),
         # 동 이름은 반경(상권) 대신 법정동 코드(지역)로 찾는다
-        Step('상가 동 역삼동', ('zigbang', 'search', 'listings', 'store'), ('역삼동', '--limit', '2'), 'listings'),
+        Step('상가 동 역삼동', ('zigbang', 'search', 'listings', 'store'), ('역삼동', '--limit', '2'), 'items'),
         Step(
-            '단기임대 지역 강남구', ('zigbang', 'search', 'listings', 'stay'), ('강남구', '--limit', '2'), 'listings',
-            (Capture('stay', 'listings', 'id'),),
+            '단기임대 지역 강남구', ('zigbang', 'search', 'listings', 'stay'), ('강남구', '--limit', '2'), 'items',
+            (Capture('stay', 'items', 'id'),),
         ),
         # 후기 수(guest/items/reviews)는 덤이라 실패해도 null 로 남고 명령은 성공한다. 후기가 없으면 0 이라 값이 있다. 임대인의 다른 방
         # 수(host_other_listing_count)는 임대인 ID 가 없거나 0 이하면 안내 없이 null 이라 정상에서도 비므로 기대 칸으로 걸지 않는다
@@ -241,29 +244,29 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 날짜를 주면 상세의 막힌 날짜(schedules)로 예약 가능 여부를 붙인다. 예약된 기간이면 false 라 값 대신 상세가 오는지만 본다
         Step('단기임대 날짜 상세', ZIGBANG_LISTING, ('{stay}', '--check-in', '{check_in}', '--check-out', '{check_out}'), 'id'),
         # 역 이름은 직방 단기임대 역 검색, --radius 를 주면 지도 핀이다
-        Step('단기임대 역 검색 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--limit', '2'), 'listings'),
+        Step('단기임대 역 검색 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--limit', '2'), 'items'),
         # 층 조건은 서버가 받는 floor 인자로 보낸다
-        Step('단기임대 층 조건 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--floor', '2-10층', '--limit', '2'), 'listings'),
-        Step('단기임대 지도 반경 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--radius', '1', '--limit', '2'), 'listings'),
+        Step('단기임대 층 조건 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--floor', '2-10층', '--limit', '2'), 'items'),
+        Step('단기임대 지도 반경 강남역', ('zigbang', 'search', 'listings', 'stay'), ('강남역', '--radius', '1', '--limit', '2'), 'items'),
     ),
     'naver': (
-        Step('하위 지역 강남구', ('naver', 'regions'), ('강남구',), 'regions'),
+        Step('하위 지역 강남구', ('naver', 'regions'), ('강남구',), 'items'),
         Step('동네 추이 역삼동', ('naver', 'trend'), ('역삼동',), 'listing_count_trend.weeks'),
         # 전국은 지역 해석 없이 법정동 코드 0000000000 으로 부른다
         Step('전국 추이', ('naver', 'trend'), ('전국',), 'listing_count_trend.weeks'),
         # 구·군 이름은 경계 전체(legalDivisionType GUN)로 찾는다
-        Step('매물 구 전체 성동구', NAVER_LISTINGS, ('성동구', '--limit', '2'), 'listings'),
+        Step('매물 구 전체 성동구', NAVER_LISTINGS, ('성동구', '--limit', '2'), 'items'),
         # 구 없는 시는 하위 지역 목록 1회로 구가 없는지 본 뒤 시 경계 전체(GUN)로 찾는다
-        Step('매물 시 전체 구리시', NAVER_LISTINGS, ('구리시', '--limit', '2'), 'listings'),
+        Step('매물 시 전체 구리시', NAVER_LISTINGS, ('구리시', '--limit', '2'), 'items'),
         # 시·군·구가 하나뿐인 시·도(세종)는 하위 지역 목록 1회로 확인한 뒤 그 시·군·구 경계(GUN)로 찾는다
-        Step('매물 시·도 전체 세종', NAVER_LISTINGS, ('세종시', '--limit', '2'), 'listings'),
-        Step('단지 목록 구 전체 성동구', ('naver', 'search', 'complexes'), ('성동구', '--limit', '1'), 'complexes'),
-        Step('재개발 구역 구 전체 성동구', ('naver', 'search', 'redevelopment'), ('성동구', '--limit', '1'), 'areas'),
+        Step('매물 시·도 전체 세종', NAVER_LISTINGS, ('세종시', '--limit', '2'), 'items'),
+        Step('단지 목록 구 전체 성동구', ('naver', 'search', 'complexes'), ('성동구', '--limit', '1'), 'items'),
+        Step('재개발 구역 구 전체 성동구', ('naver', 'search', 'redevelopment'), ('성동구', '--limit', '1'), 'items'),
         Step(
-            '매물 동 전체 역삼동', NAVER_LISTINGS, ('역삼동', '--limit', '2'), 'listings',
-            (Capture('article', 'listings', 'id'), Capture('dong_next', '', 'next')),
+            '매물 동 전체 역삼동', NAVER_LISTINGS, ('역삼동', '--limit', '2'), 'items',
+            (Capture('article', 'items', 'id'), Capture('dong_next', '', 'next')),
         ),
-        Step('매물 동 전체 이어 받기 역삼동', NAVER_LISTINGS, ('역삼동', '--limit', '2', '--next', '{dong_next}'), 'listings'),
+        Step('매물 동 전체 이어 받기 역삼동', NAVER_LISTINGS, ('역삼동', '--limit', '2', '--next', '{dong_next}'), 'items'),
         # address 는 매물 법정동 코드로 법정동 이름을 받는 덤 조회(legalDivision/infoList)라, 실패해도 id 는 있고 address 만
         # null + [실패] 다. id 만 보면 그 고장을 정상으로 넘긴다 (2026-11-20 리뷰)
         Step('매물 상세', ('naver', 'listing'), ('{article}',), 'id', also_expect=('address',)),
@@ -273,19 +276,19 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 금액 칸 이름(amount)이 바뀌거나 isSuccess false 가 오면 안내 없이 manage_cost_manwon 만 null 이라 그 칸도 본다. 관리비가
         # 원래 없는 상가도 있어 비면 고장 대신 확인 못 함이고, 사흘 이어지면 알린다 (직방 덤 조회 단계와 같다, 2026-11-24 리뷰)
         Step(
-            '상가 매물 동 전체 역삼동', NAVER_LISTINGS, ('역삼동', '-t', '상가', '--limit', '1'), 'listings',
-            (Capture('shop_article', 'listings', 'id'),),
+            '상가 매물 동 전체 역삼동', NAVER_LISTINGS, ('역삼동', '-t', '상가', '--limit', '1'), 'items',
+            (Capture('shop_article', 'items', 'id'),),
         ),
         Step(
             '상가 매물 상세 (옛 형식 관리비)', ('naver', 'listing'), ('{shop_article}',), 'id',
             also_expect=('manage_cost_manwon',), may_be_empty=True,
         ),
-        Step('매물 역 반경 강남역', NAVER_LISTINGS, ('강남역', '--limit', '2'), 'listings', (Capture('near_next', '', 'next'),)),
+        Step('매물 역 반경 강남역', NAVER_LISTINGS, ('강남역', '--limit', '2'), 'items', (Capture('near_next', '', 'next'),)),
         # 반경 검색은 지도 범위 목록(boundedArticles)의 커서로 이어 받는다
-        Step('매물 역 반경 이어 받기 강남역', NAVER_LISTINGS, ('강남역', '--limit', '2', '--next', '{near_next}'), 'listings'),
+        Step('매물 역 반경 이어 받기 강남역', NAVER_LISTINGS, ('강남역', '--limit', '2', '--next', '{near_next}'), 'items'),
         Step(
-            '단지 목록 역삼동', ('naver', 'search', 'complexes'), ('역삼동', '--sort', '세대수순', '--limit', '1'), 'complexes',
-            (Capture('complex', 'complexes', 'complex_id'),),
+            '단지 목록 역삼동', ('naver', 'search', 'complexes'), ('역삼동', '--sort', '세대수순', '--limit', '1'), 'items',
+            (Capture('complex', 'items', 'complex_id'),),
         ),
         Step(
             '단지', ('naver', 'complex'), ('{complex}',), 'pyeongs',
@@ -295,9 +298,9 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # (사용자 결정 2026-11-18). 기대 칸은 세대수가 가장 많은 평형의 매매 평당가다. `price_per_pyeong` 만 보면 조회 실패
         # (`{sale: null, jeonse: null}`)도 비지 않은 dict 라 통과한다 (review-checklist convention-8)
         Step('평형 요약', ('naver', 'complex'), ('{complex}', '--pyeong', '{pyeong}'), 'asking_price_per_pyeong.sale'),
-        Step('평형 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}'), 'trades'),
+        Step('평형 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}'), 'items'),
         # 평형 묶음(complex/pyeongGroups)으로 같은 묶음 평형의 실거래를 함께 받는다 (complex/pyeong/realPrice/group)
-        Step('평형 묶음 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}', '--group'), 'trades'),
+        Step('평형 묶음 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}', '--group'), 'items'),
         # 빌라 단지 실거래는 평당 실거래가(complex/villa/realPricePyeongPrice)·단지 좌표(complex/villa)·주변 실거래
         # (complex/villa/realPriceAround)를 더 부른다. 아무 빌라 단지나 고르면 거래가 없어 빈 목록이 정상일 수 있어, 거래가 있는
         # 단지형 빌라를 고정한다 (네오스빌 572549 평형 4 전세: 2026-11-19 평당가 5건·주변 10건). 기대 칸은 주변 거래 목록과
@@ -310,66 +313,66 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('평형 시세', ('naver', 'market-price'), ('{complex}', '--pyeong', '{pyeong}'), 'providers'),
         Step('학교', ('naver', 'school'), ('{school}',), 'school_code'),
         # 학교는 그 단지가 배정된 학교라 목록이 비면 고장이다 (dict 만 보면 키 이름이 바뀌어 빈 목록이 돼도 못 잡는다)
-        Step('학교 배정 단지', ('naver', 'school'), ('{school}', '--complexes', '--limit', '1'), 'assigned_complexes.complexes'),
-        Step('단지 매물', NAVER_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'listings'),
+        Step('학교 배정 단지', ('naver', 'school'), ('{school}', '--complexes', '--limit', '1'), 'assigned_complexes.items'),
+        Step('단지 매물', NAVER_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'items'),
         Step(
-            '재개발 구역 한남동', ('naver', 'search', 'redevelopment'), ('한남동', '--limit', '1'), 'areas',
-            (Capture('redevelopment', 'areas', 'redevelopment_id'),),
+            '재개발 구역 한남동', ('naver', 'search', 'redevelopment'), ('한남동', '--limit', '1'), 'items',
+            (Capture('redevelopment', 'items', 'redevelopment_id'),),
         ),
         Step('재개발 구역', ('naver', 'redevelopment'), ('{redevelopment}',), 'redevelopment_id'),
-        Step('재개발 구역 매물', NAVER_LISTINGS, ('--redevelopment', '{redevelopment}', '--limit', '2'), 'listings'),
+        Step('재개발 구역 매물', NAVER_LISTINGS, ('--redevelopment', '{redevelopment}', '--limit', '2'), 'items'),
         # 구역 이름은 재개발 자동완성(search/autocomplete/redevelopmentAreas)으로 번호를 찾는다. 이름이 하나로 정해지는 구역이어야
         # 한다 (한남제3재정비촉진구역은 한남동·보광동에 번호가 둘이라 REGION_AMBIGUOUS, 2026-11-18)
         Step('재개발 구역 이름 성수전략정비구역제3지구', ('naver', 'redevelopment'), ('성수전략정비구역제3지구',), 'redevelopment_id'),
     ),
     'daangn': (
         # 웹 지도 검색창처럼 지역(searchRegion)·역·대학·학교·단지 검색을 한꺼번에 부른다
-        Step('지역 찾기 역삼동', ('daangn', 'search', 'locations'), ('역삼동',), 'regions'),
+        Step('지역 찾기 역삼동', ('daangn', 'search', 'locations'), ('역삼동',), 'regions.items'),
         # 지역은 웹 지역 검색(searchRegion)으로 찾고, 동 매물은 웹 지도에서 동을 누른 목록(articleByClusterId)과 동 거품 수
         # (articleClusters)로 받는다. 이어 받기는 그 목록의 커서다
         Step(
-            '매물 동 역삼동', DAANGN_LISTINGS, ('역삼동', '--limit', '2'), 'listings',
-            (Capture('article', 'listings', 'id'), Capture('dong_next', '', 'next')),
+            '매물 동 역삼동', DAANGN_LISTINGS, ('역삼동', '--limit', '2'), 'items',
+            (Capture('article', 'items', 'id'), Capture('dong_next', '', 'next')),
         ),
-        Step('매물 동 이어 받기 역삼동', DAANGN_LISTINGS, ('역삼동', '--limit', '2', '--next', '{dong_next}'), 'listings'),
+        Step('매물 동 이어 받기 역삼동', DAANGN_LISTINGS, ('역삼동', '--limit', '2', '--next', '{dong_next}'), 'items'),
         Step('매물 상세', ('daangn', 'listing'), ('{article}',), 'id'),
         # 조건(propertyFilter)을 건 같은 목록. 서버가 조건을 받는지 본다
         Step(
-            '매물 동 조건 역삼동 월세', DAANGN_LISTINGS, ('역삼동', '--trade', '월세', '--limit', '2'), 'listings',
+            '매물 동 조건 역삼동 월세', DAANGN_LISTINGS, ('역삼동', '--trade', '월세', '--limit', '2'), 'items',
             (Capture('dong_trade_next', '', 'next'),),
         ),
         Step(
             '매물 동 조건 이어 받기 역삼동 월세', DAANGN_LISTINGS,
-            ('역삼동', '--trade', '월세', '--limit', '2', '--next', '{dong_trade_next}'), 'listings',
+            ('역삼동', '--trade', '월세', '--limit', '2', '--next', '{dong_trade_next}'), 'items',
         ),
         Step(
-            '매물 역 강남역', DAANGN_LISTINGS, ('--station', '강남역', '--limit', '2'), 'listings',
+            '매물 역 강남역', DAANGN_LISTINGS, ('--station', '강남역', '--limit', '2'), 'items',
             (Capture('station_next', '', 'next'),),
         ),
-        Step('매물 역 이어 받기 강남역', DAANGN_LISTINGS, ('--station', '강남역', '--limit', '2', '--next', '{station_next}'), 'listings'),
+        Step('매물 역 이어 받기 강남역', DAANGN_LISTINGS, ('--station', '강남역', '--limit', '2', '--next', '{station_next}'), 'items'),
         # 구 이름과 좌표는 웹 지도 화면 범위로 articleFeed·articlesCount 를 부른다 (구는 searchRegion 의 구 중심)
-        Step('매물 구 강남구', DAANGN_LISTINGS, ('강남구', '--limit', '2'), 'listings', (Capture('area_next', '', 'next'),)),
-        Step('매물 구 이어 받기 강남구', DAANGN_LISTINGS, ('강남구', '--limit', '2', '--next', '{area_next}'), 'listings'),
-        Step('매물 좌표 역삼동', DAANGN_LISTINGS, ('--lat', '37.5004', '--lng', '127.0387', '--limit', '2'), 'listings'),
+        Step('매물 구 강남구', DAANGN_LISTINGS, ('강남구', '--limit', '2'), 'items', (Capture('area_next', '', 'next'),)),
+        Step('매물 구 이어 받기 강남구', DAANGN_LISTINGS, ('강남구', '--limit', '2', '--next', '{area_next}'), 'items'),
+        Step('매물 좌표 역삼동', DAANGN_LISTINGS, ('--lat', '37.5004', '--lng', '127.0387', '--limit', '2'), 'items'),
         # 도로명 주소는 웹 검색창 주소 모드(searchAddress → unitByAddress)로 좌표를 받아 같은 지도 범위 목록을 부른다
-        Step('매물 주소 테헤란로 152', DAANGN_LISTINGS, ('--address', '테헤란로 152', '--limit', '2'), 'listings'),
+        Step('매물 주소 테헤란로 152', DAANGN_LISTINGS, ('--address', '테헤란로 152', '--limit', '2'), 'items'),
         # 대학은 웹 대학 검색(searchSchoolPois)으로 찾고 대학 페이지 목록(universityArticleConnection)을 받는다. 이어 받기는 그
         # 목록의 커서다
         Step(
-            '매물 대학 연세대', DAANGN_LISTINGS, ('--university', '연세대학교 신촌캠퍼스', '--limit', '2'), 'listings',
+            '매물 대학 연세대', DAANGN_LISTINGS, ('--university', '연세대학교 신촌캠퍼스', '--limit', '2'), 'items',
             (Capture('university_next', '', 'next'),),
         ),
         Step(
             '매물 대학 이어 받기 연세대', DAANGN_LISTINGS,
-            ('--university', '연세대학교 신촌캠퍼스', '--limit', '2', '--next', '{university_next}'), 'listings',
+            ('--university', '연세대학교 신촌캠퍼스', '--limit', '2', '--next', '{university_next}'), 'items',
         ),
-        Step('출퇴근 강남역', ('daangn', 'search', 'commute'), ('--station', '강남역', '--limit', '2'), 'stations'),
+        Step('출퇴근 강남역', ('daangn', 'search', 'commute'), ('--station', '강남역', '--limit', '2'), 'items'),
         Step(
-            '단지 목록 역삼동', ('daangn', 'search', 'complexes'), ('역삼동', '--limit', '2'), 'complexes',
-            (Capture('complex', 'complexes', 'complex_id'),),
+            '단지 목록 역삼동', ('daangn', 'search', 'complexes'), ('역삼동', '--limit', '2'), 'items',
+            (Capture('complex', 'items', 'complex_id'),),
         ),
         # 좌표는 동 클러스터 목록이 아니라 웹 지도 단지 탭의 '이 영역 단지' 쿼리(searchComplexes 지도 범위)다
-        Step('단지 목록 좌표 역삼동', ('daangn', 'search', 'complexes'), ('--lat', '37.5006', '--lng', '127.0366', '--limit', '2'), 'complexes'),
+        Step('단지 목록 좌표 역삼동', ('daangn', 'search', 'complexes'), ('--lat', '37.5006', '--lng', '127.0366', '--limit', '2'), 'items'),
         # 아파트형 단지는 평형이 공급 평 묶음이다. 세대수가 가장 많은 평형을 실거래 평형 거르기(ptpCds)에 넘긴다
         Step(
             '단지', ('daangn', 'complex'), ('{complex}',), 'name',
@@ -377,26 +380,26 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         ),
         # 단지 매물은 지도 피드가 아니라 단지 화면 쿼리(ComplexArticleListPanelQuery)로 받는다
         Step(
-            '단지 매물', DAANGN_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'listings',
-            (Capture('complex_article', 'listings', 'id'),),
+            '단지 매물', DAANGN_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'items',
+            (Capture('complex_article', 'items', 'id'),),
         ),
-        Step('단지 실거래가', ('daangn', 'real-price'), ('{complex}', '--limit', '3'), 'trades'),
+        Step('단지 실거래가', ('daangn', 'real-price'), ('{complex}', '--limit', '3'), 'items'),
         # --pyeong 은 단지 비교 칸으로 평형 타입 코드를 받아 실거래를 거른다 (웹 단지 화면 실거래와 같은 ptpCds)
-        Step('단지 실거래가 평형', ('daangn', 'real-price'), ('{complex}', '--pyeong', '{daangn_pyeong}', '--limit', '3'), 'trades'),
+        Step('단지 실거래가 평형', ('daangn', 'real-price'), ('{complex}', '--pyeong', '{daangn_pyeong}', '--limit', '3'), 'items'),
         # 매물 번호로 건물 실거래를 받는 쿼리(articleByOriginalArticleId). 동 매물은 사무실·빌라라 거래가 없을 수 있어 단지 매물로 본다
-        Step('매물 건물 실거래가', ('daangn', 'real-price'), ('--item', '{complex_article}', '--limit', '3'), 'trades'),
+        Step('매물 건물 실거래가', ('daangn', 'real-price'), ('--item', '{complex_article}', '--limit', '3'), 'items'),
         Step('단지 시세 추이', ('daangn', 'price-trend'), ('{complex}',), 'months'),
         Step(
-            '같은 동 단지', ('daangn', 'nearby-complexes'), ('{complex}', '--limit', '2'), 'complexes',
-            (Capture('neighbor', 'complexes', 'complex_id'),),
+            '같은 동 단지', ('daangn', 'nearby-complexes'), ('{complex}', '--limit', '2'), 'items',
+            (Capture('neighbor', 'items', 'complex_id'),),
         ),
-        Step('단지 비교', ('daangn', 'compare'), ('{complex}', '{neighbor}'), 'complexes'),
-        Step('학교 역삼초등학교', ('daangn', 'school'), ('역삼초등학교',), 'complexes'),
-        Step('동 실거래 역삼동', ('daangn', 'region-real-price'), ('역삼동', '--limit', '3'), 'trades'),
+        Step('단지 비교', ('daangn', 'compare'), ('{complex}', '{neighbor}'), 'items'),
+        Step('학교 역삼초등학교', ('daangn', 'school'), ('역삼초등학교',), 'items'),
+        Step('동 실거래 역삼동', ('daangn', 'region-real-price'), ('역삼동', '--limit', '3'), 'items'),
         # 신고가는 다른 쿼리(realsaleNewHighFeed)다. 기본(웹처럼 최근 공개일 하루치)은 구도 비는 날이 있어 이전 공개일까지 본다
         Step(
             '신고가 강남구', ('daangn', 'region-real-price'), ('강남구', '--new-high', '--previous-days', '--limit', '3'),
-            'trades',
+            'items',
         ),
         # 구 후기 페이지 한 번에 단지·동별·건물별 후기 수가 함께 온다 (2026-11-20, 같은 HTML 저장소의 세 목록)
         Step(
@@ -411,63 +414,63 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # empty_ok 를 붙이지 않는다. {complex}(역삼래미안 10697092)는 20곳을 준다 (2026-11-11 실측). 비면 필드 이름이 바뀌어
         # 빈 목록이 된 것일 가능성이 커 고장으로 본다
         Step(
-            '단지 근처 어린이집', ('daangn', 'preschools'), ('{complex}',), 'preschools',
-            (Capture('preschool', 'preschools', 'preschool_id'),),
+            '단지 근처 어린이집', ('daangn', 'preschools'), ('{complex}',), 'items',
+            (Capture('preschool', 'items', 'preschool_id'),),
         ),
         Step('어린이집', ('daangn', 'preschool'), ('{preschool}',), 'name'),
         Step(
             '좋은 동네 서울', ('daangn', 'good-neighborhoods'), ('--lifestyle', '직장인자취', '--region', '서울'),
-            'neighborhoods',
+            'items',
         ),
         # 인기 급상승 단지는 웹처럼 시·도·구로만 부르고 동은 받지 않는다 (`trending_region_of`). 빈 목록도 정상으로 보는 것은
         # 예전에 동으로 부를 때 같은 동도 때에 따라 비었고 감시가 도는 아침에 잦았기 때문이다 (역삼동 2026-10-20 아침 0곳·같은
         # 날 낮 12곳, 2026-10-27 실측: 아침 7번 중 5번 0곳, 낮·저녁 10~22곳). 서울로 부른 아침 감시 결과는 아직 없어 그대로
         # 둔다. 확인 못 함으로 두면 사흘 연속 막힘으로 잘못 알린다 (#142). 쿼리 거절·응답 형식 변경은 그대로 고장이다
-        Step('인기 급상승 단지 서울', ('daangn', 'trending-complexes'), ('서울',), 'complexes', empty_ok=True),
-        Step('인기 매물 역삼동', ('daangn', 'popular-listings'), ('역삼동', '--limit', '3'), 'listings'),
+        Step('인기 급상승 단지 서울', ('daangn', 'trending-complexes'), ('서울',), 'items', empty_ok=True),
+        Step('인기 매물 역삼동', ('daangn', 'popular-listings'), ('역삼동', '--limit', '3'), 'items'),
     ),
     'dabang': (
         Step(
-            '장소 찾기 은마', ('dabang', 'search', 'locations'), ('은마',), 'complexes',
-            (Capture('complex', 'complexes', 'complex_id'),),
+            '장소 찾기 은마', ('dabang', 'search', 'locations'), ('은마',), 'complexes.items',
+            (Capture('complex', 'complexes.items', 'complex_id'),),
         ),
         # 찾는 방식마다 다른 목록 주소다: 동(region)·역(subway)·대학(univ)·좌표 반경(bbox)
         Step(
-            '원룸 동 역삼동', DABANG_LISTINGS + ('room',), ('역삼동', '--limit', '2'), 'listings',
-            (Capture('room', 'listings', 'id'), Capture('room_next', '', 'next')),
+            '원룸 동 역삼동', DABANG_LISTINGS + ('room',), ('역삼동', '--limit', '2'), 'items',
+            (Capture('room', 'items', 'id'), Capture('room_next', '', 'next')),
         ),
         # 이어 받기는 다방 쪽 번호와 그 쪽에서 쓴 칸으로 다시 묻는다
-        Step('원룸 동 이어 받기 역삼동', DABANG_LISTINGS + ('room',), ('역삼동', '--limit', '2', '--next', '{room_next}'), 'listings'),
+        Step('원룸 동 이어 받기 역삼동', DABANG_LISTINGS + ('room',), ('역삼동', '--limit', '2', '--next', '{room_next}'), 'items'),
         Step('원룸 상세', ('dabang', 'listing'), ('{room}',), 'id'),
-        Step('원룸 역 강남역', DABANG_LISTINGS + ('room',), ('강남역', '--limit', '2'), 'listings'),
-        Step('원룸 대학 홍익대학교', DABANG_LISTINGS + ('room',), ('홍익대학교', '--limit', '2'), 'listings'),
+        Step('원룸 역 강남역', DABANG_LISTINGS + ('room',), ('강남역', '--limit', '2'), 'items'),
+        Step('원룸 대학 홍익대학교', DABANG_LISTINGS + ('room',), ('홍익대학교', '--limit', '2'), 'items'),
         # 반경을 덮는 사각형으로 받아 반경 밖을 빼고 다시 채우지 않아, --limit 2 는 둘 다 반경 밖인 날 0건이 되어 고장으로
         # 잡혔다 (2026-11-03·11-10, #189·#193). 다방은 24건씩 주므로 5건으로 늘려도 요청은 1회다
         Step(
             '원룸 좌표 반경 강남역', DABANG_LISTINGS + ('room',),
-            ('--lat', '37.4979', '--lng', '127.0276', '--radius', '0.5', '--limit', '5'), 'listings',
+            ('--lat', '37.4979', '--lng', '127.0276', '--radius', '0.5', '--limit', '5'), 'items',
         ),
         # 이 매물을 아래 '매물 실거래가' 가 쓰므로 빌라 매물이 늘 있는 동으로 본다 ('○가' 로 나뉜 성수동은 후보를 알리는 에러다)
         Step(
-            '빌라 동 역삼동', DABANG_LISTINGS + ('villa',), ('역삼동', '--limit', '2'), 'listings',
-            (Capture('villa', 'listings', 'id'),),
+            '빌라 동 역삼동', DABANG_LISTINGS + ('villa',), ('역삼동', '--limit', '2'), 'items',
+            (Capture('villa', 'items', 'id'),),
         ),
-        Step('오피스텔 역 강남역', DABANG_LISTINGS + ('officetel',), ('강남역', '--limit', '2'), 'listings'),
+        Step('오피스텔 역 강남역', DABANG_LISTINGS + ('officetel',), ('강남역', '--limit', '2'), 'items'),
         # 아파트는 동 검색이 없어 동 경계 파일(CDN)로 사각형을 만들어 받는다
         # --limit 은 사각형에서 받은 수라 다른 동을 빼면 줄어든다 (2026-10-25 실측: 대치동은 24건 중 12건). 3건이면 모두 다른 동인
         # 날(약 1/8)에 빈 목록이 되어 고장으로 잘못 알린다
-        Step('아파트 동 경계 대치동', DABANG_LISTINGS + ('apt',), ('대치동', '--limit', '10'), 'listings'),
+        Step('아파트 동 경계 대치동', DABANG_LISTINGS + ('apt',), ('대치동', '--limit', '10'), 'items'),
         # 다방 단지 매물은 적어(은마 3건, 2026-10-25) 단지 목록에서 매물이 가장 많은 단지로 단지 매물을 본다. --limit 은 받은
         # 단지 수라 경계 사각형의 다른 동을 빼면 남는 곳이 적다 (5곳 중 대치동 2곳). 한 쪽이 24곳이라 10 이어도 요청은 1회다
         Step(
-            '단지 목록 대치동', ('dabang', 'search', 'complexes'), ('대치동', '--limit', '10'), 'complexes',
-            (Capture('listed_complex', 'complexes', 'complex_id', largest='listing_count'),),
+            '단지 목록 대치동', ('dabang', 'search', 'complexes'), ('대치동', '--limit', '10'), 'items',
+            (Capture('listed_complex', 'items', 'complex_id', largest='listing_count'),),
         ),
         # 최근 실거래 요약·대출 계산 조건(투기과열지구)은 덤 조회라 실패해도 단지 정보가 나온다. 은마는 늘 거래가 있어 실패 안내
         # 없이 비면 요약이 깨진 것이다. 대출 계산 조건이 거절되거나 형식이 바뀌면 업데이트 안내로 고장이 된다
         # 단지 목록도 찾는 방식마다 다른 주소다: 아파트 동은 위의 경계 사각형(bbox), 오피스텔 동은 region, 역은 subway
-        Step('오피스텔 단지 목록 역삼동', ('dabang', 'search', 'complexes'), ('역삼동', '-t', '오피스텔', '--limit', '2'), 'complexes'),
-        Step('단지 목록 역 강남역', ('dabang', 'search', 'complexes'), ('강남역', '--limit', '2'), 'complexes'),
+        Step('오피스텔 단지 목록 역삼동', ('dabang', 'search', 'complexes'), ('역삼동', '-t', '오피스텔', '--limit', '2'), 'items'),
+        Step('단지 목록 역 강남역', ('dabang', 'search', 'complexes'), ('강남역', '--limit', '2'), 'items'),
         Step(
             '단지', ('dabang', 'complex'), ('{complex}',), 'latest_trades.sale',
             # 진학 인원이 모두 비어도 초등학교 코드를 고르지 않게 중학교만 본다 (단계가 틀리면 500 이라 확인 못 함으로 묻힌다)
@@ -483,15 +486,15 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('어린이집 상세', ('dabang', 'school'), ('{nursery}', '--level', '어린이집'), 'teachers'),
         Step('유치원 상세', ('dabang', 'school'), ('{kinder}', '--level', '유치원'), 'teachers'),
         # 동 안 학교 목록은 동네정보 학군 상세 목록 주소(region-info/school/regional/{단계})다. 역삼동 초등학교는 늘 있다
-        Step('동 안 학교 역삼동', ('dabang', 'search', 'schools'), ('역삼동', '--level', '초등학교'), 'schools'),
+        Step('동 안 학교 역삼동', ('dabang', 'search', 'schools'), ('역삼동', '--level', '초등학교'), 'items'),
         # 평형대 평당가 비교(real-price/complex/price-per-py). 은마 대표 평형은 '30평대 비교' 가 있다 (2026-11-14 실측)
         Step('평형대 평당가 비교', ('dabang', 'nearby-complexes'), ('{complex}',), 'area_prices'),
-        Step('단지 매물', DABANG_LISTINGS, ('--complex', '{listed_complex}', '--limit', '2'), 'listings'),
-        Step('단지 실거래가', ('dabang', 'real-price'), ('{complex}', '--limit', '3'), 'trades'),
+        Step('단지 매물', DABANG_LISTINGS, ('--complex', '{listed_complex}', '--limit', '2'), 'items'),
+        Step('단지 실거래가', ('dabang', 'real-price'), ('{complex}', '--limit', '3'), 'items'),
         # --listing 은 단지 없는 매물만 받는다. 원룸 목록에는 오피스텔이 섞여 빌라 목록의 매물을 쓴다
-        Step('매물 실거래가', ('dabang', 'real-price'), ('--listing', '{villa}', '--trade', '전월세', '--limit', '3'), 'trades'),
+        Step('매물 실거래가', ('dabang', 'real-price'), ('--listing', '{villa}', '--trade', '전월세', '--limit', '3'), 'items'),
         # --trade 를 주지 않으면 매물의 거래 유형을 real-price/house/init 으로 먼저 받는다. --trade 를 준 줄은 init 을 부르지 않는다
-        Step('매물 실거래가 기본', ('dabang', 'real-price'), ('--listing', '{villa}', '--limit', '3'), 'trades'),
+        Step('매물 실거래가 기본', ('dabang', 'real-price'), ('--listing', '{villa}', '--limit', '3'), 'items'),
         Step('단지 시세 흐름', ('dabang', 'price-trend'), ('{complex}',), 'months'),
         # 동네정보는 탭마다 다른 주소다 (요약 3종·수 4종). 기본은 모든 주제
         Step('동네정보 역삼동', ('dabang', 'neighborhood'), ('역삼동',), 'safety'),
@@ -499,8 +502,8 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 고르면 요약 3회다
         Step('동네정보 순위 역삼동', ('dabang', 'neighborhood'), ('역삼동', '--topic', '안전', '--ranks'), 'ranks'),
         # 핫플레이스(region-info/hot-places)는 미쉐린·블루리본 식당이다. 역삼동은 블루리본 식당이 많다 (2026-11-13 캡처)
-        Step('핫플레이스 역삼동', ('dabang', 'hot-places'), ('역삼동', '--limit', '3'), 'places'),
-        Step('인기 매물 역삼동', ('dabang', 'popular-listings'), ('역삼동', '--limit', '3'), 'listings'),
+        Step('핫플레이스 역삼동', ('dabang', 'hot-places'), ('역삼동', '--limit', '3'), 'items'),
+        Step('인기 매물 역삼동', ('dabang', 'popular-listings'), ('역삼동', '--limit', '3'), 'items'),
         Step('매물 주변', ('dabang', 'nearby'), ('{room}',), 'stations'),
         Step('단지 주변', ('dabang', 'nearby'), ('{complex}',), 'stations'),
         # --with 의 반려동물(pet-places, 단지만)·카셰어링(public-data/{room|complex}/car-share-zone)은 다른 주소다
@@ -512,43 +515,43 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # (sale-list/category/bbox)이라 두 주소를 따로 본다. 분양이 적은 구는 빈 날이 있어(2026-10-27 실측: 강남구 2곳,
         # 송파구 0곳) 확인 못 함이 이어지면 막힘으로 잘못 알린다. 많은 곳(평택시)으로 본다
         Step(
-            '분양 찾기 평택시', DABANG_LISTINGS[:2] + ('sales',), ('평택시', '--limit', '3'), 'presales',
-            (Capture('sale', 'presales', 'presale_id'),),
+            '분양 찾기 평택시', DABANG_LISTINGS[:2] + ('sales',), ('평택시', '--limit', '3'), 'items',
+            (Capture('sale', 'items', 'presale_id'),),
         ),
         # 전국·시·도 이름은 장소 검색 없이 시·도 목록(region/states)에서 찾아 분양 지역 목록으로 받는다 (region-ranking 서울 도 같은
         # 시·도 목록을 쓴다). 감시가 이 주소를 보지 않으면 다방이 바꿔도 모른다
-        Step('분양 찾기 시·도 서울', DABANG_LISTINGS[:2] + ('sales',), ('서울', '--limit', '3'), 'presales'),
+        Step('분양 찾기 시·도 서울', DABANG_LISTINGS[:2] + ('sales',), ('서울', '--limit', '3'), 'items'),
         # 지도 목록은 동 경계를 덮는 사각형에서 주소로 고른다. 분양이 많은 동(2026-11-14 실측: 평택 고덕동 사각형 27곳, 앞 24곳
         # 모두 고덕동)으로 본다. 한 쪽(24곳)이라 요청은 1회다
-        Step('분양 찾기 동 고덕동', DABANG_LISTINGS[:2] + ('sales',), ('평택시 고덕동', '--limit', '5'), 'presales'),
+        Step('분양 찾기 동 고덕동', DABANG_LISTINGS[:2] + ('sales',), ('평택시 고덕동', '--limit', '5'), 'items'),
         Step('분양 상세', ('dabang', 'sale'), ('{sale}',), 'schedules'),
         # 분양 주변은 매물·단지 주변과 같은 두 주소에 대상만 sale 이다 (sale/{id}/near, transit/near/sale?saleId=). 역은 1km 안에
         # 없을 수 있어 버스·마트·편의점 같은 가까운 시설로 본다
         Step('분양 주변', ('dabang', 'nearby'), ('--sale', '{sale}'), 'nearest'),
-        Step('청약 일정', ('dabang', 'sale-schedule'), ('--limit', '3'), 'schedules', may_be_empty=True),
+        Step('청약 일정', ('dabang', 'sale-schedule'), ('--limit', '3'), 'items', may_be_empty=True),
         # 하루 상세는 다른 주소(3/sale-in-lots/list/schedule/search)다. 한 줄도 상세와 맞추지 못하면 업데이트 안내로 고장이 된다.
         # --limit 3 이면 앞 3줄이 든 날까지만 더 받는다 (첫 일정 날이 3건 이상이면 요청 2회, 적으면 다음 일정 날도 받아 더)
-        Step('청약 일정 상세', ('dabang', 'sale-schedule'), ('--details', '--limit', '3'), 'schedules', may_be_empty=True),
-        Step('조회 순위 단지', ('dabang', 'trending-complexes'), ('--limit', '3'), 'rankings'),
-        Step('조회 순위 동', ('dabang', 'trending-complexes'), ('--unit', '동', '--limit', '3'), 'rankings'),
+        Step('청약 일정 상세', ('dabang', 'sale-schedule'), ('--details', '--limit', '3'), 'items', may_be_empty=True),
+        Step('조회 순위 단지', ('dabang', 'trending-complexes'), ('--limit', '3'), 'items'),
+        Step('조회 순위 동', ('dabang', 'trending-complexes'), ('--unit', '동', '--limit', '3'), 'items'),
         # 기본 기간 '이번주' 는 월요일 아침에 아직 집계가 없어 빈 목록이다 (2026-10-26 월 실측: 이번주 0곳, 지난주·이번달은 있음).
         # 새벽 감시가 월요일마다 고장으로 잘못 알리지 않게 지난주로 본다
-        Step('거래 순위', ('dabang', 'trade-rankings'), ('--period', '지난주', '--limit', '3'), 'rankings'),
+        Step('거래 순위', ('dabang', 'trade-rankings'), ('--period', '지난주', '--limit', '3'), 'items'),
         # 동 순위와 단지 순위는 다른 주소다. 시·군·구 범위는 시·군·구 목록(region/cities)에서 찾는다
-        Step('구 안 동 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '평균가', '--limit', '3'), 'rankings'),
+        Step('구 안 동 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '평균가', '--limit', '3'), 'items'),
         # 증감 순위(거래증감·매물증감)는 다른 항목 주소(…/trade-volume-change)이고 값 칸(앞·지금 수)도 다르다
-        Step('구 안 동 거래증감 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '거래증감', '--limit', '3'), 'rankings'),
+        Step('구 안 동 거래증감 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '거래증감', '--limit', '3'), 'items'),
         Step(
             '구 안 단지 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '전세가율', '--unit', '단지', '--limit', '3'),
-            'rankings',
+            'items',
         ),
         # -t 빌라 는 동네정보 '매물정보' 탭 순위 주소(region-info/room/ranking/{항목})다
         Step(
             '구 안 동 빌라 매물수 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '매물수', '-t', '빌라', '--limit', '3'),
-            'rankings',
+            'items',
         ),
         # 학교·학원·인구·시설 순위는 동네정보 순위 주소(region-info/{주제}/ranking/{항목})다
-        Step('구 안 학원 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '학원수', '--limit', '3'), 'rankings'),
+        Step('구 안 학원 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '학원수', '--limit', '3'), 'items'),
     ),
 }
 
@@ -645,7 +648,7 @@ class StepResult:
     Args:
         status: `OK`·`BROKEN`·`UNKNOWN`.
         detail: 보고 표에 적을 내용 (사람이 읽는 글자라 판정에 다시 쓰지 않는다).
-        data: 성공했으면 stdout JSON.
+        data: 성공했으면 stdout JSON 의 `result`.
         code: 에러로 끝났으면 그 에러 code (예: `LISTING_UNAVAILABLE`).
     """
 
@@ -680,6 +683,34 @@ def _value(data: dict[str, Any], path: str) -> Any:
     return value
 
 
+def _pages(value: Any) -> list[dict[str, Any]]:
+    """결과 안의 목록 페이지(`has_more` 와 `items` 를 가진 객체). 통근 검색의 역마다·`search locations` 의 칸마다처럼 안쪽 페이지도."""
+    if isinstance(value, dict):
+        own = [value] if 'has_more' in value and 'items' in value else []
+        return own + [page for item in value.values() for page in _pages(item)]
+    if isinstance(value, list):
+        return [page for item in value for page in _pages(item)]
+    return []
+
+
+def _more_mismatch(body: dict[str, Any], notes: list[Any]) -> str | None:
+    """`has_more` 와 `[일부]` 안내가 어긋났으면 그 내용. 둘은 같은 판정을 써야 한다 (리뷰 체크리스트 `correctness` 2).
+
+    페이지 하나라도 `has_more: true` 인데 `[일부]` 가 없거나, `[일부]` 가 있는데 모든 페이지가 `has_more: false` 면 어긋남이다.
+    `has_more: null`(모름)은 보지 않는다. 목록 페이지가 없는 상세 결과는 보지 않는다.
+    """
+    pages = _pages(body)
+    if not pages:
+        return None
+    partial = any(isinstance(note, str) and note.startswith('[일부] ') for note in notes)
+    more = [page.get('has_more') for page in pages]
+    if True in more and not partial:
+        return 'has_more 가 true 인데 [일부] 안내가 없음 (jibsa 판정 어긋남)'
+    if partial and all(value is False for value in more):
+        return '[일부] 안내가 있는데 has_more 가 모두 false (jibsa 판정 어긋남)'
+    return None
+
+
 def _present(value: Any) -> bool:
     return value is not None and value != '' and value != [] and value != {}
 
@@ -689,7 +720,7 @@ def _capture(data: dict[str, Any], capture: Capture) -> list[str]:
     if not capture.items:
         value = data.get(capture.field)
         return [str(value)] if _present(value) else []
-    items = data.get(capture.items)
+    items = _value(data, capture.items)
     if not isinstance(items, list):
         return []
     found = [
@@ -718,10 +749,11 @@ def _run_step(step: Step, values: dict[str, str]) -> StepResult:
     except subprocess.TimeoutExpired:
         print('::endgroup::', flush=True)
         return StepResult(UNKNOWN, f'{COMMAND_TIMEOUT_SECONDS}초 안에 끝나지 않음')
-    # 요청 로그만 남긴다. 결과(매물 제목·주소)는 공개 실행 기록에 남기지 않고, 고장일 때만 앞부분을 남긴다
+    # 요청 로그만 남긴다. 결과(매물 제목·주소)는 공개 실행 기록에 남기지 않고, 고장·확인 못 함일 때만 앞부분을 남긴다. 경고(WARN,
+    # `_more_mismatch`)는 jibsa 판정이 어긋난 것이라 고칠 때까지 매일 결과가 남지 않게 뺀다 (2026-11-28 리뷰)
     print(done.stderr.strip())
     result = _judge(step, done)
-    if result.status != OK:
+    if result.status in (BROKEN, UNKNOWN):
         print(done.stdout.strip()[:1000])
     print('::endgroup::', flush=True)
     return result
@@ -749,25 +781,33 @@ def _judge(step: Step, done: subprocess.CompletedProcess[str]) -> StepResult:
             note for note in data.get('notes') or []
             if isinstance(note, str) and (UPDATE_NEEDED in note or UPDATE_MAYBE_NEEDED in note)
         ]
+        # 결과는 `result` 아래에 있다 (`{"notes": [...], "result": {...}}`). 칸 경로와 뒤 명령에 넘길 값은 그 아래에서 읽는다
+        body = data.get('result')
+        if not isinstance(body, dict):
+            return StepResult(BROKEN, 'stdout 에 result 객체가 없음')
         if degraded:
-            return StepResult(BROKEN, f'대체 경로로 돌았거나 일부를 받지 못함: {degraded[0][:200]}', data)
+            return StepResult(BROKEN, f'대체 경로로 돌았거나 일부를 받지 못함: {degraded[0][:200]}', body)
         for field in (step.expect, *step.also_expect):
-            field_value = _value(data, field)
+            field_value = _value(body, field)
             if not _present(field_value):
                 # 칸이 아예 없거나 목록이 아니면 응답 형식이 바뀐 것이라 empty_ok 여도 아래에서 고장으로 본다
                 if step.empty_ok and field_value == []:
-                    return StepResult(OK, '0건 (빈 목록도 정상인 칸)', data)
+                    return StepResult(OK, '0건 (빈 목록도 정상인 칸)', body)
                 # 하루 비었다고 고장으로 보지 않는다. 계속 비면 사흘 연속 확인 못 함(api-blocked)으로 알린다
                 if step.may_be_empty:
-                    return StepResult(UNKNOWN, f'{field} 칸이 비어 있음 (사이트가 빈 목록을 줄 때가 있음)', data)
+                    return StepResult(UNKNOWN, f'{field} 칸이 비어 있음 (사이트가 빈 목록을 줄 때가 있음)', body)
                 # 덤 조회가 요청 제한·서버 오류·연결 실패로 그 칸만 못 받았다. 응답 형식이 바뀌었거나 요청이 거절된 실패는 안내에
                 # 업데이트 문구가 있어 위에서 고장으로 본다 (당근 partial_failure_note, 다방 단지 최근 실거래 요약, 직방 덤 조회의 거절·응답 형식 오류)
                 failed = next((note for note in data.get('notes') or [] if isinstance(note, str) and note.startswith('[실패] ')), None)
                 if failed is not None:
-                    return StepResult(UNKNOWN, f'{field} 칸이 비어 있음 (덤 조회 실패: {failed[:200]})', data)
-                return StepResult(BROKEN, f'{field} 칸이 비어 있음', data)
-        value = _value(data, step.expect)
-        return StepResult(OK, f'{len(value)}건' if isinstance(value, list) else f'{step.expect} 있음', data)
+                    return StepResult(UNKNOWN, f'{field} 칸이 비어 있음 (덤 조회 실패: {failed[:200]})', body)
+                return StepResult(BROKEN, f'{field} 칸이 비어 있음', body)
+        value = _value(body, step.expect)
+        detail = f'{len(value)}건' if isinstance(value, list) else f'{step.expect} 있음'
+        # 사이트가 아니라 jibsa 판정이 어긋난 것이라 명령은 돈다. 고장 대신 경고로 알린다
+        if (mismatch := _more_mismatch(body, data.get('notes') or [])) is not None:
+            return StepResult(WARN, f'{detail}. {mismatch}', body)
+        return StepResult(OK, detail, body)
     error = _error(done.stderr)
     if error is None:
         return StepResult(BROKEN, f'exit {done.returncode}, 에러 JSON 없음')
@@ -1343,7 +1383,7 @@ def _update_issues(results: list[dict[str, Any]], dry_run: bool) -> None:
     broken = [group for group, status in statuses.items() if status == BROKEN]
     _gh('label', 'create', BROKEN_LABEL, '--color', 'd73a4a', '--description', '매일 API 감시가 찾은 고장', '--force', write=True, dry_run=dry_run)
     _gh('label', 'create', BLOCKED_LABEL, '--color', 'fbca04', '--description', '매일 API 감시가 며칠째 확인하지 못함', '--force', write=True, dry_run=dry_run)
-    _gh('label', 'create', WARNING_LABEL, '--color', 'fef2c0', '--description', '매일 API 감시의 경고 (웹 값이 바뀌었지만 아직 동작)', '--force',
+    _gh('label', 'create', WARNING_LABEL, '--color', 'fef2c0', '--description', '매일 API 감시의 경고 (웹 값이 바뀌었거나 has_more·[일부] 가 어긋나지만 아직 동작)', '--force',
         write=True, dry_run=dry_run)
 
     number = _open_issue(BROKEN_LABEL)
@@ -1363,8 +1403,10 @@ def _update_issues(results: list[dict[str, Any]], dry_run: bool) -> None:
     number = _open_issue(WARNING_LABEL)
     if warned:
         body = (f"{_today()} 감시에서 경고: {', '.join(warned)}{link}\n\n{_table(warn_results)}\n\n"
-                '웹 값이 바뀌었지만 jibsa 는 아직 동작한다. 서버가 옛 값을 거절하면 그 값을 쓰는 명령이 고장으로 잡힌다. '
-                '알려 준 웹 값으로 jibsa 를 맞춘다 (`/api-broken`).')
+                '웹 값이 바뀐 경고(주 1회 검사 줄)는 jibsa 가 아직 동작하지만, 서버가 옛 값을 거절하면 그 값을 쓰는 명령이 고장으로 잡힌다. '
+                '알려 준 웹 값으로 jibsa 를 맞춘다. '
+                '`has_more` 와 `[일부]` 가 어긋난 경고(명령 줄)는 웹 값과 상관없는 jibsa 판정 어긋남이라, '
+                '그 명령의 `has_more`·`[일부]` 판정을 맞춘다 (`/api-broken`).')
         if number is None:
             _gh('issue', 'create', '--label', WARNING_LABEL, '--title', f"API 감시: 경고 ({', '.join(warned)})", '--body', body,
                 write=True, dry_run=dry_run)

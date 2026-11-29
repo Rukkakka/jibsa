@@ -35,6 +35,7 @@ from jibsa.providers.naver.service.common.paging import (
     area_scope,
     boundary_filter,
     bounding_box,
+    has_more_results,
     pagination_notes,
     scan_null_items_notes,
     scan_pages,
@@ -183,11 +184,17 @@ def list_area_complexes(
             '일부',
             f'네이버 차단을 피하려고 {inspected}곳까지만 훑었습니다. 단지가 더 있을 수 있으니 {area.narrow_action} 다시 검색하세요',
         ))
+    stalled = scan.stopped_short(resumed=False)
+    # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
+    has_more = has_more_results(total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted)
     notes += pagination_notes(
         total, len(result), limit, inspected, subject='단지', truncated=truncated,
         excluded_reason=COMPLEX_EXCLUDED_REASON if legal_division_code is not None else COMPLEX_RADIUS_EXCLUDED_REASON,
         scope=area.scope, total_basis=area.total_basis, null_items=scan.null_items,
-        stalled=scan.stopped_short(resumed=False), exhausted=scan.exhausted, narrow=area.narrow,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, narrow=area.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 지역 단지')
-    return NaverAreaComplexesResult(total=total, returned=len(result), complexes=result, notes=notes)
+    return NaverAreaComplexesResult(
+        total=total, total_approximate=bool(area.total_basis), returned=len(result), limit=limit, has_more=has_more, items=result,
+        notes=notes,
+    )

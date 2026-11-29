@@ -34,6 +34,7 @@ from jibsa.providers.naver.service.common.paging import (
     area_scope,
     boundary_filter,
     bounding_box,
+    has_more_results,
     pagination_notes,
     scan_null_items_notes,
     scan_pages,
@@ -203,10 +204,18 @@ def list_redevelopment_areas(
         reason = '고른 거래 유형 매물이 없는' if trade_types else '중복된'
     else:
         reason = '검색 범위(반경) 밖이거나 위치를 모르거나 고른 거래 유형 매물이 없는' if trade_types else '중복이거나 검색 범위(반경) 밖이거나 위치를 모르는'
+    stalled = scan.stopped_short(resumed=False)
+    # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
+    has_more = has_more_results(
+        scan.total, limit, scan.received, truncated=scan.truncated, stalled=stalled, exhausted=scan.exhausted,
+    )
     notes += pagination_notes(
         scan.total, len(result), limit, scan.received, subject='구역', truncated=scan.truncated, excluded_reason=reason,
-        stalled=scan.stopped_short(resumed=False), exhausted=scan.exhausted,
-        scope=area_text.scope, total_basis=area_text.total_basis, null_items=scan.null_items, narrow=area_text.narrow,
+        stalled=stalled, exhausted=scan.exhausted,
+        scope=area_text.scope, total_basis=area_text.total_basis, null_items=scan.null_items, has_more=has_more,
+        narrow=area_text.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 재개발 구역')
-    return NaverRedevelopmentAreasResult(total=scan.total, returned=len(result), areas=result, notes=notes)
+    return NaverRedevelopmentAreasResult(
+        total=scan.total, total_approximate=bool(area_text.total_basis), returned=len(result), limit=limit, has_more=has_more, items=result, notes=notes,
+    )

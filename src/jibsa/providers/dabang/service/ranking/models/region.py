@@ -9,7 +9,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Result
+from jibsa.core.listing import Page
 from jibsa.providers.dabang.service.region.models import DabangScope
 
 from typing import (
@@ -116,8 +116,10 @@ class DabangRegionRankingEntry(BaseModel):
         return {key: value for key, value in data.items() if value is not None or key in self._applicable}
 
 
-class DabangRegionRanking(Result):
+class DabangRegionRanking(Page[DabangRegionRankingEntry]):
     """범위 안 동·단지 순위.
+
+    `total` 은 범위 안 순위가 있는 동·단지 수다. `has_more` 는 순위가 더 있는지다.
 
     `notes`: 일부 안내
     """
@@ -172,22 +174,6 @@ class DabangRegionRanking(Result):
         str | None,
         Field(description='다방이 센 기준 달 (YYYY-MM, 시세증감·최고가증감 동 순위)')
     ] = None
-    total: Annotated[
-        int | None,
-        Field(description='범위 안 순위가 있는 동·단지 수')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 순위 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='순위가 더 있는지')
-    ] = False
-    rankings: Annotated[
-        list[DabangRegionRankingEntry],
-        Field(description='순위')
-    ]
     # 다방이 기준 달 글자를 줬는데 읽지 못해 base_month 가 null 이면 모름이라 키를 지우지 않는다 ([참고] 로 알린다)
     _base_month_unread: bool = PrivateAttr(default=False)
 

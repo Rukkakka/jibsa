@@ -60,15 +60,17 @@ def listing_notes(
     articles: list[DaangnArticleModel],
     shown: list[DaangnArticleModel],
     *,
-    has_more: bool,
+    has_more: bool | None,
     resumable: bool,
     resumed: bool,
     stopped: bool,
+    dropped: int = 0,
 ) -> list[str]:
     """받은 수·뺀 매물·거래 조건·단지 건물·숨긴 주소 안내. 동·지도 범위·역·대학 검색이 같이 쓴다 (`shown` 은 결과에 넣은 원본).
 
     `stopped` 는 목록이 다음이 있다면서 이어 받을 쪽을 주지 않아 멈췄는지다 (`connection_edges`). --limit 을 늘려도 같은
-    자리에서 멈춰 --limit 안내 대신 멈췄다고 알린다.
+    자리에서 멈춰 --limit 안내 대신 멈췄다고 알린다. `dropped` 는 `articles` 와 별개로 받은 자리 중 내용이 빈 항목(빈 edge(null)와 node·article 이
+    null 인 edge)의 수다. 예산(`inspected`)에는 빈 자리도 한 자리로 세고 받은 매물 수는 그만큼 뺀다 (출퇴근 역별 매물과 같은 기준, 2026-11-28 리뷰).
     """
     # `articles` 는 이번 호출에서 받은 수라, 이어 받은 쪽이면 앞 결과를 뺀 '이번 쪽' 의 수로 말한다. 그냥 'N건에서 멈췄습니다' 면
     # 앞 결과에서 40건을 받았어도 이어 받은 첫 쪽이 비어 '0건에서 멈췄습니다' 로 읽힌다 (`listing_budget_notes` 도 resumed 를 가른다)
@@ -76,8 +78,8 @@ def listing_notes(
     stopped_notes = [note('일부', cursor_stopped_note('매물 목록', received))] if stopped else []
     return (
         listing_budget_notes(
-            limit, len(articles), len(shown), max_limit=LISTING_MAX_LIMIT, has_more=has_more, narrow='조건',
-            narrowable=not stopped, resumable=resumable, resumed=resumed,
+            limit, len(articles) + dropped, len(shown), max_limit=LISTING_MAX_LIMIT, has_more=has_more, narrow='조건',
+            narrowable=not stopped, resumable=resumable, resumed=resumed, dropped=dropped,
         )
         + stopped_notes
         + no_trade_notes(articles)

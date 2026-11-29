@@ -32,6 +32,7 @@ from jibsa.providers.naver.service.common.models import (
     PageScan,
 )
 from jibsa.providers.naver.service.common.paging import (
+    has_more_results,
     pagination_notes,
     scan_null_items_notes,
     scan_pages,
@@ -173,18 +174,23 @@ def list_complex_articles(
         keep_unread_dates(held.get(listing.id, ()))
     notes += group_sort_notes(sort_type, result)
     # 단지 하나라 지역 대신 단지 매물의 조건만 좁히라고 한다 (직방·다방 단지 매물과 같다)
+    stalled = scan.stopped_short(resumed=False)
+    # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
+    has_more = has_more_results(total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted)
     notes += pagination_notes(
         total, len(result), limit, inspected, truncated=truncated, null_items=scan.null_items,
-        stalled=scan.stopped_short(resumed=False), exhausted=scan.exhausted,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more,
         narrow='거래 유형·평형·동·가격 조건',
     )
     notes += scan_null_items_notes(scan, '네이버 단지 매물')
     return NaverListingsResult(
         total=total,
+        total_approximate=False,
         returned=len(result),
-        # 단지 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. 네이버가 더 있다면서 새 매물을 주지 않아 멈췄어도(stalled)
-        # 네이버가 센 수를 다 받았으면 false, 덜 받았으면 [일부] 안내와 같게 true 다 (2026-11-24 리뷰)
-        has_more=scan.cursor is not None or scan.stopped_short(resumed=False),
-        listings=result,
+        limit=limit,
+        # 단지 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. [일부] 안내와 같은 판정이다 (받은 수가 네이버가 센 수에
+        # 닿았으면 false, 요청 상한이나 네이버가 새 매물을 주지 않아 덜 받았으면 true)
+        has_more=has_more,
+        items=result,
         notes=notes,
     )

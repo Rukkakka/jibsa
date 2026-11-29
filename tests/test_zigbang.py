@@ -289,9 +289,9 @@ def test_search_listings_oneroom_keeps_one_room_officetel() -> None:
     with make_client(handler) as client:
         result = search_listings(client, region, property_types=['원룸'], radius_km=5, limit=10)
 
-    assert {'999', '998'} <= {listing.id for listing in result.listings}
-    assert {listing.property_type for listing in result.listings} == {'원룸', '오피스텔', '빌라'}
-    assert next(listing for listing in result.listings if listing.id == '999').complex_id == 'officetel-20227'
+    assert {'999', '998'} <= {listing.id for listing in result.items}
+    assert {listing.property_type for listing in result.items} == {'원룸', '오피스텔', '빌라'}
+    assert next(listing for listing in result.items if listing.id == '999').complex_id == 'officetel-20227'
     assert all(
         [params[f'roomType[{index}]'] for index in range(3)] == ['오픈형원룸', '분리형원룸', '복층형원룸']
         and 'roomType[3]' not in params
@@ -334,7 +334,7 @@ def test_search_listings_follows_section_order_and_keeps_radius() -> None:
 
     # 섹션에 없는 1000003 은 맨 뒤다
     assert requested == [1000004, 1000005, 1000001, 1000003]
-    assert [listing.id for listing in result.listings] == ['1000004', '1000005', '1000001', '1000003']
+    assert [listing.id for listing in result.items] == ['1000004', '1000005', '1000001', '1000003']
     assert result.total == 4 and not result.has_more
 
 
@@ -359,7 +359,7 @@ def test_closed_items_are_excluded() -> None:
     region = ZigbangRegion(name='center', lat=first['lat'], lng=first['lng'])
     with make_client(handler) as client:
         result = search_listings(client, region, property_types=['원룸'], radius_km=5)
-        assert str(summaries['items'][0]['item_id']) not in {listing.id for listing in result.listings}
+        assert str(summaries['items'][0]['item_id']) not in {listing.id for listing in result.items}
         with pytest.raises(ListingUnavailableError):
             get_listing(client, 1000001)
 
@@ -385,7 +385,7 @@ def test_items_without_status_are_excluded() -> None:
     region = ZigbangRegion(name='center', lat=first['lat'], lng=first['lng'])
     with make_client(handler) as client:
         result = search_listings(client, region, property_types=['원룸'], radius_km=5)
-        assert str(summaries['items'][0]['item_id']) not in {listing.id for listing in result.listings}
+        assert str(summaries['items'][0]['item_id']) not in {listing.id for listing in result.items}
         with pytest.raises(ListingUnavailableError):
             get_listing(client, 1000001)
 
@@ -620,7 +620,7 @@ def test_store_office_key_money_key_dropped_only_when_missing(business: str, key
 
     region = ZigbangRegion(name='center', lat=37.5, lng=127.03)
     with make_client(search_handler) as client:
-        listing = search_store_listings(client, region).listings[0].model_dump(mode='json')
+        listing = search_store_listings(client, region).items[0].model_dump(mode='json')
     assert ('key_money_manwon' in listing) is has_key
     if has_key:
         assert listing['key_money_manwon'] == key_money
@@ -797,7 +797,7 @@ def test_store_price_filter_inclusive_and_unknown(field: str, wire: str, amount:
             f'{field}_min': lower, f'{field}_max': amount,
         }))
     expected = ['store-2'] if amount == 0 else ['store-1', 'store-2']
-    assert [item.id for item in result.listings] == expected
+    assert [item.id for item in result.items] == expected
     assert payloads[0]['sales_type'] == ('매매' if field == 'price' else '전체' if field == 'manage_cost' else '임대')
     data = result.model_dump()
     assert data['total'] == 5
@@ -834,7 +834,7 @@ def test_store_price_filter_batches_and_cap(
     region = ZigbangRegion(name='center', lat=37.5, lng=127.03)
     with make_client(handler) as client:
         result = search_store_listings(client, region, conditions=ZigbangStoreConditions(rent_max=100), limit=1)
-    assert [item.id for item in result.listings] == expected_ids
+    assert [item.id for item in result.items] == expected_ids
     assert [len(batch) for batch in requested] == batch_sizes
     assert result.inspected_in_radius == sum(batch_sizes)
     assert result.price_matched_in_radius == len(expected_ids)
@@ -863,7 +863,7 @@ def _store_vacant_search(businesses: list[str] | None) -> tuple[ZigbangStoreSear
     region = ZigbangRegion(name='center', lat=37.5, lng=127.03)
     with make_client(handler) as client:
         result = search_store_listings(client, region, conditions=ZigbangStoreConditions(businesses=businesses or []))
-    return result, [item.model_dump() for item in result.listings]
+    return result, [item.model_dump() for item in result.items]
 
 
 def test_store_business_search_appends_vacant_section_after_business_items() -> None:
@@ -903,7 +903,7 @@ def test_apt_supply_area_region_does_not_refill_filtered_results() -> None:
             name='가상동', lat=37.5, lng=127.03, legal_division_code='1168010100',
         ), conditions=ZigbangAptConditions(supply_area_min_m2=80, supply_area_max_m2=110, area_max_m2=60), limit=1)
     assert offsets == [0]
-    assert result.listings == []
+    assert result.items == []
     assert any('다시 채우지 않음' in note for note in result.notes)
     # 받아 온 것 안에서만 걸러 적게 나오니, 서버에서 거르는 공급면적 조건을 안내한다
     assert any('받아 온 1건에서만' in note and '--supply-area-min' in note for note in result.notes)
@@ -1050,7 +1050,7 @@ def test_real_price_sale_registered_null_without_mark() -> None:
     plain, marked = _real_prices([
         _tx('sales', dongName='000', pynPrice=1111),
         _tx('sales', isRegistration=True, isNewHighest=True),
-    ], '매매')['trades']
+    ], '매매')['items']
     assert plain['registered'] is None
     assert plain['new_high'] is False
     assert plain['new_low'] is False
@@ -1066,23 +1066,23 @@ def test_real_price_sale_registered_null_without_mark() -> None:
 
 
 def test_real_price_monthly_rent_has_no_sale_only_keys() -> None:
-    rent = _real_prices([_tx('rent', rtPriceRent=10, dongName='000', pynPrice=1)], '월세')['trades'][0]
+    rent = _real_prices([_tx('rent', rtPriceRent=10, dongName='000', pynPrice=1)], '월세')['items'][0]
     for key in ('registered', 'new_high', 'new_low', 'price_per_pyeong_manwon', 'jeonse_ratio_percent'):
         assert key not in rent
     # 동은 웹이 전월세에도 그려 모든 거래에 낸다 (직방이 주지 않으면 null)
     assert rent['building_dong'] == '000'
-    charter = _real_prices([_tx('charter')], '전세')['trades'][0]
+    charter = _real_prices([_tx('charter')], '전세')['items'][0]
     assert charter['new_high'] is False
     assert charter['building_dong'] is None
     assert 'registered' not in charter
 
 
 def test_real_price_jeonse_ratio_only_for_charter_with_value() -> None:
-    with_ratio, without = _real_prices([_tx('charter', charterRate=0.123456789), _tx('charter')], '전세')['trades']
+    with_ratio, without = _real_prices([_tx('charter', charterRate=0.123456789), _tx('charter')], '전세')['items']
     assert with_ratio['jeonse_ratio_percent'] == 12.3456789
     assert 'jeonse_ratio_percent' not in without
     # 분양가 대비 차액은 0 이어도 값이 있으면 낸다
-    sale = _real_prices([_tx('sales', offerPriceDiff=0)], '매매')['trades'][0]
+    sale = _real_prices([_tx('sales', offerPriceDiff=0)], '매매')['items'][0]
     assert sale['presale_price_diff_manwon'] == 0
 
 
@@ -1091,13 +1091,13 @@ def test_real_price_all_requests_deal_type_all_and_keeps_order() -> None:
     result = _real_prices([_tx('rent', rtPriceRent=10), _tx('sales'), _tx('charter')], '전체', requests)
     assert [request.url.params['dealType'] for request in requests if request.url.path.endswith('/rt-prices')] == ['all']
     assert result['trade_type'] == '전체'
-    assert [transaction['trade_type'] for transaction in result['trades']] == ['월세', '매매', '전세']
+    assert [transaction['trade_type'] for transaction in result['items']] == ['월세', '매매', '전세']
     # 거래마다 유형이 맨 앞에 오고 유형별 필드 규칙은 그대로다
-    assert list(result['trades'][0])[0] == 'trade_type'
-    assert 'new_high' not in result['trades'][0]
-    assert 'new_high' in result['trades'][1]
+    assert list(result['items'][0])[0] == 'trade_type'
+    assert 'new_high' not in result['items'][0]
+    assert 'new_high' in result['items'][1]
     # 매매·전세·월세 조회는 거래마다 유형을 내지 않는다
-    assert 'trade_type' not in _real_prices([_tx('sales')], '매매')['trades'][0]
+    assert 'trade_type' not in _real_prices([_tx('sales')], '매매')['items'][0]
 
 
 def test_real_price_all_drops_unknown_deal_type_and_notes_it() -> None:
@@ -1109,11 +1109,11 @@ def test_real_price_all_drops_unknown_deal_type_and_notes_it() -> None:
     with make_client(handler) as client:
         result = get_real_prices(client, 'apt-100', trade_type='전체')
         capped = get_real_prices(client, 'apt-100', trade_type='전체', limit=1)
-    assert [transaction.trade_type for transaction in result.trades] == ['매매', '전세']
-    assert '[제외] 거래 유형을 읽지 못한 실거래 2건을 뺐습니다. jibsa 업데이트가 필요할 수 있습니다' in result.notes
-    assert not any(text.startswith('[제외]') for text in capped.notes)
+    assert [transaction.trade_type for transaction in result.items] == ['매매', '전세']
+    assert '[제외] 거래 유형이 없거나 jibsa 가 모르는 유형인 실거래 2건은 금액이 매매가인지 보증금인지 알 수 없어 뺐습니다 (total 은 셀 수 없어 null). jibsa 업데이트가 필요할 수 있습니다' in result.notes
+    assert result.total is None and capped.total is None
     # 분양권은 차액을 안 줘도 키를 null 로 두고, 입주권은 값이 없으면 키를 뺀다
-    presale = _real_prices([_tx('sales', offerType='분양권'), _tx('sales', offerType='입주권')], '매매')['trades']
+    presale = _real_prices([_tx('sales', offerType='분양권'), _tx('sales', offerType='입주권')], '매매')['items']
     assert presale[0]['presale_price_diff_manwon'] is None
     assert 'presale_price_diff_manwon' not in presale[1]
 
@@ -1332,12 +1332,12 @@ def test_station_complexes_keep_view_count_order_and_add_distance_and_card() -> 
         'serviceType[0]': 'apt', 'serviceType[1]': 'offer', 'serviceType[2]': 'preOffer',
     }
     assert (result.place, result.place_type, result.place_address) == ('가상역', '역', '서울특별시 가상구 가상동')
-    assert [(c.complex_id, c.name, c.household_count, c.distance_km, c.highlight) for c in result.complexes] == [
+    assert [(c.complex_id, c.name, c.household_count, c.distance_km, c.highlight) for c in result.items] == [
         ('apt-1003', '[가상] 먼단지', None, 0.3, '가상동 2위 · 가상구 2위'),
         ('apt-1001', '[가상] 가까운단지', 1000, 0.1, '가상동 1위 · 가상구 1위'),
         ('apt-1009', None, None, None, None),
     ]
-    assert result.complexes[1].address == '서울특별시 가상구 가상동 000-1'
+    assert result.items[1].address == '서울특별시 가상구 가상동 000-1'
     assert (result.total, result.returned, result.has_more) == (5, 3, True)
 
 
@@ -1718,7 +1718,7 @@ def test_ranking_pages_stop_and_cut(monkeypatch: pytest.MonkeyPatch) -> None:
     dumped = result.model_dump(mode='json')
     # UTC 15시 이후는 한국 날짜로 다음 날이다. 거래량 정렬은 시작일·갱신 시각이 있고 구 단위라 줄마다 dong 이 있다
     assert (dumped['start_date'], dumped['end_date'], dumped['updated_at']) == ('2026-11-01', '2026-11-22', '2026-11-22 09:00')
-    assert dumped['rankings'][0]['dong'] == '가상동' and 'price_manwon' not in dumped['rankings'][0]
+    assert dumped['items'][0]['dong'] == '가상동' and 'price_manwon' not in dumped['items'][0]
 
     # 100위까지만: 순위 수가 150 이어도 10쪽에서 멈추고 더 있다고 하지 않는다
     client, result = _run_ranking(monkeypatch, {page: _ranking_page(page, 150) for page in range(1, 11)}, limit=100)
@@ -1728,7 +1728,7 @@ def test_ranking_pages_stop_and_cut(monkeypatch: pytest.MonkeyPatch) -> None:
     client, result = _run_ranking(monkeypatch, {1: _ranking_page(1, 8, size=8)}, limit=10, level='동', sort='인기단지순')
     dumped = result.model_dump(mode='json')
     assert client.calls == [1] and result.has_more is False and 'updated_at' not in dumped and 'start_date' in dumped
-    assert 'dong' not in dumped['rankings'][0]
+    assert 'dong' not in dumped['items'][0]
 
     # 3쪽이 실패하면 받은 쪽까지 내고 [실패] 로 알린다. 1쪽 실패는 에러 그대로다
     failing = {1: _ranking_page(1, 77), 2: _ranking_page(2, 77), 3: httpx.ReadTimeout('가상 시간 초과')}

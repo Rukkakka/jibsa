@@ -10,6 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     AmountRange,
+    Page,
     Result,
 )
 from jibsa.providers.naver.service.common.constants import (
@@ -176,8 +177,12 @@ class NaverSchoolComplex(BaseModel):
     ] = None
 
 
-class NaverSchoolComplexesResult(Result):
+class NaverSchoolComplexesResult(Page[NaverSchoolComplex]):
     """학교에 배정되는 단지 목록.
+
+    `total` 은 학교에 배정되는 전체 단지 수 (서버 집계, limit 적용 전)이고 네이버가 주지 않으면 null (모름)이다.
+    `has_more` 는 네이버 목록에 아직 받지 않은 단지가 남았는지다. 네이버가 다음 쪽이 있는지 주지 않으면 첫 쪽 총수와 받은 수로 정하고,
+    총수도 모르고 받은 것이 limit 안이면 null (모름)이다. `items` 는 선택한 정렬 순서의 단지다 (거리순은 학교에서 가까운 순).
 
     `notes`: 일부만 보여 준다는 안내
     """
@@ -185,20 +190,3 @@ class NaverSchoolComplexesResult(Result):
     model_config = ConfigDict(
         extra='forbid',
     )
-
-    total: Annotated[
-        int | None,
-        Field(description='학교에 배정되는 전체 단지 수 (서버 집계, limit 적용 전). 네이버가 주지 않으면 null (모름)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool | None,
-        Field(description='네이버 목록에 아직 받지 않은 단지가 남았는지. 네이버가 다음 쪽이 있는지 주지 않으면 첫 쪽 총수와 받은 수로 정하고, 총수도 모르고 받은 것이 limit 안이면 null (모름)')
-    ]
-    complexes: Annotated[
-        list[NaverSchoolComplex],
-        Field(description='단지 (선택한 정렬 순서. 거리순은 학교에서 가까운 순)')
-    ]

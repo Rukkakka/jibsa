@@ -64,6 +64,9 @@ from jibsa.providers.naver.service.listing.detail import get_listing
 from jibsa.providers.naver.service.market_price.market_price import (
     get_market_price_history,
 )
+from jibsa.providers.naver.service.real_price.constants import (
+    MAX_REAL_PRICE_PAGES,
+)
 from jibsa.providers.naver.service.real_price.real_price import get_real_prices
 from jibsa.providers.naver.service.redevelopment.constants import (
     REDEVELOPMENT_SORT_TYPE_BY_NAME,
@@ -839,7 +842,7 @@ def real_price_command(
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세')] = '매매',
     pages: Annotated[
         int | None,
-        typer.Option(min=1, max=10, help='가져올 페이지 수 (페이지당 10건, 기본 1). --period 와 함께 쓸 수 없다')
+        typer.Option(min=1, max=MAX_REAL_PRICE_PAGES, help='가져올 페이지 수 (페이지당 10건, 기본 1). --period 와 함께 쓸 수 없다')
     ] = None,
     period: Annotated[
         str | None,

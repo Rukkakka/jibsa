@@ -255,5 +255,5 @@ def list_school_complexes(
     if dropped:
         notes.append(null_items_note('네이버 학교 배정 단지', dropped))
     return NaverSchoolComplexesResult(
-        total=total, returned=len(complexes), has_more=has_more, complexes=complexes, notes=notes,
+        total=total, total_approximate=False, returned=len(complexes), limit=limit, has_more=has_more, items=complexes, notes=notes,
     )

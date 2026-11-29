@@ -248,9 +248,11 @@ def _search_stay_by_search_api(
         radius_km=STAY_SUBWAY_RADIUS_KM if context.type == 'subway' else None,
         boundary=area,
         total=len(ids),
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=notes,
     )
 
@@ -289,19 +291,22 @@ def _search_stay_by_markers(
     listings = [stay_summary_to_listing(summary, pins[summary.id][1]) for summary in _stay_summaries(client, head, conditions)]
     has_more = len(pins) > len(head)
     notes = limit_notes(
-        len(pins), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if boundary else '반경'}",
+        None if dropped else len(pins), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if boundary else '반경'}",
         order=STAY_SORT_ORDERS[sort], inspected=len(head), has_more=has_more,
     )
     if dropped:
-        notes.append(null_items_note('직방 단기임대 지도 핀', dropped))
+        notes.append(null_items_note('직방 단기임대 지도 핀', dropped, ('total',)))
     return ZigbangStaySearchResult(
         region=region,
         radius_km=None if boundary else radius_km,
         boundary=boundary.name if boundary else None,
-        total=len(pins),
+        # 지도 핀에서 빈 항목을 빼고 읽었으면 센 수가 모자랄 수 있어 모름(null)이다
+        total=None if dropped else len(pins),
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=notes,
     )
 

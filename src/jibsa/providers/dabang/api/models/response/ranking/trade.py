@@ -42,9 +42,9 @@ class DabangTradeRankingsResultModel(DabangBaseResponseModel):
         Field(description="기준 기간 ('26.10.19 ~ 26.10.25')", alias='formatBasePeriod')
     ] = None
     list_: Annotated[
-        list[DabangTradeRankingItemModel],
-        Field(description='순위', alias='list')
-    ] = []
+        list[DabangTradeRankingItemModel] | None,
+        Field(description='순위. null·키 없음은 모름이다 (웹은 오류로 그린다)', alias='list')
+    ] = None
 
 
 class DabangRealPriceTradeRankingsComplexV5ResponseModel(DabangV5ResponseModel[DabangTradeRankingsResultModel]):

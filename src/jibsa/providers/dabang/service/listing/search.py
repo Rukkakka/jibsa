@@ -219,9 +219,11 @@ def search_listings(
         scope=scope,
         radius_km=radius_km,
         total=pages.total,
+        total_approximate=approximate,
         returned=len(collected),
+        limit=limit,
         has_more=has_more,
         next_position=next_position,
-        listings=collected,
+        items=collected,
         notes=notes,
     )

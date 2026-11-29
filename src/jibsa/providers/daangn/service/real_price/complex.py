@@ -119,13 +119,15 @@ def _collect_transactions(
     """
     buy = trade_type == '매매'
 
-    def page(size: int, after: str | None) -> tuple[list[DaangnTransactionModel] | None, DaangnPageInfoModel | None]:
+    def page(size: int, after: str | None) -> tuple[list[DaangnTransactionModel] | None, DaangnPageInfoModel | None, int]:
         transactions = fetch(size, after)
         connection = transactions.buy_transactions if buy else transactions.borrow_transactions
         # 연결이나 edges 가 null 이면 거래가 0건인 것(edges []) 과 달라 모름이다 (`collect_pages`)
         if connection is None or connection.edges is None:
-            return None, None
-        return [edge.node for edge in connection.edges if edge.node], connection.page_info
+            return None, None, 0
+        nodes = [edge.node for edge in connection.edges if edge.node]
+        # edges 안의 null 원소와 node 가 null 인 edge 는 빼고 읽은 빈 항목이다 (`collect_pages` 가 전체 수를 null 로 둔다)
+        return nodes, connection.page_info, connection.null_items('edges') + len(connection.edges) - len(nodes)
 
     return collect_pages(
         page,
@@ -142,12 +144,12 @@ def _collect_transactions(
 def _empty_result_note(found: Collected[DaangnTransactionModel], trade_type: str, since: str | None) -> str | None:
     """받은 단지·매물 실거래가 없을 때, 거래가 있는데 요청 범위 밖이라 비었다면 그 까닭. 아니면 None.
 
-    거래가 더 남았으면(`has_more`) 남았다는 [일부] 안내가 이미 있어 None 이다. 기간(`since`) 시작일 앞의 거래가 나와 멈췄으면
+    거래가 더 남았으면(`has_more`) 남았다는 [일부] 안내가, 더 있는지 모르면(None) `[참고]` 안내(`unpaged_note`)가 이미 있어 None 이다. 기간(`since`) 시작일 앞의 거래가 나와 멈췄으면
     기간 앞에는 거래가 있다고, 전월세 거래는 있는데 고른 유형(전세·월세)이 없으면 그 수를 알린다. 빈 결과를 '거래가 없다' 로만
     알리면 기간 앞이나 다른 유형에 있는 거래까지 없다고 읽힌다 (2026-11-13 리뷰·실측: 마지막 거래가 2026-03-23 인 매물
     3116252 를 오늘 2027-06-01 기준 --years 1 로 보니 '이 매물 건물의 매매 실거래가 없습니다 … 빌라·주택은 대부분 없습니다' 였다).
     """
-    if found.items or found.has_more:
+    if found.items or found.has_more is not False:
         return None
     if found.reached_since:
         kind = '매매' if trade_type == '매매' else '전월세'
@@ -183,7 +185,7 @@ def get_real_prices(
     `pyeong` 은 당근 웹처럼 아파트형 단지의 공급 평형 묶음이고 그 평형 타입 코드(ptpCds)로 거른다 (단지 비교 칸 요청 1회 더).
     웹은 `exclusiveUseAreaGroup: 84` 같은 전용면적 묶음을 아파트형에 쓰지 않아 jibsa 도 막는다. 84㎡ 묶음은 32평·33평이 섞여
     웹의 32평 목록과 달랐다 (2026-11-12 실측: 헬리오시티 매매 50건 중 28건이 33평, #215). `area_group` 은 아파트형이 아닌 단지의
-    전용면적 묶음이다. 당근이 거래 연결(또는 그 `edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `trades`·`has_more` 를
+    전용면적 묶음이다. 당근이 거래 연결(또는 그 `edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `items`·`has_more` 를
     null 로 내고 알린다 (정말 0건이면 `[]`).
 
     Raises:
@@ -226,7 +228,7 @@ def get_real_prices(
         remaining=f'{month} 의 거래가 더 남아 있습니다' if month else '더 오래된 거래가 남아 있습니다',
     )
     notes = found.notes
-    # 당근이 거래 목록을 주지 않았으면 거래가 0건인 것이 아니라 모름이라 trades·has_more 를 null 로 낸다.
+    # 당근이 거래 목록을 주지 않았으면 거래가 0건인 것이 아니라 모름이라 items·has_more 를 null 로 낸다.
     # 단지 실거래는 빈 결과에 '없다' 고 단정하지 않지만, 기간 앞·다른 유형에 거래가 있으면 매물 실거래처럼 알린다
     if found.unknown:
         notes.append(note('실패', f'당근이 이 단지의 {trade_type} 거래 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
@@ -237,11 +239,14 @@ def get_real_prices(
         trade_type=trade_type,
         area_group=area_group,
         pyeong=pyeong,
+        total=None if found.unknown else found.total,
+        total_approximate=False,
         returned=len(found.items),
+        limit=limit,
         has_more=None if found.unknown else found.has_more,
         start_date=since,
         month=month,
-        trades=None if found.unknown else [transaction_to_real_price(node, trade_type) for node in found.items],
+        items=None if found.unknown else [transaction_to_real_price(node, trade_type) for node in found.items],
         url=COMPLEX_URL.format(complex_id),
         notes=notes,
     )
@@ -260,7 +265,7 @@ def get_listing_real_prices(
 
     `years` 는 `get_real_prices` 와 같다. 당근이 매물의 건물을 찾은 경우에만 거래가 온다. 오피스텔·아파트는 대개 있고 빌라·주택은 대부분
     없어, 없으면 그 이유를 `notes` 로 알린다. 거래가 기간 앞이나 다른 유형(전세·월세)에만 있어 비었으면 그렇게 알린다. 당근이 거래
-    연결(또는 그 `edges`)을 null 로 주면 모름이라 `trades`·`has_more` 를 null 로 내고 알린다 (`get_real_prices` 와 같다).
+    연결(또는 그 `edges`)을 null 로 주면 모름이라 `items`·`has_more` 를 null 로 내고 알린다 (`get_real_prices` 와 같다).
 
     Raises:
         ListingUnavailableError: 없거나 지워진 매물.
@@ -299,13 +304,13 @@ def get_listing_real_prices(
     # '최근 전월세 실거래 N건 중 전세 0건' [참고] 가 이미 알리는데, 같은 결과에 '없습니다' 가 붙으면 에이전트가 없다고 전한다
     # (2026-11-11 리뷰). 기간 앞이나 다른 유형에 거래가 있으면 그 까닭을 알리고(`_empty_result_note`), 거래를 하나도 받지
     # 못했을 때만 건물을 찾지 못한 경우를 알린다
-    # 당근이 거래 목록을 주지 않았으면(연결이나 edges 가 null) 모름이라 trades·has_more 를 null 로 낸다. 연결이 있고 비어
+    # 당근이 거래 목록을 주지 않았으면(연결이나 edges 가 null) 모름이라 items·has_more 를 null 로 낸다. 연결이 있고 비어
     # 있을 때(edges [])의 아래 '없습니다' 안내와 다르다
     if found.unknown:
         notes.append(note('실패', f'당근이 이 건물의 {trade_type} 거래 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     elif (empty := _empty_result_note(found, trade_type, since)) is not None:
         notes.append(empty)
-    elif not found.items and not found.has_more:
+    elif not found.items and found.has_more is False:
         notes.append(
             f'이 매물 건물의 {trade_type} 실거래가 없습니다. 당근이 매물의 건물을 찾은 경우(오피스텔·아파트 등)에만 '
             '나오며 빌라·주택은 대부분 없습니다. 주변 시세는 daangn search listings 의 비슷한 매물로 비교하세요'
@@ -313,10 +318,13 @@ def get_listing_real_prices(
     return DaangnListingRealPriceResult(
         listing_id=str(original_id),
         trade_type=trade_type,
+        total=None if found.unknown else found.total,
+        total_approximate=False,
         returned=len(found.items),
+        limit=limit,
         has_more=None if found.unknown else found.has_more,
         start_date=since,
-        trades=None if found.unknown else [transaction_to_real_price(node, trade_type) for node in found.items],
+        items=None if found.unknown else [transaction_to_real_price(node, trade_type) for node in found.items],
         url=ARTICLE_URL.format(original_id),
         notes=notes,
     )

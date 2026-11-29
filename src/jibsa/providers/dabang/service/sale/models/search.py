@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.core.schema import drop_unset_fields
 from jibsa.providers.dabang.service.sale.constants import GIVEN_AMOUNT_FIELDS
@@ -85,8 +85,12 @@ class DabangSaleSummary(BaseModel):
         return drop_unset_fields(self, handler(self), GIVEN_AMOUNT_FIELDS)
 
 
-class DabangSaleListResult(Result):
+class DabangSaleListResult(Page[DabangSaleSummary]):
     """분양 단지 목록.
+
+    `total` 은 다방이 센 분양 단지 수다. 전국·시·도·시군구는 다방 분양 지역 목록의 '총 N건'이고, 동·역·대학·좌표는 지도 범위(사각형)
+    안 수라 `total_approximate` 가 true 다 (동은 주소로 거르기 전 수).
+    `has_more` 는 더 받을 단지가 있는지다.
 
     `notes`: 범위·제외 안내
     """
@@ -98,23 +102,4 @@ class DabangSaleListResult(Result):
     scope: Annotated[
         str,
         Field(description='찾은 범위')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description=(
-            "다방이 센 분양 단지 수. 전국·시·도·시군구는 다방 분양 지역 목록의 '총 N건', 동·역·대학·좌표는 지도 범위(사각형) 안 "
-            '수 (동은 주소로 거르기 전)'
-        ))
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 받을 단지가 있는지')
-    ] = False
-    presales: Annotated[
-        list[DabangSaleSummary],
-        Field(description='다방 목록 순 분양 단지')
     ]

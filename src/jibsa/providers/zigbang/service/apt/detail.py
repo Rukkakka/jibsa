@@ -314,9 +314,11 @@ def get_catalog(client: ZigbangClient, catalog_id: str) -> ZigbangCatalogResult:
         url=APT_CATALOG_URL.format(area_ho_id, tran_type),
         trade_type=trade_type,
         total=total,
+        total_approximate=False,
         returned=len(listings),
+        limit=None,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=notes,
         estimated_prices=estimated_prices_of(
             _known_price(sale.price if sale else None),

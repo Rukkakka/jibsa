@@ -4,9 +4,9 @@
 
 ## 출력 규칙
 
-- 결과는 stdout 에 JSON. 터미널이면 들여쓰기, 파이프면 한 줄 (`--pretty` / `--compact` 로 강제)
+- 결과는 stdout 에 JSON 하나이고 맨 위는 늘 `notes` 와 `result` 둘이다 ([결과 틀](#결과-틀)). 터미널이면 들여쓰기, 파이프면 한 줄 (`--pretty` / `--compact` 로 강제)
 - 소수점 아래가 없는 숫자는 정수로 쓴다 (`1000.0` 이 아니라 `1000`). 같은 필드도 값에 따라 `1000` 과 `24.2` 처럼 섞여 나온다
-- 매물 목록 명령(직방 `room`·`apt`·`store`·`stay`·`--complex` 와 `catalog`, 네이버 `search listings`, 당근 `search listings`·`search commute`·`popular-listings`, 다방 `search listings` 의 `room`·`villa`·`officetel`·`apt`·`--complex` 와 `popular-listings`)은 `--fields id,deposit_manwon,rent_manwon` 처럼 매물마다 낼 필드만 고를 수 있다. 결과의 매물 키 이름을 쉼표로 주고, `id` 와 묶음 필드(네이버 중복 묶음의 `realtor_count`·`asking_range`, 직방 아파트 묶음의 `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count`·`listing_kind`, 직방 상가의 공실 표시 `vacant_section`)는 늘 나온다. 고르지 않은 필드는 키가 없으니 이때는 키 없음을 해당 없음으로 읽지 않는다. 결과 머리(`total`·`notes` 등)는 그대로이고, 어느 명령에도 없는 필드 이름은 요청 전에 `INVALID_ARGUMENT` 로 막는다. 다른 명령에만 있는 필드(당근 역 검색의 `walk_minutes` 를 `search commute` 에)는 결과에서 빠지고 `notes` 에 이 명령의 매물 필드를 알린다
+- 매물 목록 명령(직방 `room`·`apt`·`store`·`stay`·`--complex` 와 `catalog`, 네이버 `search listings`, 당근 `search listings`·`search commute`·`popular-listings`, 다방 `search listings` 의 `room`·`villa`·`officetel`·`apt`·`--complex` 와 `popular-listings`)은 `--fields id,deposit_manwon,rent_manwon` 처럼 매물마다 낼 필드만 고를 수 있다. 결과의 매물 키 이름을 쉼표로 주고, `id` 와 묶음 필드(네이버 중복 묶음의 `realtor_count`·`asking_range`, 직방 아파트 묶음의 `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count`·`listing_kind`, 직방 상가의 공실 표시 `vacant_section`)는 늘 나온다. 고르지 않은 필드는 키가 없으니 이때는 키 없음을 해당 없음으로 읽지 않는다. `result.items` 의 매물(통근 검색은 역마다의 `items`)만 거르고 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `notes` 는 그대로이며, 어느 명령에도 없는 필드 이름은 요청 전에 `INVALID_ARGUMENT` 로 막는다. 다른 명령에만 있는 필드(당근 역 검색의 `walk_minutes` 를 `search commute` 에)는 결과에서 빠지고 `notes` 에 이 명령의 매물 필드를 알린다
 - 같은 뜻의 칸은 소스가 달라도 같은 이름이다. 거래별로 묶은 값은 영어 거래 키 객체(`{"sale": …, "jeonse": …, "wolse": …}`, 키는 `sale`=매매·`jeonse`=전세·`wolse`=월세·`short_term`=단기임대·`yeonse`=연세, 직방 평형 추이 탭만 `jeonse_wolse`=전월세이고 `trade_type`·`--trade` 값은 한국어 그대로, 그 거래에 해당 없으면 키가 없고 모두 없으면 `{}`), 범위는 `{"lowest": …, "highest": …}` 객체, 날짜 칸은 `_date`(`YYYY-MM-DD`)·`_month`(`YYYY-MM`)·`_year`(숫자). `_date`·`_month` 칸과 입주일은 소스가 준 값을 날짜로 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 칸과 원래 글자를 알린다 (`_year` 는 들지 않는다. 같은 칸은 한 줄로 모여 출력에 남은 항목의 건수와 예를 보이고, `--fields` 로 고르지 않은 날짜 칸은 안내가 없다), 퍼센트는 `_percent`(0~100)다. 옛 이름으로 칸을 읽던 곳은 [옛 이름 → 새 이름 표](https://github.com/Rukkakka/jibsa/blob/main/docs/field-renames.md)로 고친다
 - 매물 필드에 값이 없을 때는 의미에 따라 다르게 나타낸다
 
@@ -15,11 +15,11 @@
   | 해당 없음 (그 거래·조회에 원래 없는 항목) | **키를 뺀다** | 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 당근 연세의 `rent_manwon`, 상세 조회의 `distance_km` |
   | 모름 (해당은 되지만 소스가 알려 주지 않음) | **`null`** | 당근 목록의 `manage_cost_manwon`·투룸 이상 `room_type`, 네이버 목록의 `room_type`, 네이버 상세에서 교통 정보가 없는 매물의 `nearby_stations`·`bus_routes`, 단지가 없는 매물의 `schools` |
   | 알려 줬는데 비어 있음 | `[]` | 옵션이 하나도 없는 매물의 `options` |
-- 지역이 모호하거나(같은 이름이 여러 곳) 너무 넓으면(시·도·구 단위), 또는 가격 조건으로 거래 유형을 좁혔으면 검색 결과 맨 앞에 `notes` 로 안내한다. 안내할 게 없으면 키가 없다
+- 지역이 모호하거나(같은 이름이 여러 곳) 너무 넓으면(시·도·구 단위), 또는 가격 조건으로 거래 유형을 좁혔으면 `notes` 로 안내한다. 안내할 게 없으면 `notes` 는 `[]` 이다
 - 결과에 1억(`10000` 만원) 이상 금액이 있으면 `notes` 끝에 그 결과의 값으로 억 환산 예시를 붙인다 (`[참고] 금액은 만원 단위입니다: 440000 = 44억 원, 119700 = 11억 9,700만 원`). 사용자에게 억으로 옮길 때 이 예시대로 자리를 맞춘다
 - `notes` 의 안내는 앞에 종류가 붙는다: `[일부]` 더 받을 결과가 있다, `[범위]` 찾은 범위가 요청과 다르다(동 경계·반경 밖·주변 동·다른 지역), `[제외]` 받은 것 중 뺀 매물·후보가 있다, `[모호]` 같은 이름이 여러 곳이라 하나를 골랐다, `[거래]` 거래 유형을 짐작해 좁혔다, `[실패]` 덤 조회가 실패했거나 대체 경로로 찾았다 (응답 형식이 바뀌어 읽지 못했거나 사이트가 요청을 거절(4xx)한 덤은 안내에 'jibsa 업데이트가 필요할 수 있습니다' 가 들어가고, 요청 제한·서버 오류·연결 실패에는 붙지 않는다. 네 소스 모두 같다), `[참고]` 그 밖에 읽을 때 알 것
 - 사이트가 보낸 객체 목록(매물·단지·거래·평형 등) 안에 빈 항목(null)이 섞여 오면 jibsa 는 그 항목을 빼고 읽고 빼면 언제나 `[제외]` 로 알린다 (`… 목록에 빈 항목 N개가 와서 빼고 읽었습니다`). 빼서 알 수 없게 된 값은 `null`(모름)이다: 그 목록으로 계산한 합계·수·순위·예약 가능 여부처럼 0 이나 없음으로 읽으면 안 된다. 계산한 값이 있으면 그 값이 `null` 이라고 밝히는 자세한 안내가 붙고, 계산에 쓰지 않고 보여 주기만 하는 목록이면 어느 목록인지 말하지 않는 공통 안내 한 줄(`[제외] 직방 응답의 목록에 빈 항목 N개가 와서 빼고 읽었습니다. jibsa 업데이트가 필요할 수 있습니다`)이 붙는다. 안내 끝의 'jibsa 업데이트가 필요할 수 있습니다' 는 사이트 응답이 바뀌었다는 신호다
-- 매물 목록은 `has_more`(같은 조건으로 더 받을 매물이 있는지)를 준다. 이어 받을 수 있는 검색은 `next` 도 준다. 같은 명령·지역·조건에 `--next <next>` 를 붙이면 받은 매물 다음부터 이어 받는다 (`--limit`·`--fields` 와, 그 명령에 있으면 `--details` 는 바꿀 수 있다). `next` 는 10자 번호이고, 어디까지 받았는지는 상태 폴더(`~/.cache/jibsa/next/`, `JIBSA_STATE_DIR` 로 변경)에 하루 동안 남는다. 하루가 지났거나 다른 컴퓨터·다른 jibsa 버전(업데이트 전)에서 받은 번호, 지역·조건이 다른 검색에 준 번호는 `INVALID_ARGUMENT` 로 막고, 조건이 다르면 `message` 에 어느 옵션이 다른지 적는다. `has_more` 가 `true` 인데 `next` 가 없으면 이어 받을 수 없는 검색이라 `notes` 대로 `--limit` 을 늘리거나 조건을 좁혀 찾는다
+- 목록 결과의 `has_more` 가 `true` 이면 `notes` 의 `[일부]` 가 더 받는 법을 알린다 ([결과 틀](#결과-틀)). 이어 받을 수 있는 검색은 `next` 에 번호가 있다 (없으면 `null`). 같은 명령·지역·조건에 `--next <next>` 를 붙이면 받은 매물 다음부터 이어 받는다 (`--limit`·`--fields` 와, 그 명령에 있으면 `--details` 는 바꿀 수 있다). `next` 는 10자 번호이고, 어디까지 받았는지는 상태 폴더(`~/.cache/jibsa/next/`, `JIBSA_STATE_DIR` 로 변경)에 하루 동안 남는다. 하루가 지났거나 다른 컴퓨터·다른 jibsa 버전(업데이트 전)에서 받은 번호, 지역·조건이 다른 검색에 준 번호는 `INVALID_ARGUMENT` 로 막고, 조건이 다르면 `message` 에 어느 옵션이 다른지 적는다. `has_more` 가 `true` 인데 `next` 가 `null` 이면 이어 받을 수 없는 검색이라 `notes` 대로 `--limit` 을 늘리거나 조건을 좁혀 찾는다
 - 가격 조건은 그 금액이 있는 거래에만 걸린다: 월세(`--rent-*`)는 월세·단기임대, 매매가(`--price-*`)는 매매, 보증금(`--deposit-*`)은 전세·월세·단기임대 (당근은 연세도. 연세 금액은 당근만 있는 `--yearly-rent-*`, [당근 연세](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md#2-search-listings--현재-매물-찾기)). `--trade` 를 줬는데 가격 조건이 걸릴 거래 유형이 하나도 없으면(전세 + `--rent-max`, 매매 + `--deposit-max`) 서버가 조건을 무시해 조건 없는 결과가 나오므로 `INVALID_ARGUMENT` 로 막는다. 일부만 겹치면(`--trade 전세,월세 --rent-max 50`) 해당 거래에만 걸고 나머지는 그대로 둔다
 - `--lat/--lng` 가 한국 밖이거나 둘 중 하나만 주면 `INVALID_ARGUMENT` 로 막는다
 - 인자 하나에 공백과 옵션이 함께 들면(`'--complex 111515 --pyeong 8,9'`, `'대치동 --limit 5'`) 셸이 옵션을 나누지 않은 것이라 요청 전에 `INVALID_ARGUMENT` 로 막는다. 셸 변수에 옵션을 담아 넘길 때 생기며, zsh 는 따옴표 없는 `$VAR` 도 나누지 않는다. 옵션을 명령에 바로 쓰거나 zsh 는 `${=VAR}` 로 넘긴다. `guide` 의 절 이름(`'search listings --complex'`)은 막지 않는다
@@ -35,6 +35,21 @@
 | 1 | 실행 중 에러 (`LISTING_UNAVAILABLE`, `NOT_FOUND`, `RATE_LIMITED`, `REGION_NOT_FOUND`, `REGION_AMBIGUOUS`, `REGION_NOT_SUPPORTED`, `UPSTREAM_ERROR`, `NETWORK_ERROR`, `PARSE_ERROR`, `BROWSER_UNAVAILABLE`, `BROWSER_INSTALL_FAILED`, `INTERNAL_ERROR`) | stderr 에 에러 JSON |
 | 2 | 입력 오류 (`INVALID_ARGUMENT`) | stderr 에 에러 JSON |
 | 130 | 인터럽트로 중단 (`INTERRUPTED`, Ctrl+C·SIGINT) | stderr 에 에러 JSON |
+
+## 결과 틀
+
+모든 명령의 stdout JSON 은 맨 위가 `notes`(안내 목록, 없으면 `[]`)와 `result` 둘이다. 에러는 이 틀이 아니라 stderr 의 `{"error": {...}}` 다. 한 건을 돌려주는 상세(`listing`·`complex` 등)는 `result` 안이 그 한 건의 칸이고, 목록을 돌려주는 명령은 `result` 안에 페이지 칸 여섯과 목록 `items` 를 가진다. `result` 안 순서는 페이지 칸 여섯 → 그 명령의 다른 칸(`region` 등) → `items` 맨 끝이다. 목록 칸 이름은 소스·명령과 상관없이 `items` 하나다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `total` | 같은 조건에 맞는 전체 수. 아는 값은 실제 값이고, 모르면 `null` 이다 (소스가 전체 수를 주지 않고 끝까지 받지도 않았을 때, 조회 실패, 응답 목록에 빈 항목이 섞여 빼고 읽어 셀 수 없을 때). jibsa 가 받은 뒤 거른 항목(거래 불가·ID 없음 등)은 `total` 에 센다 |
+| `total_approximate` | `true` 면 `total` 이 대략의 수다 (`notes` 의 '약 N건' 과 같은 경우. 지도 사각형 안 수, 서버가 자른 수). 정확히 센 수이거나 `total` 이 `null` 이면 `false` |
+| `returned` | 이 출력의 `items` 수 |
+| `limit` | 그 명령의 `--limit` 값. `--limit` 옵션이 없는 명령은 `null` |
+| `has_more` | `true` 는 같은 조건으로 소스가 더 줄 수 있는 결과를 받지 않았거나 잘랐다는 뜻이고 `notes` 에 `[일부]` 안내가 있다. `false` 는 소스가 더 주지 않거나(마지막 쪽, 더 달라는 인자가 없는 API 의 한도, 웹 순위의 끝) 전부 받았다는 뜻이다. `null` 은 소스가 더 주는지 모른다는 뜻이다 |
+| `next` | 이어 받기 번호 (`--next` 에 넣는다). 이어 받을 수 없으면 `null` |
+
+`total` 이 `returned` 보다 커도 `has_more` 는 `false` 일 수 있다. 사이트가 그 이상 주지 않는 경우(당근 대학 후보 100곳·역 후보 50곳, 다방 `search locations` 종류마다 50곳 등)이고, `notes` 의 `[참고]`·`[범위]` 가 이유와 다른 방법을 알린다. `has_more` 가 `true` 면 `notes` 에 `[일부]` 안내가 붙고, 문구는 명령마다 다르다 (예: 다방 단지 매물·인기 매물·매물 검색, 직방 단지 매물·단기임대·상가는 `total` 이 `null` 이어도 `[일부]` 가 '전체 수는 셀 수 없었고 …' 로 나온다). `null` 은 0 이나 없음이 아니라 모름이다. 결과 안에 목록이 또 있는 명령(당근 통근 검색의 역마다 매물, 네이버 `school --complexes` 의 `assigned_complexes`, 직방·다방·당근 `search locations` 의 칸마다)은 그 자리에도 같은 작은 틀(페이지 칸 여섯 + `items`)이 있다. 보조 목록(직방 `catalog` 의 `public_prices`, 네이버 `real-price` 의 `price_per_pyeong_trades`·`nearby_trades`, 상세의 `pyeongs`·`schools` 등)은 이름과 모양이 그대로다. 명령마다 달라지는 값(전체 수를 주지 않는 목록의 `total`, `limit` 이 `null` 인 명령, 한도 때문에 `false` 인 곳)은 그 명령의 절에 있다.
 
 ## 반환값을 읽을 때
 
@@ -70,23 +85,28 @@
 
 ```json
 {
-  "notes": ["[일부] 조건에 맞는 매물이 약 40건 있고, 그중 검색 중심에서 가까운 순으로 1건만 보여 줍니다. 이어 보려면 같은 명령에 --next <결과의 next 값> 을 붙이세요"],
-  "returned": 1,
-  "has_more": true,
-  "next": "0000000001",
-  "listings": [
-    {
-      "source": "daangn",
-      "id": "9000001",
-      "trade_type": "월세",
-      "deposit_manwon": 1000,
-      "rent_manwon": 70,
-      "manage_cost_manwon": null,
-      "floor": "반지하",
-      "floor_number": null,
-      "building_floor": "5"
-    }
-  ]
+  "notes": ["[일부] 조건에 맞는 매물이 40건 있고, 그중 검색 중심에서 가까운 순으로 1건만 보여 줍니다. 이어 보려면 같은 명령에 --next <결과의 next 값> 을 붙이세요"],
+  "result": {
+    "total": 40,
+    "total_approximate": false,
+    "returned": 1,
+    "limit": 1,
+    "has_more": true,
+    "next": "0000000001",
+    "items": [
+      {
+        "source": "daangn",
+        "id": "9000001",
+        "trade_type": "월세",
+        "deposit_manwon": 1000,
+        "rent_manwon": 70,
+        "manage_cost_manwon": null,
+        "floor": "반지하",
+        "floor_number": null,
+        "building_floor": "5"
+      }
+    ]
+  }
 }
 ```
 
@@ -96,36 +116,46 @@
 
 ```json
 {
-  "source": "daangn",
-  "id": "9000001",
-  "trade_type": "월세",
-  "room_count": 1,
-  "manage_cost_manwon": 5,
-  "options": []
+  "notes": [],
+  "result": {
+    "source": "daangn",
+    "id": "9000001",
+    "trade_type": "월세",
+    "room_count": 1,
+    "manage_cost_manwon": 5,
+    "options": []
+  }
 }
 ```
 
-상세는 목록과 달리 매물 객체 자체를 반환한다. 위의 `options: []`는 알려진 옵션 목록이 비어 있다는 뜻이다.
+상세는 목록과 달리 `result` 가 매물 객체 자체이고 페이지 칸이 없다. 위의 `options: []`는 알려진 옵션 목록이 비어 있다는 뜻이다.
 
 ### 실거래 목록
 
 ```json
 {
-  "complex_id": "9000002",
-  "trade_type": "매매",
-  "returned": 1,
-  "has_more": false,
-  "trades": [
-    {
-      "trade_date": "2026-09-01",
-      "price_manwon": 50000,
-      "cancelled": true
-    }
-  ]
+  "notes": [],
+  "result": {
+    "total": 1,
+    "total_approximate": false,
+    "returned": 1,
+    "limit": 120,
+    "has_more": false,
+    "next": null,
+    "complex_id": "9000002",
+    "trade_type": "매매",
+    "items": [
+      {
+        "trade_date": "2026-09-01",
+        "price_manwon": 50000,
+        "cancelled": true
+      }
+    ]
+  }
 }
 ```
 
-당근 실거래 형식의 발췌다. `cancelled: true`인 거래는 현재 계약 가능한 매물이 아니며 시세 계산에서 제외한다. 네이버 등 소스별 최상위 필드는 해당 문서를 따른다.
+당근 실거래 형식의 발췌다. `cancelled: true`인 거래는 현재 계약 가능한 매물이 아니며 시세 계산에서 제외한다. 네이버 등 소스별 `result` 안 필드는 해당 문서를 따른다.
 
 ### 에러
 
@@ -185,7 +215,7 @@ jibsa limits --reset daangn
 
 `limits`는 네트워크 호출 없이 상태를 확인한다. `--reset`은 `zigbang`, `naver`, `daangn`, `dabang`을 반복 또는 쉼표로 받으며 선택한 소스의 로컬 상태를 초기화한다. 서버 차단을 해제하는 명령은 아니다.
 
-| 반환 필드 | 의미 |
+| `result` 의 반환 필드 | 의미 |
 | --- | --- |
 | `state_dir` | 상태 파일 디렉터리 |
 | `sources[].source` | 소스 이름 |

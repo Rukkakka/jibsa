@@ -2,7 +2,10 @@
 
 import logging
 
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    note,
+    null_items_note,
+)
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.common import (
     DaangnBoundsLocationFilterModel,
@@ -219,10 +222,16 @@ def search_dong(
     # 동 목록(`articleByClusterId`)은 매물이 남았는데도 `hasNextPage` 를 false 로 준다 (2026-11-12 실측: 홍천군 내면은 거품
     # 26건인데 20건 쪽이 false 이고 커서로 이어 받으면 나머지가 왔다. 인제군 기린면 15건은 1·5건 쪽이 true, 7·14건 쪽이 false 로
     # 들쭉날쭉했다). 당근 웹도 이 값을 믿어 목록이 20건에서 멈추는데, 당근 버그라 따르지 않는다 (2026-11-12 사용자 결정)
-    edges, has_more, cursor, stopped, _ = connection_edges(
-        fetch, limit, FEED_PAGE_SIZE, after=after, full_page_more=full_page_more, notes=notes,
+    edges, has_more, cursor, stopped, null_edges, _ = connection_edges(
+        fetch, limit, FEED_PAGE_SIZE, after=after, full_page_more=full_page_more,
     )
     articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이라 한 줄로 알린다 (2026-11-29 리뷰·재현: 예전에는
+    # `connection_edges` 가 빈 edge 만 알려 node·article 이 null 인 자리는 [제외] 가 없었다). `total` 은 목록이 아니라 따로 묻는
+    # 거품 수라 빈 항목 때문에 모르게 되지 않아 `unknown` 을 주지 않는다 (`search_around` 는 total 을 목록으로 세서 준다)
+    empty = null_edges + len(edges) - len(articles)
+    if empty:
+        notes.append(null_items_note('당근 매물', empty))
     count()
     received += len(articles)
     # 그 동의 클러스터 목록이라 모두 그 동 매물이다. 그 동의 구·동 이름은 동의 시·도로 미리 채워 시·도를 따로 찾지 않는다 (구
@@ -235,12 +244,14 @@ def search_dong(
     return DaangnDongSearchResult(
         region=region,
         total=total,
+        total_approximate=False,
         returned=len(converted),
+        limit=limit,
         has_more=has_more,
         next_position={'after': cursor, 'total': total, 'received': received} if resumable else None,
-        listings=[listing for _, listing in converted],
+        items=[listing for _, listing in converted],
         notes=notes + listing_notes(
-            limit, articles, shown, has_more=has_more, resumable=resumable, resumed=resumed, stopped=stopped,
+            limit, articles, shown, has_more=has_more, resumable=resumable, resumed=resumed, stopped=stopped, dropped=empty,
         ),
     )
 
@@ -295,8 +306,13 @@ def search_map_area(
     # 지도 범위 목록(`articleFeed`)은 동 목록과 달리 `hasNextPage` 가 맞아 꽉 찬 쪽으로 짐작하지 않는다 (2026-11-12 실측: 홍천군
     # 내면 둘레 줌 10 은 20건씩 true 로 이어지고, 줌 12 는 13건 = 매물 수 13)
     notes: list[str] = []
-    edges, has_more, cursor, stopped, _ = connection_edges(fetch, limit, FEED_PAGE_SIZE, after=after, notes=notes)
+    edges, has_more, cursor, stopped, null_edges, _ = connection_edges(fetch, limit, FEED_PAGE_SIZE, after=after)
     articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이라 한 줄로 알린다. `total` 은 목록이 아니라 `articlesCount`
+    # 라 빈 항목 때문에 모르게 되지 않아 `unknown` 을 주지 않는다 (2026-11-29 리뷰·재현)
+    empty = null_edges + len(edges) - len(articles)
+    if empty:
+        notes.append(null_items_note('당근 매물', empty))
 
     # 매물 수·동 이름은 안내와 시·도 채우기에만 쓰여 못 받아도 매물은 보여 준다. 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이
     # 되면 첫 화면 실패를 삼키고 본 조회가 브라우저를 다시 띄운다. 2026-11-10 리뷰)
@@ -326,7 +342,9 @@ def search_map_area(
         width_km=width_km,
         height_km=height_km,
         total=total,
+        total_approximate=total is not None and total >= COUNT_CAP,
         returned=len(converted),
+        limit=limit,
         has_more=has_more,
         next_position=(
             {
@@ -335,9 +353,9 @@ def search_map_area(
             }
             if resumable else None
         ),
-        listings=[listing for _, listing in converted],
+        items=[listing for _, listing in converted],
         notes=notes + listing_notes(
             limit, articles, [article for article, _ in converted], has_more=has_more, resumable=resumable, resumed=resumed,
-            stopped=stopped,
+            stopped=stopped, dropped=empty,
         ),
     )

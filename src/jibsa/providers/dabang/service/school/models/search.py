@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Result
+from jibsa.core.listing import Page
 from jibsa.providers.dabang.service.common.models import DabangPlace
 from jibsa.providers.dabang.service.school.constants import (
     EducationLevel,
@@ -77,8 +77,10 @@ class DabangRegionalSchool(BaseModel):
         return data
 
 
-class DabangSchoolListResult(Result):
+class DabangSchoolListResult(Page[DabangRegionalSchool]):
     """동 안 학교·유치원·어린이집 목록 (다방 동네정보 '학군' 상세 목록, 다방 목록 순).
+
+    `total` 은 그 동의 그 단계 전체 수 (설립 구분 적용 뒤). `has_more` 는 다방에 더 있는지다.
 
     `notes`: 일부만 받은 안내
     """
@@ -98,20 +100,4 @@ class DabangSchoolListResult(Result):
     establishment: Annotated[
         str,
         Field(description="고른 설립 구분 (--establishment). 주지 않았으면 '전체'")
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='그 동의 그 단계 전체 수 (설립 구분 적용 뒤)')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='돌려준 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='다방에 더 있는지')
-    ]
-    schools: Annotated[
-        list[DabangRegionalSchool],
-        Field(description='학교 (다방 목록 순)')
     ]

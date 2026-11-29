@@ -67,6 +67,8 @@ RANKING_PAGE_SIZE: int = 10
 # 웹이 보여 주는 최대 순위. 랭킹 화면은 `list.length>=100` 에서 넘기기를 멈추고 '단지 랭킹은 100위까지만 제공됩니다.' 를 보여 준다
 # (2026-11-22 번들 `onEndReached`). 서버는 200위까지 주지만 101위부터는 웹에서 볼 수 없어 받지 않는다
 RANKING_MAX_RANKS: int = 100
+# 서버가 순위 수(`count`)를 200 에서 막아 준다 (`docs/development/providers/zigbang.md` 실측). 200 이면 실제는 더 많을 수 있어 대략의 수다
+RANKING_COUNT_CAP: int = 200
 # 웹 기간 탭 → 서버 viewPeriod
 VIEW_PERIOD_BY_LABEL: dict[LocalRankingPeriod, ZigbangDanjiRankingViewPeriod] = {
     '이번주': 'this_week',

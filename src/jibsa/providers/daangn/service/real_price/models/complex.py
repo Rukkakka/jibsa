@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Result,
+    OptionalPage,
     with_floor_number,
 )
 
@@ -96,9 +96,12 @@ class DaangnRealPrice(BaseModel):
         return with_floor_number(data)
 
 
-class DaangnRealPriceBaseResult(Result):
+class DaangnRealPriceBaseResult(OptionalPage[DaangnRealPrice]):
     """실거래 내역 공통.
 
+    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`. `has_more`: 더 오래된 거래가 더 있는지 (--years 를 줬으면 그 기간 안에서). 당근이
+    거래 목록을 주지 않았으면 null (모름).
+    `items`: 최근 계약 순 실거래. 거래가 없으면 [], 당근이 거래 목록을 주지 않았으면 null (모름).
     `notes`: 전월세를 넘겨 본 범위, 거래가 없는 이유 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -110,14 +113,6 @@ class DaangnRealPriceBaseResult(Result):
         str,
         Field(description='거래 유형')
     ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 거래 수')
-    ]
-    has_more: Annotated[
-        bool | None,
-        Field(description='더 오래된 거래가 더 있는지 (--years 를 줬으면 그 기간 안에서). 당근이 거래 목록을 주지 않았으면 null (모름)')
-    ]
     start_date: Annotated[
         str | None,
         Field(description='--years 로 준 기간의 시작일 (YYYY-MM-DD, 이날부터 계약). 주지 않았으면 키가 없다')
@@ -126,10 +121,6 @@ class DaangnRealPriceBaseResult(Result):
         str | None,
         Field(description='--month 로 준 계약 연월 (YYYY-MM). 그 달 거래만이다. 주지 않았으면 키가 없다')
     ] = None
-    trades: Annotated[
-        list[DaangnRealPrice] | None,
-        Field(description='최근 계약 순 실거래. 거래가 없으면 [], 당근이 거래 목록을 주지 않았으면 null (모름)')
-    ]
 
     @model_serializer(mode='wrap')
     def drop_unused_keys(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:

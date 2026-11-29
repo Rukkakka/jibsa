@@ -10,6 +10,7 @@ from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     UPDATE_NEEDED,
     note,
+    null_items_note,
 )
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.neighborhood import (
@@ -159,6 +160,10 @@ def recommend_neighborhoods(
         f'--region 을 주지 않아 당근 웹 첫 화면처럼 {NEIGHBORHOOD_DEFAULT_REGION}에서 찾았습니다. 당근 웹에는 전국 순위가 없습니다. '
         '다른 곳은 --region 으로 주세요 (여러 곳도 된다)',
     )]
+    # 추천 목록에서 빈 항목을 뺐으면 순위의 전체 수를 알 수 없다 (null). 응답 모델이 null 원소를 빼고 그 수를 센다
+    dropped = response.data.null_items('recommend_neighborhoods') if response.data else 0
+    if dropped:
+        notes.append(null_items_note('당근 좋은 동네 추천', dropped, ('total',)))
     if not neighborhoods:
         # 웹은 지역을 고르면 늘 5곳을 받는다. 지역 코드는 찾았는데 0곳이면 응답이 바뀐 것이다
         notes.append(note('실패', f'당근이 추천 동네를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
@@ -166,7 +171,13 @@ def recommend_neighborhoods(
         lifestyle=lifestyle,
         indicators=[label for _, label, _ in indicators],
         regions=[label for _, label in codes],
+        # 웹 순위의 끝까지 받은 것이라 그 수가 전체다. 0곳은 응답이 바뀐 것이라(`[실패]`) 전체 수도 더 있는지도 모른다.
+        # 빈 항목을 뺐으면 전체 수를 모른다 (더 있는지는 그대로 끝까지 받은 것이다)
+        total=len(neighborhoods) if neighborhoods and not dropped else None,
+        total_approximate=False,
         returned=len(neighborhoods),
-        neighborhoods=neighborhoods,
+        limit=None,
+        has_more=False if neighborhoods else None,
+        items=neighborhoods,
         notes=notes + ['dong 은 행정동(예: 역삼1동)입니다. 매물은 법정동 이름(예: 역삼동)으로 search listings 에서 찾으세요'],
     )

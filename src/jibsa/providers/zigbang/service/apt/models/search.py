@@ -6,7 +6,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
     TradeType,
 )
 from jibsa.core.schema import RequestModel
@@ -21,7 +21,7 @@ from typing import (
 )
 
 
-class ZigbangAptSearchResult(Result):
+class ZigbangAptSearchResult(Page[ZigbangAptListing]):
     """아파트 지역 매물 검색 결과.
 
     `notes`: 일부만 보여 준다는 안내
@@ -35,26 +35,10 @@ class ZigbangAptSearchResult(Result):
         ZigbangAptRegion,
         Field(description='검색한 동·구. 좌표(lat·lng)는 이름으로 찾았는데 직방이 주지 않았으면 모름(null)')
     ]
-    total: Annotated[
-        int,
-        Field(description='조건에 맞는 매물 수 (limit 적용 전)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='직방 목록에 아직 받지 않은 매물이 남았는지. 있으면 CLI 가 이어 받기 표(next)를 붙인다')
-    ] = False
     next_position: Annotated[
         dict[str, Any] | None,
         Field(exclude=True, description='이어 받을 위치 (지역 코드 code, 앞서 받은 수 offset). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        list[ZigbangAptListing],
-        Field(description='직방이 보여 주는 순서의 매물')
-    ]
 
 
 class ZigbangAptConditions(RequestModel):

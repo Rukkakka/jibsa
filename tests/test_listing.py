@@ -175,9 +175,8 @@ def test_limit_notes_only_when_more_than_returned() -> None:
         limit_notes,
     )
 
-    # limit 을 다 못 채웠거나, 전체 수를 모르거나, 더 없으면 안내가 없다
+    # limit 을 다 못 채웠거나, 더 없으면 안내가 없다
     assert limit_notes(100, 5, 10, max_limit=120, narrow='조건·지역', inspected=5, has_more=True) == []
-    assert limit_notes(None, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, has_more=True) == []
     assert limit_notes(10, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, has_more=True) == []
 
     [note] = limit_notes(1576, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, approximate=True, has_more=True)
@@ -203,6 +202,19 @@ def test_limit_notes_only_when_more_than_returned() -> None:
         '[일부] 조건에 맞는 매물이 약 41건 있지만, 검색 중심에서 가까운 순으로 확인한 매물이 모두 빠져 보여 줄 매물이 없습니다. '
         + NEXT_HINT
     )
+
+
+def test_limit_notes_without_total_follows_has_more() -> None:
+    from jibsa.core.listing import Page
+    from jibsa.core.notes import limit_notes
+
+    [note] = limit_notes(None, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, has_more=True)
+    assert note.startswith('[일부] 전체 수는 셀 수 없었고, ')
+    for has_more in (False, None):
+        assert limit_notes(None, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, has_more=has_more) == []
+    # total 을 모르면 total_approximate 는 false 로 맞춰진다
+    page = Page[int](total=None, total_approximate=True, returned=0, limit=None, has_more=None, items=[])
+    assert page.total_approximate is False
 
 
 def test_amount_set_dumps_only_given_fields() -> None:

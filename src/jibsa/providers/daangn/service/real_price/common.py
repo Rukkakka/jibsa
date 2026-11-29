@@ -8,6 +8,7 @@ from jibsa.core.errors import (
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     note,
+    null_items_note,
 )
 from jibsa.providers.daangn.api.models.response.common import (
     DaangnPageInfoModel,
@@ -26,6 +27,7 @@ from jibsa.providers.daangn.service.common.response import (
     cursor_stopped_note,
     next_cursor,
     stalled_page,
+    unpaged_note,
 )
 from jibsa.providers.daangn.service.real_price.constants import (
     CONTRACT_TYPE_LABELS,
@@ -40,16 +42,20 @@ from typing import (
 )
 
 
-# (받을 수, 커서) → (한 페이지의 거래, 페이지 정보). 당근이 그 페이지를 주지 않았으면(연결이나 edges 가 null) 거래가 None 이다
-PageFetch = Callable[[int, str | None], tuple[list[T] | None, DaangnPageInfoModel | None]]
+# (받을 수, 커서) → (한 페이지의 거래, 페이지 정보, 뺀 빈 항목 수). 당근이 그 페이지를 주지 않았으면(연결이나 edges 가 null) 거래가 None 이다.
+# 뺀 빈 항목은 edges 안의 null 원소와 node 가 null 인 edge 의 합이다
+PageFetch = Callable[[int, str | None], tuple[list[T] | None, DaangnPageInfoModel | None, int]]
 
 
 class Collected(NamedTuple, Generic[T]):
     """`collect_pages` 가 모은 실거래와, 거래가 없을 때 그 까닭을 가를 값."""
 
     items: list[T]
-    has_more: bool
+    # 서버에 더 있는지. None 은 첫 쪽의 페이지 정보가 없어 더 있는지 모르는 것이다
+    has_more: bool | None
     notes: list[str]
+    # 조건(기간·거래 유형)에 맞는 거래의 전체 수. 끝까지 받았고 빈 항목을 빼지 않았을 때만 `len(items)` 이고 아니면 None
+    total: int | None
     # 기간(since) 시작일 앞의 거래가 나와 멈췄는지. 그렇다면 기간 앞에는 거래가 있다
     reached_since: bool
     # 받은 원본 거래 수 (기간·거래 유형으로 고르기 전)
@@ -108,7 +114,7 @@ def collect_pages(
     `matches` 로 고른다. 커서가 반복되거나 다음 페이지가 비면 안내하고 멈춘다.
 
     Args:
-        fetch: (받을 수, 커서) → (한 페이지의 거래, 페이지 정보). 당근이 그 페이지를 주지 않았으면 거래를 None 으로 준다.
+        fetch: (받을 수, 커서) → (한 페이지의 거래, 페이지 정보, 뺀 빈 항목 수). 당근이 그 페이지를 주지 않았으면 거래를 None 으로 준다.
         matches: 검색한 거래 유형의 거래인지.
         trade_type: 매매, 전세, 월세.
         limit: 최대 거래 수.
@@ -121,30 +127,35 @@ def collect_pages(
         date_of: `since` 와 견줄 거래의 계약일.
 
     Returns:
-        거래, 더 있는지, 안내와 함께 기간 시작일 앞에서 멈췄는지·받은 원본 거래 수 (`Collected`). 뒤의 둘은 빈 결과의
-        까닭을 가르는 데 쓴다 (`_empty_result_note`). 첫 쪽을 주지 않았으면 `unknown` 이 True 인 빈 결과다.
+        거래, 더 있는지(첫 쪽 페이지 정보가 없고 기간 앞 거래에 닿지도 않았으면 None), 안내, 전체 수와 함께 기간 시작일 앞에서 멈췄는지·받은 원본 거래 수 (`Collected`). 뒤의 둘은 빈 결과의
+        까닭을 가르는 데 쓴다 (`_empty_result_note`). 당근은 전체 수를 주지 않아 더 없음이 확인될 때만 받은 거래 수를 전체 수로
+        내고(`has_more` 가 False 이고 빈 항목이 없으며, 페이지 정보 없는 쪽이 없거나 기간 앞 거래에 닿아 멈춰 남은 것이 모두 기간 밖일 때),
+        아니면 None 이다. 첫 쪽을 주지 않았으면 `unknown` 이 True 인 빈 결과다.
     """
     buy = trade_type == '매매'
     collected: list[T] = []
     after = None
-    has_more = False
+    has_more: bool | None = False
     # 마지막으로 받은 쪽에서 서버가 다음 쪽이 있다고 했는지. 기간(since) 밖에서 멈췄으면 남은 거래는 찾는 거래가 아니라 False
     server_more = False
     # 기간(since) 시작일 앞의 거래가 나와 멈췄는지, 마지막으로 센 쪽의 가장 오래된 계약일 (기간을 다 받지 못했을 때 알린다)
     reached_since = False
     oldest: str | None = None
     scanned = 0
+    # 받은 쪽에서 빼고 읽은 빈 항목 수, 페이지 정보를 주지 않은 쪽이 있었는지 (서버가 더 있는지 말하지 않은 것이라 전체 수를 모른다)
+    dropped = 0
+    page_info_missing = False
     pages = 0
     notes: list[str] = []
     for pages in range(1, REAL_PRICE_MAX_PAGES + 1):
         size = min(REAL_PRICE_PAGE_SIZE, limit - len(collected)) if buy else REAL_PRICE_PAGE_SIZE
-        fetched, page_info = fetch(size, after)
+        fetched, page_info, empty_items = fetch(size, after)
         if fetched is None:
             if after is None:
                 # 첫 쪽부터 주지 않았으면 거래가 없는 것이 아니라 모르는 것이다 (빈 결과로 내면 '없음' 으로 읽힌다)
-                return Collected([], False, [], False, 0, unknown=True)
+                return Collected([], False, [], None, False, 0, unknown=True)
             # 이어 받는 쪽을 주지 않았으면 페이지 정보가 없는 쪽과 같게 다룬다 (아래 stalled_page 가 멈춤 안내를 붙이고 멈춘다)
-            fetched, page_info = [], None
+            fetched, page_info, empty_items = [], None, 0
         nodes = fetched
         server_more = bool(page_info and page_info.has_next_page)
         # 커서가 되풀이되거나 페이지 정보가 없으면(stalled_page) 그 쪽을 세기 전에 멈춘다. 거래에는 ID 가 없어 단지 목록처럼 같은 쪽을 걸러 낼 수 없다. 아래
@@ -161,6 +172,8 @@ def collect_pages(
             notes.append(note('참고', cursor_stopped_note('실거래', f'{scanned}건')))
             break
         scanned += len(nodes)
+        dropped += empty_items
+        page_info_missing = page_info_missing or page_info is None
         if date_of is not None and nodes:
             oldest = date_of(nodes[-1]) or oldest
         kept = nodes
@@ -183,6 +196,10 @@ def collect_pages(
             break
         after = cursor
 
+    # 첫 쪽의 페이지 정보가 없어 끝냈으면 서버가 끝이라고 한 것이 아니라 모르는 것이다. 기간 앞 거래에 닿아 멈춘 것(`reached_since`)은 남은 거래가
+    # 기간 밖이라 아는 것이므로 그대로 둔다 (2026-11-28 리뷰)
+    if page_info_missing and not reached_since and len(collected) <= limit:
+        has_more = None
     if not buy and has_more and len(collected) < limit:
         # 몇 건 중에서 골랐는지 설명이라 [참고] 다. 당근 사이트로 가라는 말은 아래 [일부] 안내 하나에만 둔다 (2026-11-10 리뷰·
         # 실측: 헬리오시티 월세 --limit 1200 에 이 안내의 '더 오래된 거래는 당근 사이트에서 확인하세요' 와 [일부] 의 '당근에서
@@ -222,7 +239,13 @@ def collect_pages(
             notes.append(note('일부', f'거래가 더 남아 있습니다. --limit 을 늘리면 (최대 {REAL_PRICE_MAX_LIMIT}건) 더 받습니다'))
         else:
             notes.append(note('일부', more_note))
-    return Collected(collected[:limit], has_more, notes, reached_since, scanned)
+    elif has_more is None:
+        notes.append(unpaged_note('실거래', f'{scanned}건'))
+    if dropped:
+        notes.append(null_items_note('당근 실거래', dropped, ('total',)))
+    # 더 없다(has_more False)면 조건에 맞는 거래를 다 받은 것이다 (기간 앞에서 멈춘 경우 포함). 멈춤·쪽 상한은 has_more 가 True 로 남는다
+    total = None if has_more or dropped or (page_info_missing and not reached_since) else len(collected)
+    return Collected(collected[:limit], has_more, notes, total, reached_since, scanned)
 
 
 def _supply_choice(column: DaangnCompareComplexModel, group: DaangnCompareAreaGroupModel) -> DaangnPyeongChoice:

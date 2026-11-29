@@ -272,7 +272,7 @@ def attach_details(
     listings: list[Listing] = []
     gone = 0
     failures = LookupFailures()
-    for index, listing in enumerate(result.listings):
+    for index, listing in enumerate(result.items):
         if not isinstance(listing, DabangListing):
             listings.append(listing)
             continue
@@ -309,7 +309,7 @@ def attach_details(
             '실패',
             f'매물 {failures.count}건의 상세(사용승인일·건물 용도)를 받지 못해 목록 값만 넣었습니다: {reason}',
         ))
-    if len(result.listings) > DETAILS_MAX:
+    if len(result.items) > DETAILS_MAX:
         notes.append(f'사용승인일·건물 용도(--details)는 앞 {DETAILS_MAX}건에만 붙였습니다')
     if built_within_years is not None:
         cutoff = years_ago(datetime.now(KST).date(), built_within_years)
@@ -320,4 +320,4 @@ def attach_details(
                 f'이 중 {len(older)}건은 오늘 기준 {built_within_years}년이 넘었습니다 ({cutoff} 전 승인): '
                 + ', '.join(f'{listing.id}({listing.approved_date})' for listing in older),
             ))
-    return result.model_copy(update={'listings': listings, 'returned': len(listings), 'notes': result.notes + notes})
+    return result.model_copy(update={'items': listings, 'returned': len(listings), 'notes': result.notes + notes})

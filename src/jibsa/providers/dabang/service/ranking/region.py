@@ -481,8 +481,8 @@ def get_region_ranking(
         notes.append(note('참고', 'area 가 시·도까지만 와서 같은 이름의 동은 어느 시·군·구인지 알 수 없습니다. 범위를 시·군·구로 주면 그 안의 동만 나옵니다'))
     ranking_result = DabangRegionRanking(
         scope=scope, unit=unit, metric=metric_label, tab=tab, complex_type=shown_type, property_type=shown_building, kind=shown_kind,
-        comparison=spec.comparison if isinstance(spec, MetricSpec) else None, base_month=base_month, total=total,
-        returned=len(entries), has_more=has_more, rankings=entries, notes=notes,
+        comparison=spec.comparison if isinstance(spec, MetricSpec) else None, base_month=base_month, total=total, total_approximate=False,
+        returned=len(entries), limit=limit, has_more=has_more, items=entries, notes=notes,
     )
     ranking_result._base_month_unread = bool(unread_base)
     return ranking_result

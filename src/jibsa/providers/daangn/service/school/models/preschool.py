@@ -7,6 +7,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
+    OptionalPage,
     Result,
 )
 
@@ -42,9 +43,13 @@ class DaangnPreschoolSummary(BaseModel):
     ]
 
 
-class DaangnPreschoolsResult(Result):
+class DaangnPreschoolsResult(OptionalPage[DaangnPreschoolSummary]):
     """단지 근처 어린이집·유치원 목록 (당근 단지 화면 학군의 유치원 탭).
 
+    `total`: 당근은 단지에서 1km 안을 가까운 순으로 20곳까지 주고(다음 쪽 인자가 없다) 그 20곳이 끝이라, 받은 시설 수다. 근처 시설을
+    주지 않았거나 빈 항목을 줘 빼고 읽었으면 null (모름).
+    `has_more`: 늘 false (20곳이 당근 API 의 끝). 근처 시설을 주지 않았으면 null (모름).
+    `items`: 이 단지 주민이 많이 다니는 순, 같으면 가까운 순 시설. 당근이 근처 시설 정보를 주지 않으면 null (모름).
     `notes`: 정보 없음·빈 결과·20곳 한도 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -55,14 +60,6 @@ class DaangnPreschoolsResult(Result):
     complex_id: Annotated[
         str,
         Field(description='단지 ID')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 시설 수. 당근은 단지에서 1km 안을 가까운 순으로 20곳까지 준다')
-    ]
-    preschools: Annotated[
-        list[DaangnPreschoolSummary] | None,
-        Field(description='이 단지 주민이 많이 다니는 순, 같으면 가까운 순 시설. 당근이 근처 시설 정보를 주지 않으면 null (모름)')
     ]
     url: Annotated[
         str,

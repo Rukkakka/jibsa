@@ -1047,7 +1047,7 @@ class DaangnClient(BaseHTTPClient):
             payload: 역 이름.
 
         Returns:
-            DaangnSearchSubwayStationPoisResponseModel: 앞부분이 같은 역 (ID·노선·좌표, 최대 50).
+            DaangnSearchSubwayStationPoisResponseModel: 이름이 들어간 역 (ID·노선·좌표, 최대 50. 이름이 똑같은 역이 맨 앞).
         """
         response = self._client.post(
             url=self.graphql_url,

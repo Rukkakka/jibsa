@@ -176,9 +176,11 @@ def get_region_trades(
         registered_period=None if not_updated else text_or_none(data.registration_info),
         updated_today=data.is_updated,
         total=total,
+        total_approximate=False,
         returned=len(trades),
+        limit=limit,
         has_more=has_more,
-        trades=trades,
+        items=trades,
         notes=notes,
         not_applicable=frozenset() if period == '오늘' else frozenset({'updated_today'}),
     )

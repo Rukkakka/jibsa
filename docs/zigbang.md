@@ -64,7 +64,7 @@ jibsa zigbang search locations 디에이치퍼스티어아이파크
 
 **반환값**
 
-`results`(지역·역·학교 후보, `type` 으로 가른다), `complexes`(단지 후보)를 준다.
+`query`, `results`(지역·역·학교 후보, `type` 으로 가른다), `complexes`(단지 후보)를 준다. `results`·`complexes` 는 각각 페이지 칸(`total` 찾은 후보 수(좌표가 없어 뺀 후보도 센다. 직방이 목록에 빈 항목을 섞어 보내 빼고 읽었으면 `null`), `total_approximate` 늘 `false`, `returned`, `limit` `--limit` 값, `has_more` `--limit` 보다 많으면 `true`, `next` 늘 `null`)과 `items` 를 가진 작은 틀이다. 둘 중 하나라도 잘렸으면 `[일부]` 가 어느 목록이 몇 곳 중 몇 곳인지 알리고(`total` 이 `null` 이면 '앞 N곳'), 빈 항목을 뺀 응답은 `[제외]` 로 알린다.
 
 **오류와 대응**
 
@@ -72,7 +72,7 @@ jibsa zigbang search locations 디에이치퍼스티어아이파크
 
 **주의사항**
 
-`results[]`는 주소·역·학교 후보(`type`: `address`·`subway`·`school`), `complexes[]`는 아파트·오피스텔 후보다. `complexes[].complex_id`를 `complex`·`search listings --complex`에 넘긴다. 이름·별칭이 비슷한 다른 단지가 섞일 수 있으므로 주소·세대수로 고른다. `--limit`은 두 후보 목록에 각각 적용한다. 역·학교·동·구 주변 아파트 단지 목록은 [`search complexes`](#11-search-complexes--역학교동구-주변-아파트-단지)로 본다.
+`results.items[]`는 주소·역·학교 후보(`type`: `address`·`subway`·`school`), `complexes.items[]`는 아파트·오피스텔 후보다. `complexes.items[].complex_id`를 `complex`·`search listings --complex`에 넘긴다. 이름·별칭이 비슷한 다른 단지가 섞일 수 있으므로 주소·세대수로 고른다. 직방이 좌표를 주지 않은 지역·단지 후보는 위치를 줄 수 없어 목록에서 빼고 `total` 에는 세며 `[제외]` 로 알린다. `--limit`은 두 후보 목록에 각각 적용하고, 잘린 목록은 `has_more: true` 다. 역·학교·동·구 주변 아파트 단지 목록은 [`search complexes`](#11-search-complexes--역학교동구-주변-아파트-단지)로 본다.
 
 ## 2. `search listings room` — 원룸·빌라·오피스텔 매물 찾기
 
@@ -117,7 +117,7 @@ jibsa zigbang search listings room 역삼동 -t 원룸 --trade 월세 --deposit-
 
 **반환값**
 
-`region`, `boundary` 또는 `radius_km`, `total`, `returned`, `has_more`, `next`(더 있을 때만), `listings`를 준다. 매물의 `manage_cost_manwon` 은 직방 웹 목록 카드와 같은 관리비를 원 단위까지 낸 값이라 (375,700원 → `37.57`. 웹 카드는 0.1만원 아래를 버려 37.5만원으로 보여 준다) `0` 은 관리비 없음, `null` 은 모름이다. `listings` 는 직방 목록 순서이고 거리순이 아니다. 매물마다 검색 중심에서 잰 `distance_km` 가 있으니 가까운 매물은 그 값으로 고른다. `total` 은 범위(반경·동 경계, 역은 직방이 준 역 주변 목록) 안 서로 다른 매물 수의 근사값이다 (거래 불가를 빼기 전, 여러 종류 목록에 함께 있는 매물은 한 번). 같은 지역·조건에 `--next <결과의 next 값>` 을 붙이면 종류마다 직방 목록에서 앞 결과가 받은 자리 다음부터 받는다 (지도 핀은 다시 받고 요약은 새 매물 것만 받는다). `--details` 를 주면 매물마다 `residence_type`(건축물 용도, 예: `다가구`, `근린생활시설`, `고시원`)이 붙고 `approved_date`(사용승인일)이 채워진다. 목록 API 는 용도·사용승인일을 주지 않아 상세를 1회씩 더 부르고, 그 사이 거래가 끝난 매물은 빼고 `notes` 로 알린다. 상세 한 건이 다른 이유(요청 제한·서버 오류·연결 실패·거절(4xx)·응답 형식 오류)로 실패해도 목록을 버리지 않고 그 매물은 목록 값만 둔다 (`residence_type`·`approved_date` 은 31번째부터와 같이 `null`). 못 붙인 매물 수와 이유는 `[실패] 매물 N건의 상세(건물 용도·사용승인일)를 받지 못해 목록 값만 넣었습니다: <이유>` 로 알린다. 이유는 실패 순서가 아니라 할 일로 고른다. 거절(4xx)·응답 형식 오류가 한 건이라도 있으면 그 이유(요청 제한도 왔으면 뒤에 '요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. <제한 안내>' 가 붙는다), 없으면 요청 제한(그때부터 남은 매물은 상세를 요청하지 않는다), 없으면 첫 실패의 이유다. 이유 문장은 거절·응답 형식 오류면 '직방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다', 요청 제한이면 '요청 제한에 걸렸습니다. <제한 안내>', 서버 오류·연결 실패면 '직방 매물 상세 요청이 실패했습니다 (예외 이름). 잠시 뒤 다시 시도하세요' 이다. 상세는 앞 30건만 받아 31번째부터는 `residence_type`·`approved_date` 이 `null`(모름)이다. 직방에는 연식 조건이 없어 '지은 지 N년 이내' 는 `--details` 의 `approved_date` 으로 고른다. 매물마다 `hug_lessor`(직방 웹 목록 카드의 'HUG안심임대인' 꼬리표)와 `actual_listing_checked`(웹의 '실매물 확인' 꼬리표)도 있다. 직방 요약의 배지 목록에 해당 코드(`HUG`·`ITEM_VERIFICATION`)가 있으면 `true`, 배지 목록을 받았는데 없으면 `false`, 직방이 배지 목록을 주지 않으면 `null` 이다. `actual_listing_checked: false` 는 확인을 하지 않은 매물과 확인에 실패한 매물(`ITEM_VERIFICATION_FAILED`)을 모두 포함하니 '확인 실패' 로 읽지 않는다. 직방이 이 꼬리표가 무엇을 확인한 것인지 설명하지 않아 거래 가능하다는 보증으로 읽지 않는다 (확인은 `url` 의 원 사이트에서).
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `region`, `boundary` 또는 `radius_km`, `items`를 준다. `next` 는 이어 받을 수 있을 때만 값이 있고 아니면 `null` 이다. 매물의 `manage_cost_manwon` 은 직방 웹 목록 카드와 같은 관리비를 원 단위까지 낸 값이라 (375,700원 → `37.57`. 웹 카드는 0.1만원 아래를 버려 37.5만원으로 보여 준다) `0` 은 관리비 없음, `null` 은 모름이다. `items` 는 직방 목록 순서이고 거리순이 아니다. 매물마다 검색 중심에서 잰 `distance_km` 가 있으니 가까운 매물은 그 값으로 고른다. `total` 은 범위(반경·동 경계, 역은 직방이 준 역 주변 목록) 안 서로 다른 매물 수의 근사값이다 (거래 불가를 빼기 전, 여러 종류 목록에 함께 있는 매물은 한 번). `total_approximate` 는 늘 `true` 다 (핀 수로 센 대략의 수). 지도 핀·섹션 목록에 빈 항목이 섞여 와서 빼고 읽었어도 `total` 은 숫자로 두고, `[제외]` 가 목록 순서·수가 모자랄 수 있다고 알린다. 같은 지역·조건에 `--next <결과의 next 값>` 을 붙이면 종류마다 직방 목록에서 앞 결과가 받은 자리 다음부터 받는다 (지도 핀은 다시 받고 요약은 새 매물 것만 받는다). `--details` 를 주면 매물마다 `residence_type`(건축물 용도, 예: `다가구`, `근린생활시설`, `고시원`)이 붙고 `approved_date`(사용승인일)이 채워진다. 목록 API 는 용도·사용승인일을 주지 않아 상세를 1회씩 더 부르고, 그 사이 거래가 끝난 매물은 빼고 `notes` 로 알린다. 상세 한 건이 다른 이유(요청 제한·서버 오류·연결 실패·거절(4xx)·응답 형식 오류)로 실패해도 목록을 버리지 않고 그 매물은 목록 값만 둔다 (`residence_type`·`approved_date` 은 31번째부터와 같이 `null`). 못 붙인 매물 수와 이유는 `[실패] 매물 N건의 상세(건물 용도·사용승인일)를 받지 못해 목록 값만 넣었습니다: <이유>` 로 알린다. 이유는 실패 순서가 아니라 할 일로 고른다. 거절(4xx)·응답 형식 오류가 한 건이라도 있으면 그 이유(요청 제한도 왔으면 뒤에 '요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. <제한 안내>' 가 붙는다), 없으면 요청 제한(그때부터 남은 매물은 상세를 요청하지 않는다), 없으면 첫 실패의 이유다. 이유 문장은 거절·응답 형식 오류면 '직방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다', 요청 제한이면 '요청 제한에 걸렸습니다. <제한 안내>', 서버 오류·연결 실패면 '직방 매물 상세 요청이 실패했습니다 (예외 이름). 잠시 뒤 다시 시도하세요' 이다. 상세는 앞 30건만 받아 31번째부터는 `residence_type`·`approved_date` 이 `null`(모름)이다. 직방에는 연식 조건이 없어 '지은 지 N년 이내' 는 `--details` 의 `approved_date` 으로 고른다. 매물마다 `hug_lessor`(직방 웹 목록 카드의 'HUG안심임대인' 꼬리표)와 `actual_listing_checked`(웹의 '실매물 확인' 꼬리표)도 있다. 직방 요약의 배지 목록에 해당 코드(`HUG`·`ITEM_VERIFICATION`)가 있으면 `true`, 배지 목록을 받았는데 없으면 `false`, 직방이 배지 목록을 주지 않으면 `null` 이다. `actual_listing_checked: false` 는 확인을 하지 않은 매물과 확인에 실패한 매물(`ITEM_VERIFICATION_FAILED`)을 모두 포함하니 '확인 실패' 로 읽지 않는다. 직방이 이 꼬리표가 무엇을 확인한 것인지 설명하지 않아 거래 가능하다는 보증으로 읽지 않는다 (확인은 `url` 의 원 사이트에서).
 
 **오류와 대응**
 
@@ -139,7 +139,7 @@ jibsa zigbang search listings room 역삼동 -t 원룸 --trade 월세 --deposit-
 
 직방은 단기임대를 원래 월세로 표시하지만 jibsa 는 `trade_type: "단기임대"` 로 구분한다. 역 근처 원룸은 절반 가까이가 단기임대라 `--trade` 없이 찾으면 많이 섞여 나온다. 이 단기임대(`--trade 단기임대`)는 중개사가 올린 원룸·빌라 매물이고, 주 단위 [`search listings stay`](#5-search-listings-stay--주-단위-단기임대-찾기)와는 다른 매물 서비스다.
 
-결과의 `listings[].id`를 `listing`에 넘긴다. 오피스텔 매물의 `complex_id`는 건물의 `complex`·`search listings --complex` 조회에 사용할 수 있다. `-t 원룸` 만으로 찾아 섞여 나온 오피스텔도 건물 ID 를 채우며 (오피스텔 목록 요청이 추가된다), 그래도 못 찾으면 `null` 이다.
+결과의 `items[].id`를 `listing`에 넘긴다. 오피스텔 매물의 `complex_id`는 건물의 `complex`·`search listings --complex` 조회에 사용할 수 있다. `-t 원룸` 만으로 찾아 섞여 나온 오피스텔도 건물 ID 를 채우며 (오피스텔 목록 요청이 추가된다), 그래도 못 찾으면 `null` 이다.
 
 ## 3. `search listings apt` — 아파트 매물 찾기
 
@@ -177,7 +177,7 @@ jibsa zigbang search listings apt 역삼동 --trade 전세 --limit 20 --next <�
 
 **반환값**
 
-`region`(찾은 동·구. 이름으로 찾았는데 직방이 좌표를 주지 않았으면 `lat`·`lng` 가 `null`), `total`, `returned`, `has_more`(받지 않은 매물이 남았는지), `next`(더 있을 때만), `listings`를 준다. 같은 지역·조건에 `--next <결과의 next 값>` 을 붙이면 직방 목록 순서로 앞 결과 다음부터 받는다. 거리(`distance_km`)는 없다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more` 받지 않은 매물이 남았는지·`next` 더 있을 때만 값, 아니면 `null`), `region`(찾은 동·구. 이름으로 찾았는데 직방이 좌표를 주지 않았으면 `lat`·`lng` 가 `null`), `items`를 준다. 같은 지역·조건에 `--next <결과의 next 값>` 을 붙이면 직방 목록 순서로 앞 결과 다음부터 받는다. 거리(`distance_km`)는 없다.
 
 매물 한 줄은 같은 호·거래 유형을 올린 여러 매물을 직방 웹 카드처럼 묶은 것이다 (`realtor_count` 는 묶인 매물 수, 곧 중개사 수). `listing_ids` 에 그중 `listing` 으로 상세를 볼 수 있는 ID 가 모두 오고, `id` 는 그 맨 앞이다 (직방이 준 순서 그대로라, 직방 웹 카드가 대표로 보여 주는 매물이다. 제휴 매물이면 `coalition-123`). 줄의 제목(`title`)·층(`floor`)·`listing_kind` 는 `id` 매물의 값이다. `url` 은 직방 웹 카드를 누르면 가는 그 호의 묶음 화면(중개사별 매물 목록)이다. 묶인 매물끼리 가격이 다르면 `mixed_prices: true` 이고, 이때 가격은 묶음의 최저가라 `id` 매물의 가격과 다를 수 있다. 매물별 가격은 `catalog_id` 를 [`catalog`](#10-catalog--아파트-같은-호-묶음의-매물-전부)에 넘겨 한 번에 본다 (`listing_ids` 를 `listing` 으로 하나씩 보면 매물마다 요청 2회다). 직방이 호 ID 를 주지 않은 줄은 `catalog_id` 가 `null` 이고 `url` 은 `id` 매물의 직방 웹 페이지다. 이때 묶음은 `catalog` 로 볼 수 없어 `listing_ids` 를 `listing` 으로 하나씩 본다.
 
@@ -234,7 +234,7 @@ jibsa zigbang search listings store 성수동 --trade 임대 --first-floor --bus
 
 **반환값**
 
-`region`, `boundary`(동 안을 찾았을 때) 또는 `radius_km`, `total`, `returned`, `has_more`, `listings`; 가격 조건 사용 시 `inspected_in_radius`, `price_matched_in_radius`도 준다. `listings` 는 직방 목록 순서 그대로이고 거리순이 아니다. 직방이 이 지역 비어있는 상가(공실) 묶음을 주면 `total` 은 (업종 조건과 상관없이) 업종(또는 일반) 매물 수와 아래 공실 묶음 줄 수를 합친 수다. 직방이 준 위치 묶음 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `total` 은 `null`(모름)이고 `[제외]` 로 알린다. `distance_km` 는 검색 중심에서 잰 거리라 가까운 매물은 그 값으로 고른다. 이어 받기(`--next`)는 없어 더 보려면 `--limit`·조건·범위를 바꾼다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받기가 없어 늘 `null`), `region`, `boundary`(동 안을 찾았을 때) 또는 `radius_km`, `items`; 가격 조건 사용 시 `inspected_in_radius`, `price_matched_in_radius`도 준다. `items` 는 직방 목록 순서 그대로이고 거리순이 아니다. 직방이 이 지역 비어있는 상가(공실) 묶음을 주면 `total` 은 (업종 조건과 상관없이) 업종(또는 일반) 매물 수와 아래 공실 묶음 줄 수를 합친 수다. 직방이 준 위치 묶음 목록이나 묶음 안 위치 목록에 빈 항목이 섞여 와서 빼고 읽었으면 센 수가 모자랄 수 있어 `total` 은 `null`(모름)이고 `[제외]` 로 알린다. `distance_km` 는 검색 중심에서 잰 거리라 가까운 매물은 그 값으로 고른다. 이어 받기(`--next`)는 없어 더 보려면 `--limit`·조건·범위를 바꾼다.
 
 **오류와 대응**
 
@@ -290,7 +290,7 @@ jibsa zigbang search listings stay 강남역 --check-in 2026-11-02 --check-out 2
 
 **반환값**
 
-`region`, `radius_km` 또는 `boundary`, `total`, `returned`, `has_more`, `listings`를 준다. 임대료·관리비는 월 단위 대신 주 단위 필드다. `total` 은 범위 안 조건에 맞는 매물 수다 (이름 검색이면 직방 검색 결과 수, 지도로 찾았으면 반경·동 안 매물 수). 이어 받기(`--next`)는 없어 더 보려면 `--limit`·조건을 바꾼다. 그 기간에 실제로 내는 돈(청소비·직방 이용료·할인을 더한 총액)은 직방이 로그인한 사용자에게만 계산해 보여 줘서 주지 않는다. 날짜를 주면 `notes` 가 이를 알린다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받기가 없어 늘 `null`), `region`, `radius_km` 또는 `boundary`, `items`를 준다. 임대료·관리비는 월 단위 대신 주 단위 필드다. `total` 은 범위 안 조건에 맞는 매물 수다 (이름 검색이면 직방 검색 결과 수, 지도로 찾았으면 반경·동 안 매물 수. 지도 핀 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null`(모름)이고 `[제외]` 로 알린다). 이어 받기(`--next`)는 없어 더 보려면 `--limit`·조건을 바꾼다. 그 기간에 실제로 내는 돈(청소비·직방 이용료·할인을 더한 총액)은 직방이 로그인한 사용자에게만 계산해 보여 줘서 주지 않는다. 날짜를 주면 `notes` 가 이를 알린다.
 
 **오류와 대응**
 
@@ -312,7 +312,7 @@ jibsa zigbang search listings stay 강남역 --check-in 2026-11-02 --check-out 2
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `COMPLEX_ID` | 단지 ID. search locations 결과의 complexes[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227) | 필수 |
+| `COMPLEX_ID` | 단지 ID. search locations 결과의 complexes.items[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227) | 필수 |
 
 **사용 예시**
 
@@ -354,7 +354,7 @@ ID 접두사·형식 위반은 `INVALID_ARGUMENT`, 없는 단지·건물은 `NOT
 
 **주의사항**
 
-단지 이름 대신 ID를 넣는다. 단지 ID 는 `search locations <단지 이름>` 결과의 `complexes[].complex_id`, 역·학교·동·구 주변 단지 `search complexes <이름>` 결과의 `complexes[].complex_id`, `search listings apt`·`search listings room` 오피스텔 결과와 아파트 상세의 `complex_id` 에서 얻는다. 아파트 단지와 오피스텔 건물은 번호 체계가 달라 `apt-`·`officetel-` 을 붙인다.
+단지 이름 대신 ID를 넣는다. 단지 ID 는 `search locations <단지 이름>` 결과의 `complexes.items[].complex_id`, 역·학교·동·구 주변 단지 `search complexes <이름>` 결과의 `items[].complex_id`, `search listings apt`·`search listings room` 오피스텔 결과와 아파트 상세의 `complex_id` 에서 얻는다. 아파트 단지와 오피스텔 건물은 번호 체계가 달라 `apt-`·`officetel-` 을 붙인다.
 
 `pyeongs[].pyeong_id`는 `search listings --complex`·`real-price`의 `--pyeong`에 넣는 평형 ID이며 평수가 아니다. 후기는 본문을 내보내지 않고, 후기가 있으면 단지 페이지에서 보라고 `notes` 로 알린다. 관리사무소 연락처는 출력하지 않는다.
 
@@ -366,7 +366,7 @@ ID 접두사·형식 위반은 `INVALID_ARGUMENT`, 없는 단지·건물은 `NOT
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `--complex` | 단지 ID. search locations 결과의 complexes[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227) | 필수 |
+| `--complex` | 단지 ID. search locations 결과의 complexes.items[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227) | 필수 |
 | `--trade` | 거래 유형: 전세, 월세, 매매, 단기임대(오피스텔만). 반복하거나 쉼표로 구분. 기본 전체 | 미지정 |
 | `--pyeong` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트만). 반복하거나 쉼표로 구분 (OR) 범위: 1~제한 없음. | 미지정 |
 | `--limit` | 아파트는 조회할 매물 수(제외 전), 오피스텔은 최대 결과 수. 범위: 1~120. | 아파트 20 / 오피스텔 15 |
@@ -397,7 +397,7 @@ jibsa zigbang search listings --complex apt-68579 --trade 전세 --pyeong 400085
 
 **반환값**
 
-`complex_id`, `returned`, `listings`와 유형별 집계를 준다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `complex_id`, `items`와 유형별 집계를 준다. `total` 은 오피스텔 건물에서 핀·섹션 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null`(모름)이고 `[제외]` 로 알린다.
 
 **오류와 대응**
 
@@ -423,7 +423,7 @@ jibsa zigbang search listings --complex officetel-20227 --trade 월세 --rent-ma
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `COMPLEX_ID` | 아파트 단지 ID (search locations 결과의 complexes[].complex_id, search listings apt·listing의 complex_id, 예: apt-68579) | 필수 |
+| `COMPLEX_ID` | 아파트 단지 ID (search locations 결과의 complexes.items[].complex_id, search listings apt·listing의 complex_id, 예: apt-68579) | 필수 |
 | `--trade` | 매매, 전세, 월세, 전체 중 하나. 전체는 매매와 전월세를 계약일 최신 순으로 한 목록에 준다 (거래마다 `trade_type`) | 매매 |
 | `--pyeong` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트 매물의 `pyeong_id` 도 같은 번호). 기본 전체 평형 범위: 1~제한 없음. | 미지정 |
 | `--limit` | 최대 거래 수 범위: 1~1200. | 120 |
@@ -437,7 +437,7 @@ jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 
 **반환값**
 
-단지·평형·거래 유형, `returned`, `has_more`, `trades`, `url`을 준다. 거래마다 층은 `floor`(글자)와 숫자 `floor_number`(지하는 음수, 몇 층인지 모르면 `null`)로 둘 다 있다. 거래의 `pyeong_name` 은 공급 평 기준 평형 이름(`34A`)이다. 실거래 신고에는 전용면적만 있어 같은 전용면적의 평형이 여럿이면 직방도 어느 평형인지 몰라 후보를 모두 주는데, 이때 `pyeong_name` 은 `"32A 외 4"` 처럼 첫 후보와 나머지 수이고 `pyeong_names` 에 후보 전부가 응답 순서로 온다 (후보가 하나면 `pyeong_names` 키가 없고, 직방이 후보를 주지 않은 거래는 `pyeong_name`·`pyeong_names` 모두 `null` 이다). 직방이 평 이름을 주지 않은 후보는 `pyeong_names` 에서 `null` 이고, 그것이 첫 후보면 `pyeong_name` 도 `null` 이다. 후보 목록에 빈 항목이 섞여 와서 빼고 읽었으면 후보가 몇인지 알 수 없어 `pyeong_name` 이 `null` 이고 `pyeong_names` 는 받은 후보 그대로이며 (후보가 하나여도 키가 남는다) `[제외]` 로 알린다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받기가 없어 늘 `null`), 단지·평형·거래 유형, `items`, `url`을 준다. `total` 은 직방이 준 실거래를 끝까지 받았을 때만 숫자다 (고른 거래 유형으로 거르고 `--limit` 으로 자르기 전 수). 다음 쪽이 더 있어 끝까지 받지 않았거나, 목록에 빈 항목이 섞여 와서 빼고 읽었거나, 거래 유형이 없거나 jibsa 가 모르는 유형이라(`sales`·`charter`·`rent` 가 아님) 금액이 매매가인지 보증금인지 알 수 없어 뺀 줄이 있으면 `--trade` 가 `전체` 여도 `null`(모름)이고 `[제외]` 가 그 때문에 `total` 이 `null` 이라고 알린다. `total_approximate` 는 늘 `false` 다. 거래마다 층은 `floor`(글자)와 숫자 `floor_number`(지하는 음수, 몇 층인지 모르면 `null`)로 둘 다 있다. 거래의 `pyeong_name` 은 공급 평 기준 평형 이름(`34A`)이다. 실거래 신고에는 전용면적만 있어 같은 전용면적의 평형이 여럿이면 직방도 어느 평형인지 몰라 후보를 모두 주는데, 이때 `pyeong_name` 은 `"32A 외 4"` 처럼 첫 후보와 나머지 수이고 `pyeong_names` 에 후보 전부가 응답 순서로 온다 (후보가 하나면 `pyeong_names` 키가 없고, 직방이 후보를 주지 않은 거래는 `pyeong_name`·`pyeong_names` 모두 `null` 이다). 직방이 평 이름을 주지 않은 후보는 `pyeong_names` 에서 `null` 이고, 그것이 첫 후보면 `pyeong_name` 도 `null` 이다. 후보 목록에 빈 항목이 섞여 와서 빼고 읽었으면 후보가 몇인지 알 수 없어 `pyeong_name` 이 `null` 이고 `pyeong_names` 는 받은 후보 그대로이며 (후보가 하나여도 키가 남는다) `[제외]` 로 알린다.
 
 거래마다 직방 웹 실거래 탭이 보여 주는 아래 값도 있다. 그 거래 유형에 없는 값은 키가 없고, 있는 유형인데 직방이 주지 않으면 `null` 이다.
 
@@ -460,9 +460,9 @@ jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 
 아파트 `apt-…` ID만 받는다 (오피스텔 건물은 `INVALID_ARGUMENT`). `--trade`는 매매·전세·월세·전체 중 하나, 기본 매매다. 평형을 지정하지 않으면 전체 평형이며 `--pyeong`에는 `complex`의 `pyeongs[].pyeong_id`나 아파트 매물의 `pyeong_id`를 넣는다.
 
-`--trade 전체` 는 직방이 합쳐 주는 목록 그대로라 매매와 전월세가 계약일 최신 순으로 섞여 나오고, 계약일이 같으면 전월세가 매매 앞이다. 결과 맨 위 `trade_type` 은 `전체` 이고 거래마다 `trade_type`(`매매`·`전세`·`월세`)이 맨 앞에 붙는다 (한 유형만 조회하면 거래마다 없다). 전월세가 많은 단지는 앞쪽 `--limit` 건이 전월세뿐일 수 있으니 매매가 필요하면 `--trade 매매` 로 따로 부른다. 평형을 주는 `--pyeong` 과 함께 쓸 수 있다. 전체는 유형으로 거르지 않고 받은 그대로 내서, 전세·월세만 고를 때 쓰는 아래 쪽 수 안내가 붙지 않는다. 직방이 거래 유형을 모르는 값이나 빈 값으로 준 거래는 어느 `--trade` 에서든 빼고 `notes` 에 `[제외] 거래 유형을 읽지 못한 실거래 N건을 뺐습니다. jibsa 업데이트가 필요할 수 있습니다` 로 알린다.
+`--trade 전체` 는 직방이 합쳐 주는 목록 그대로라 매매와 전월세가 계약일 최신 순으로 섞여 나오고, 계약일이 같으면 전월세가 매매 앞이다. 결과의 `trade_type` 은 `전체` 이고 거래마다 `trade_type`(`매매`·`전세`·`월세`)이 맨 앞에 붙는다 (한 유형만 조회하면 거래마다 없다). 전월세가 많은 단지는 앞쪽 `--limit` 건이 전월세뿐일 수 있으니 매매가 필요하면 `--trade 매매` 로 따로 부른다. 평형을 주는 `--pyeong` 과 함께 쓸 수 있다. 전체는 유형으로 거르지 않고 받은 그대로 내서, 전세·월세만 고를 때 쓰는 아래 쪽 수 안내가 붙지 않는다. 직방이 거래 유형을 모르는 값이나 빈 값으로 준 거래는 어느 `--trade` 에서든 빼고 `notes` 에 `[제외] 거래 유형을 읽지 못한 실거래 N건을 뺐습니다. jibsa 업데이트가 필요할 수 있습니다` 로 알린다.
 
-실제 계약 가격·날짜를 최근 계약 순으로 조회한다. 호가나 기관 추정 시세와 구분해서 읽는다. 결과는 네이버 `real-price` 와 같은 모양이고 `presale` 은 입주권·분양권 거래다 (당근 `real-price` 는 `renewal` 대신 계약 종류 `contract_type` 과 갱신요구권 사용 `renewal_right` 를 준다). 직방은 전세·월세를 한데 묶어 줘서 한쪽만 고르면 받은 뒤 거르고 다음 페이지를 조회하므로, 거래가 부족하면 요청한 개수보다 적게 반환할 수 있다. 전세·월세는 최근 전월세 거래 1200건(24페이지)까지만 보고, 그 안에서 다 채우지 못하면 본 범위를 `notes` 로 알린다. 서버의 `hasNext`와 받은 결과로 `has_more`를 계산한다. `--limit`에서 멈췄으면 `notes`에서 `--limit`을 늘리라고 안내하고, 24페이지까지 보고도 더 오래된 거래가 남았을 때만 `url`의 직방 단지 페이지로 안내한다. 갱신 계약 여부는 직방이 주지 않아 `renewal` 이 항상 `null` 이다.
+실제 계약 가격·날짜를 최근 계약 순으로 조회한다. 호가나 기관 추정 시세와 구분해서 읽는다. 결과는 네이버 `real-price` 와 같은 모양이고 `presale` 은 입주권·분양권 거래다 (당근 `real-price` 는 `renewal` 대신 계약 종류 `contract_type` 과 갱신요구권 사용 `renewal_right` 를 준다). 직방은 전세·월세를 한데 묶어 줘서 한쪽만 고르면 받은 뒤 거르고 다음 페이지를 조회하므로, 거래가 부족하면 요청한 개수보다 적게 반환할 수 있다. 전세·월세는 최근 전월세 거래 1200건(24페이지)까지만 보고, 그 안에서 다 채우지 못하면 본 범위를 `notes` 로 알린다. 서버의 `hasNext`와 받은 결과로 `has_more`를 계산한다. 직방이 `hasNext` 를 주지 않으면 더 있는지 몰라 `has_more`·`total` 이 `null` 이고 `notes` 의 `[참고]` 로 알린다. `--limit`에서 멈췄으면 `notes`에서 `--limit`을 늘리라고 안내하고, 24페이지까지 보고도 더 오래된 거래가 남았을 때만 `url`의 직방 단지 페이지로 안내한다. 갱신 계약 여부는 직방이 주지 않아 `renewal` 이 항상 `null` 이다.
 
 ## 9. `listing` — 매물 하나 상세
 
@@ -576,7 +576,7 @@ jibsa zigbang catalog 8260358-trade --fields id,price_manwon,deposit_manwon,floo
 
 **반환값**
 
-`catalog_id`, `url`(직방 웹 묶음 화면), `trade_type`, `total`(묶음의 매물 수, 직방이 알려 주지 않으면 `null`), `returned`, `has_more`, `listings`. `listings` 의 매물마다 아파트 [`listing`](#9-listing--매물-하나-상세) 상세와 같은 필드다 (`id` 는 `listing` 에 그대로 넘길 수 있고 `listing_kind`·`pyeong_id`·`confirmed_date` 등도 있다). 사진·중개사·매물 설명은 `url` 의 원 사이트에서 본다.
+페이지 칸(`total` 묶음의 매물 수, 직방이 알려 주지 않으면 `null`·`total_approximate` 늘 `false`·`returned`·`limit` 늘 `null`(`--limit` 옵션이 없다)·`has_more`·`next` 늘 `null`), `catalog_id`, `url`(직방 웹 묶음 화면), `trade_type`, `items`. `items` 의 매물마다 아파트 [`listing`](#9-listing--매물-하나-상세) 상세와 같은 필드다 (`id` 는 `listing` 에 그대로 넘길 수 있고 `listing_kind`·`pyeong_id`·`confirmed_date` 등도 있다). 사진·중개사·매물 설명은 `url` 의 원 사이트에서 본다.
 
 묶음(호) 단위로 직방 웹 묶음 화면 '시세 정보' 탭의 값도 있다. 직방 호 정보를 받지 못하면 모두 `null` 이고 `notes` 의 `[실패]` 가 알린다.
 
@@ -617,7 +617,7 @@ jibsa zigbang search complexes 가락동
 
 **반환값**
 
-`place`(찾은 이름), `place_type`(`역`·`학교`·`동`·`구`, 시·군은 `구`, 리는 상위 읍·면이라 `동`), `place_address`(찾은 곳의 주소), `total`(고른 목록(`--order`)의 단지 수, 역은 1.5km 안. 직방이 주지 않으면 `null`), `returned`, `has_more`, `complexes`를 준다. 단지마다 `complex_id`(`apt-…`), `name`, `address`, `household_count`(세대수), `distance_km`, `url`(직방 단지 페이지), `highlight`가 있다. 단지 좌표는 주지 않는다. 학교 이름을 주면 직방 웹 학교 화면의 학교 정보 `school` 이 결과 맨 끝에 붙는다 (아래 표, 학교가 아니면 키가 없다).
+`place`(찾은 이름), `place_type`(`역`·`학교`·`동`·`구`, 시·군은 `구`, 리는 상위 읍·면이라 `동`), `place_address`(찾은 곳의 주소), `total`(고른 목록(`--order`)의 단지 수, 역은 1.5km 안. 직방이 주지 않으면 `null`), `returned`, `limit`, `has_more`, `next`(이어 받기가 없어 늘 `null`), `items`를 준다. 단지마다 `complex_id`(`apt-…`), `name`, `address`, `household_count`(세대수), `distance_km`, `url`(직방 단지 페이지), `highlight`가 있다. 단지 좌표는 주지 않는다. 학교 이름을 주면 직방 웹 학교 화면의 학교 정보 `school` 이 `items` 앞에 붙는다 (아래 표, 학교가 아니면 키가 없다).
 
 - `total`: 최근입주·시세급변동은 그 조건에 든 단지만 담아 그 곳의 전체 단지 수가 아니다 (2026-11-20 실측: 강남역 인기 112곳·최근입주 2곳·시세급변동 55곳, 가락동 최근입주 1곳). 동·구는 최근입주 목록뿐이라 `total` 이 그 동·구의 전체 단지 수가 아니다. 역·학교 주변 단지 전체에서 가까운 곳을 고르려면 `--order` 를 빼고(인기) `--limit` 을 늘려 받아 `distance_km` 로 고른다.
 
@@ -770,9 +770,9 @@ jibsa zigbang region-trades 가락동 --trade 전세 --sort 가격높은순 --pe
 
 **반환값**
 
-`region`, `trade_type`, `period`, `sort`, `registered_period`, `updated_today`, `total`, `returned`, `has_more`, `trades` 를 준다. `registered_period` 는 직방이 준 기간·등록 건수 문구(예: `10. 23 ~ 11. 22 등록 238건`)로, 직방이 주지 않거나 오늘 등록분이 아직 반영 전이면 `null` 이다. `updated_today` 는 직방이 오늘 등록된 실거래를 반영했는지(`true`/`false`)이고 `--period 오늘` 일 때만 있으며 다른 기간은 키가 없다 (직방이 주지 않으면 `null`). `total` 은 기간 안 등록된 실거래 전체 건수다 (`--limit` 적용 전, 직방이 주지 않으면 `null`). `has_more` 는 받지 않은 실거래가 남았는지다 (이어 받기는 없고 `--limit` 을 늘린다). 직방이 `--limit` 보다 적게 주었으면 `total` 이 더 커도 더 받을 수 없어 `false` 이고 `[참고]` 로 알린다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받기가 없어 늘 `null`), `region`, `trade_type`, `period`, `sort`, `registered_period`, `updated_today`, `items` 를 준다. `registered_period` 는 직방이 준 기간·등록 건수 문구(예: `10. 23 ~ 11. 22 등록 238건`)로, 직방이 주지 않거나 오늘 등록분이 아직 반영 전이면 `null` 이다. `updated_today` 는 직방이 오늘 등록된 실거래를 반영했는지(`true`/`false`)이고 `--period 오늘` 일 때만 있으며 다른 기간은 키가 없다 (직방이 주지 않으면 `null`). `total` 은 기간 안 등록된 실거래 전체 건수다 (`--limit` 적용 전, 직방이 주지 않으면 `null`). `has_more` 는 받지 않은 실거래가 남았는지다 (이어 받기는 없고 `--limit` 을 늘린다). 직방이 `--limit` 보다 적게 주었으면 `total` 이 더 커도 더 받을 수 없어 `false` 이고 `[참고]` 로 알린다.
 
-거래 줄(`trades[]`)의 값은 아래와 같다. 그 거래 유형에 없는 값은 키가 없고, 있는 유형인데 직방이 주지 않으면 `null` 이다.
+거래 줄(`items[]`)의 값은 아래와 같다. 그 거래 유형에 없는 값은 키가 없고, 있는 유형인데 직방이 주지 않으면 `null` 이다.
 
 | 필드 | 있는 거래 | 뜻 | 값이 없을 때 |
 | --- | --- | --- | --- |
@@ -800,7 +800,7 @@ jibsa zigbang region-trades 가락동 --trade 전세 --sort 가격높은순 --pe
 
 **주의사항**
 
-기본 기간이 오늘이라 등록된 거래가 없어 비기 쉽다. 그러면 `--period 30일` 처럼 기간을 넓힌다. 직방은 매일 낮 12시에 그날 등록된 실거래를 반영하므로 그 전에는 오늘이 비고 `updated_today` 가 `false`, `registered_period` 가 `null` 이며 `[참고]` 가 아직 반영 전이라고 알리고 어제 등록분은 `--period 어제` 로 보라고 권한다 (이때는 '이 기간에 등록된 실거래가 없습니다' 안내를 붙이지 않는다). 0건이면 `trades` 가 `[]` 이고 `[참고]` 가 기간을 넓히라고 알린다. 조건에 맞는 실거래가 `--limit` 보다 많아 `--limit` 건을 채워 받았으면 `[일부]` 로 알린다 (직방이 `--limit` 보다 적게 주면 `total` 이 더 커도 `[일부]` 가 아니라 `[참고]` 가 목록과 `total` 이 어긋난다고 알린다). 요청은 지역 검색 1회와 실거래 1회다 (직방 웹은 10건씩 넘겨 받지만 여기서는 `--limit` 건을 한 번에 받는다).
+기본 기간이 오늘이라 등록된 거래가 없어 비기 쉽다. 그러면 `--period 30일` 처럼 기간을 넓힌다. 직방은 매일 낮 12시에 그날 등록된 실거래를 반영하므로 그 전에는 오늘이 비고 `updated_today` 가 `false`, `registered_period` 가 `null` 이며 `[참고]` 가 아직 반영 전이라고 알리고 어제 등록분은 `--period 어제` 로 보라고 권한다 (이때는 '이 기간에 등록된 실거래가 없습니다' 안내를 붙이지 않는다). 0건이면 `items` 가 `[]` 이고 `[참고]` 가 기간을 넓히라고 알린다. 조건에 맞는 실거래가 `--limit` 보다 많아 `--limit` 건을 채워 받았으면 `[일부]` 로 알린다 (직방이 `--limit` 보다 적게 주면 `total` 이 더 커도 `[일부]` 가 아니라 `[참고]` 가 목록과 `total` 이 어긋난다고 알린다). 요청은 지역 검색 1회와 실거래 1회다 (직방 웹은 10건씩 넘겨 받지만 여기서는 `--limit` 건을 한 번에 받는다).
 
 ## 15. `region-ranking` — 동·구 단지 랭킹
 
@@ -824,7 +824,7 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 
 **반환값**
 
-`region`, `trade_type`, `sort`, `period`, `start_date`, `end_date`, `updated_at`, `total`, `returned`, `has_more`, `rankings` 를 준다. 날짜는 직방이 UTC 로 주는 값을 한국 날짜·시각으로 바꾼 것이다. `total` 은 직방이 준 순위 수(`count`)로 서버가 200 에서 막아 실제 단지가 더 많을 수 있고, 웹은 100위까지만 보여 준다. `has_more` 는 웹이 보여 주는 100위 안에 받지 않은 단지가 남았는지다. 마지막 쪽이 10건보다 적어 목록이 끝났으면 `total` 이 받은 수보다 커도 `false` 다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받기가 없어 늘 `null`), `region`, `trade_type`, `sort`, `period`, `start_date`, `end_date`, `updated_at`, `items` 를 준다. 날짜는 직방이 UTC 로 주는 값을 한국 날짜·시각으로 바꾼 것이다. `total` 은 직방이 준 순위 수(`count`)로 서버가 200 에서 막아 실제 단지가 더 많을 수 있고, 웹은 100위까지만 보여 준다. 그래서 순위 수가 200 이상이면 `total_approximate` 가 `true`(약 200 이상)이고 그보다 적으면 `false` 다. `has_more` 는 웹이 보여 주는 100위 안에 받지 않은 단지가 남았는지다. 마지막 쪽이 10건보다 적어 목록이 끝났으면 `total` 이 받은 수보다 커도 `false` 다.
 
 | 필드 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |
@@ -832,7 +832,7 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 | `end_date` | 집계 끝 날짜. 시세·평당가·전세가율은 직방 시세 기준일이다 | 읽지 못하면 `null` 이고 `[참고]` 로 알린다 |
 | `updated_at` | 갱신 시각 (`YYYY-MM-DD HH:MM`, 한국 시간. 거래량·하락률·상승률 기준만) | 시세·평당가·전세가율·인기는 키가 없다. 읽지 못하면 `null` |
 
-줄(`rankings[]`)에는 공통으로 `rank`(순위)·`complex_id`(`apt-…`)·`name`(단지 이름)·`dong` 이 있고, 같은 순위가 여럿일 수 있다 (1·1·1·4 처럼 다음 순위가 건너뛴다). `dong` 은 구 단위 조회에만 있고 동 단위 조회는 키가 없다. 기준마다 나머지 칸이 다르고, 그 기준에 없는 칸은 키가 없다.
+줄(`items[]`)에는 공통으로 `rank`(순위)·`complex_id`(`apt-…`)·`name`(단지 이름)·`dong` 이 있고, 같은 순위가 여럿일 수 있다 (1·1·1·4 처럼 다음 순위가 건너뛴다). `dong` 은 구 단위 조회에만 있고 동 단위 조회는 키가 없다. 기준마다 나머지 칸이 다르고, 그 기준에 없는 칸은 키가 없다.
 
 | `--sort` | 줄의 칸 |
 | --- | --- |
@@ -851,7 +851,7 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 
 **주의사항**
 
-직방 웹 랭킹 화면처럼 100위까지만 받는다 (`--limit` 최대 100, 서버는 200위까지 주지만 웹이 100위까지만 보여 준다). 10건마다 요청 1회라 요청은 지역 검색 1회와 `--limit` 10건당 1회다 (직방이 준 순위 수가 `--limit` 보다 적으면 그만큼 줄어든다). 단지가 `--limit` 보다 많아 `--limit` 에 닿아 잘랐으면 `[일부]` 로 알리고 (목록이 먼저 끝났으면 `total` 이 더 커도 `[일부]` 가 아니라 `[참고]` 가 순위 수와 목록이 어긋난다고 알린다), 100위를 넘는 단지가 있으면 `[참고]` 로 알린다. 직방이 단지를 하나도 주지 않으면 `rankings` 가 `[]` 이고 `[참고]` 로 알린다. 직방시세(`estimated_*`)는 직방이 실거래를 분석한 추정값이지 실거래가가 아니다.
+직방 웹 랭킹 화면처럼 100위까지만 받는다 (`--limit` 최대 100, 서버는 200위까지 주지만 웹이 100위까지만 보여 준다). 10건마다 요청 1회라 요청은 지역 검색 1회와 `--limit` 10건당 1회다 (직방이 준 순위 수가 `--limit` 보다 적으면 그만큼 줄어든다). 단지가 `--limit` 보다 많아 `--limit` 에 닿아 잘랐으면 `[일부]` 로 알리고 (목록이 먼저 끝났으면 `total` 이 더 커도 `[일부]` 가 아니라 `[참고]` 가 순위 수와 목록이 어긋난다고 알린다), 100위를 넘는 단지가 있으면 `[참고]` 로 알린다. 직방이 단지를 하나도 주지 않으면 `items` 가 `[]` 이고 `[참고]` 로 알린다. 직방시세(`estimated_*`)는 직방이 실거래를 분석한 추정값이지 실거래가가 아니다.
 
 ## 검색 명령 비교
 
@@ -890,19 +890,27 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 
 ## 출력 읽기
 
-아래는 실제 매물을 포함하지 않은 **주요 필드 발췌 예시**다. 전체 응답에는 다른 매물 필드와 `notes` 등이 추가된다.
+아래는 실제 매물을 포함하지 않은 **주요 필드 발췌 예시**다. 전체 응답에는 다른 매물 필드와 `notes` 등이 추가된다. 출력은 늘 `{"notes": [...], "result": {...}}` 이고 목록은 `result.items` 다 ([결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)).
 
 ```json
 {
-  "returned": 1,
-  "listings": [
-    {
-      "id": "store-123",
-      "trade_type": "월세",
-      "deposit_manwon": 3000,
-      "rent_manwon": 150
-    }
-  ]
+  "notes": [],
+  "result": {
+    "total": 1,
+    "total_approximate": false,
+    "returned": 1,
+    "limit": 15,
+    "has_more": false,
+    "next": null,
+    "items": [
+      {
+        "id": "store-123",
+        "trade_type": "월세",
+        "deposit_manwon": 3000,
+        "rent_manwon": 150
+      }
+    ]
+  }
 }
 ```
 
@@ -914,7 +922,7 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 | `complex_id` | `complex`·`search listings --complex`, 아파트는 `real-price`에도 전달 |
 | `pyeongs[].pyeong_id` | 아파트 평형 필터 `--pyeong` |
 | 아파트 매물 `pyeong_id` | `search listings --complex <단지> --pyeong`·`real-price <단지> --pyeong` (`pyeongs[].pyeong_id` 와 같은 번호) |
-| `returned` | 실제 반환 개수 |
+| `returned` | `items` 의 실제 반환 개수 |
 | `boundary` / `radius_km` | 동·지역 경계 검색 또는 반경 검색 범위 |
 | `notes` | 조회 범위·부족한 결과·정렬 등의 안내 |
 | `url` | 원 사이트에서 확인·문의 |
@@ -923,7 +931,7 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 
 덤 조회(호 정보·후기·임대인의 다른 방·건물 학군·건물 실거래·단지 학군·평형 정보·주변 단지 정보·단지 카드·원룸 목록에 섞인 오피스텔의 건물 ID·`--details` 의 매물 상세·시세 추이의 비교 후보·지역 정보의 거래량·평당가 추이·인구·세대·단지 랭킹 2쪽 이후)가 실패하면 그 값만 `null` 이고 명령은 성공하며 `notes` 의 `[실패]` 가 알린다. 안내는 무슨 일이 있었는지 → 무엇을 하면 되는지 → 모름이 된 칸과 확인할 곳 순서이고, 실패 이유마다 할 일이 다르다 (네이버·다방과 같은 꼴이다. 여러 건의 실패를 모으는 `--details` 의 매물 상세만 '매물 N건의 상세 … 를 받지 못해 목록 값만 넣었습니다: 이유' 꼴이고 이유를 고르는 기준은 같다). 요청 제한이면 기다릴 시간(몇 초 뒤 다시 시도)이, 직방이 요청을 거절했거나(4xx) 응답 형식이 바뀌었으면 'jibsa 업데이트가 필요할 수 있습니다' 가 (매일 감시가 이 문구로 고장을 잡는다), 서버 오류(5xx)·연결 실패면 '잠시 뒤 다시 시도하세요' 가 들어간다. 요청 제한·서버 오류·연결 실패는 잠깐의 실패라 업데이트 문구가 없다. 예외 없이 끝났어도 직방이 목록 자체를 주지 않았으면 같은 순서로 '직방이 … 를 주지 않았습니다' 와 업데이트 문구, 모름이 된 칸이 온다.
 
-직방이 목록 안에 빈 항목(null)을 보내면 그 항목을 빼고 읽고 `[제외]` 로 알린다 (안내 끝에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙고 매일 감시가 고장으로 잡는다). 직방은 빈 항목도 한 자리로 세므로 이어 받는 자리와 받은 수에 센다. 그 목록으로 계산한 값은 틀린 수를 내지 않고 `null`(모름)이다: 상가 `total`, 단기임대 `available`·`unavailable_periods`·`pet_allowed`·`host_other_listings`·`host_other_listing_count`, 실거래 `pyeong_name`, 원룸·빌라·오피스텔 `manage_cost_includes`·`manage_cost_excludes`, 아파트 `listing_kind` (각 명령 절에 있다).
+직방이 목록 안에 빈 항목(null)을 보내면 그 항목을 빼고 읽고 `[제외]` 로 알린다 (안내 끝에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙고 매일 감시가 고장으로 잡는다). 직방은 빈 항목도 한 자리로 세므로 이어 받는 자리와 받은 수에 센다. 아파트 매물 목록(`search listings apt`·`--complex apt-…`)은 `[제외] N건을 받아 중복·거래 불가·조건 불일치를 빼고 …` 의 N 에서 빈 항목을 뺀다 (빈 항목은 그 이유로 뺀 것이 아니다). 빈 항목만 빠졌고 더 받을 매물이 없으면 '이 N건이 전부입니다' 대신 '빈 항목을 빼고 받은 매물은 N건이고, 더 받을 매물은 없습니다' 로 알린다 (이어 받은 결과는 '이어 받은 매물'. 받은 게 없으면 '빈 항목을 빼면 받은 매물이 없고, …'). 그 목록으로 계산한 값은 틀린 수를 내지 않고 `null`(모름)이다: 오피스텔 건물 매물·단기임대 지도 핀 검색·상가·실거래의 `total` (원룸·빌라·오피스텔 검색의 `total` 은 처음부터 대략의 핀 수라 빈 항목이 섞여도 숫자다), 단기임대 `available`·`unavailable_periods`·`pet_allowed`·`host_other_listings`·`host_other_listing_count`, 실거래 `pyeong_name`, 원룸·빌라·오피스텔 `manage_cost_includes`·`manage_cost_excludes`, 아파트 `listing_kind` (각 명령 절에 있다).
 
 ## 요청 제한과 도움말
 

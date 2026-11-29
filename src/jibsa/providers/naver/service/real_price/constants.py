@@ -3,6 +3,10 @@
 from jibsa.core.notes import note
 
 
+# `--pages` 의 최대값 (CLI 옵션의 `max` 와 `[일부]` 안내가 함께 쓴다)
+MAX_REAL_PRICE_PAGES: int = 10
+
+
 # 실거래가 한 페이지 크기. 예전 엔드포인트(complex/pyeong/realPrice)와 같은 10건으로 둬 --pages 의 뜻을 유지한다
 REAL_PRICE_PAGE_SIZE: int = 10
 
@@ -40,12 +44,12 @@ AROUND_WEB_DEGREES_PER_PX: float = 360 / (256 * 2 ** 17)
 AROUND_ZOOM: int = 16
 
 
-# 네이버가 범위 안 주변 실거래를 이 수까지만 준다. 이만큼 받았으면 더 있을 수 있다
+# 네이버가 범위 안 주변 실거래를 이 수까지만 준다 (개수·쪽 인자가 없어 그 범위에서 더 받을 수 없다)
 AROUND_TRADES_LIMIT: int = 10
 
 
 NEARBY_TRADES_LIMIT_NOTE: str = note(
-    '일부',
+    '참고',
     f'네이버는 범위 안 거래를 {AROUND_TRADES_LIMIT}건까지만 줍니다 (고르는 기준은 확인하지 못했습니다). '
     '범위(--around-km)를 바꾸면 보이는 거래가 달라질 수 있습니다',
 )

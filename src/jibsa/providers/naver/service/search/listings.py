@@ -41,6 +41,7 @@ from jibsa.providers.naver.service.common.paging import (
     area_scope,
     boundary_filter,
     bounding_box,
+    has_more_results,
     pagination_notes,
     scan_null_items_notes,
     scan_pages,
@@ -173,19 +174,25 @@ def _search_listing_pages(
             ),
         ))
     notes += filter_notes
+    stalled = scan.stopped_short(resumed=start is not None)
+    # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
+    has_more = has_more_results(
+        total, limit, inspected, truncated=truncated, resumable=next_position is not None, resumed=start is not None,
+        stalled=stalled, exhausted=scan.exhausted,
+    )
     notes += pagination_notes(
         total, len(result), limit, inspected, truncated=truncated,
         excluded_reason=EXCLUDED_REASON if by_boundary else RADIUS_EXCLUDED_REASON,
         resumable=next_position is not None, resumed=start is not None,
         scope=area.scope, total_basis=area.total_basis, null_items=scan.null_items,
-        stalled=scan.stopped_short(resumed=start is not None), exhausted=scan.exhausted, narrow=area.narrow,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, narrow=area.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 매물')
     # 멈추면 커서가 None 이라 next_position 도 None 이다. has_more 는 true 이고 next 는 없다 (CLI 는 next_position 이 있을 때만 next 를 붙인다)
     return NaverListingsResult(
-        total=total, returned=len(result),
-        has_more=next_position is not None or scan.stopped_short(resumed=start is not None), next_position=next_position,
-        listings=result, notes=notes,
+        total=total, total_approximate=bool(area.total_basis), returned=len(result), limit=limit,
+        has_more=has_more, next_position=next_position,
+        items=result, notes=notes,
     )
 
 
@@ -281,4 +288,4 @@ def search_area(
         sort_type=sort_type, filter_notes=filter_notes, limit=limit, start=start,
     )
     # 결과의 안내 맨 뒤('이 N건이 전부입니다' 등) 앞에 둘 필요가 없어 끝에 붙인다
-    return result.model_copy(update={'notes': result.notes + group_sort_notes(sort_type, result.listings)})
+    return result.model_copy(update={'notes': result.notes + group_sort_notes(sort_type, result.items)})

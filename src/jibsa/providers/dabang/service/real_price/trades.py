@@ -8,6 +8,7 @@ from jibsa.core.listing import normalize_floor
 from jibsa.core.notes import (
     SAME_AREA_PYEONG_TRADES_NOTE,
     UPDATE_MAYBE_NEEDED,
+    more_hint,
     note,
     null_items_note,
 )
@@ -33,6 +34,7 @@ from jibsa.providers.dabang.service.real_price.common import (
 )
 from jibsa.providers.dabang.service.real_price.constants import (
     BUILDING_VIEW_LABELS,
+    REAL_PRICE_MAX_LIMIT,
     REAL_PRICE_MAX_PAGES,
     SEARCH_TYPE_BY_TRADE,
     TRADE_BY_PRICE_TYPE,
@@ -66,6 +68,8 @@ class _Collected(NamedTuple):
     has_more: bool
     unknown: int
     dropped: int
+    # 쪽 상한까지 받고 서버가 더 있다는데 limit 을 못 채운 채 멈췄다 (limit 을 늘려도 같은 자리에서 멈춘다)
+    capped: bool
 
 
 def period_months(years: int, today: datetime | None = None) -> tuple[str, str]:
@@ -79,6 +83,30 @@ def period_months(years: int, today: datetime | None = None) -> tuple[str, str]:
 def _unknown_trade_note(count: int) -> list[str]:
     """거래 유형을 모르는 줄을 뺀 안내. 다방 실거래는 SALE·LEASE·MONTHLY 셋뿐이다 (2026-10-25 실측: 단지 10곳 567건)."""
     return [note('제외', f'거래 유형을 읽지 못한 실거래 {count}건을 뺐습니다. {UPDATE_MAYBE_NEEDED}')] if count else []
+
+
+def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
+    """더 있는데 `limit` 에서 멈췄다는 [일부] 안내. 결과의 `has_more` 와 같은 값(`collected.has_more`)으로 정한다.
+
+    `--years 1` 은 가장 짧은 기간이라 기간을 좁히라고 하지 않는다 (2026-11-28 리뷰: 따를 수 없는 안내였다).
+    """
+    if not collected.has_more:
+        return []
+    if collected.capped:
+        # 쪽 상한에서 멈춘 것이라 --limit 을 늘려도 같은 자리에서 멈춘다 (2026-11-29 리뷰·재현: 쪽마다 빈 항목이 있으면 limit 199 가
+        # 4쪽 196건에서 멈췄는데 --limit 을 늘리라고 했다). 받은 줄은 거래 유형을 읽지 못해 뺀 줄도 센다
+        returned = len(collected.prices) + collected.unknown
+        next_step = '--years 기간을 좁혀 다시 찾으세요' if years > 1 else '나머지는 다방 웹에서 확인하세요'
+        return [note(
+            '일부',
+            f'다방이 쪽마다 {_page_size(limit)}건을 다 채워 주지 않아(빈 항목 포함) {REAL_PRICE_MAX_PAGES}쪽까지 {returned}건을 받고 '
+            f'멈췄습니다 (요청 {limit}건, 다방에 더 있음). {next_step}',
+        )]
+    hint = more_hint(limit, REAL_PRICE_MAX_LIMIT, '--years 기간' if years > 1 else None)
+    returned = len(collected.prices)
+    if collected.total is None:
+        return [note('일부', f'최근 계약 순으로 {returned}건까지 받았고 더 있습니다. {hint}')]
+    return [note('일부', f'실거래 {collected.total}건 중 최근 계약 순으로 {returned}건입니다. {hint}')]
 
 
 def _real_price(row: DabangRealPriceHistoryModel, *, area_kind: AreaKind = 'none') -> DabangRealPrice | None:
@@ -128,6 +156,7 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
     has_more = False
     received = unknown = dropped = 0
     page_size = _page_size(limit)
+    capped = False
     for page in range(1, REAL_PRICE_MAX_PAGES + 1):
         fetched = fetch(page, page_size)
         if fetched is None:
@@ -144,7 +173,10 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
         has_more = more_after(fetched.has_more, slots, cut=len(fetched.histories) - len(page_rows))
         if not fetched.has_more or not slots or received >= limit:
             break
-    return _Collected(prices, total, has_more, unknown, dropped)
+    else:
+        # break 없이 쪽 상한까지 왔다: 마지막 쪽에서도 서버가 더 있다고 했고 limit 도 못 채웠다
+        capped = True
+    return _Collected(prices, total, has_more, unknown, dropped, capped)
 
 
 def get_real_prices(
@@ -181,6 +213,7 @@ def get_real_prices(
     collected = _collect(fetch, limit)
     if collected.dropped:
         notes.append(null_items_note('다방 실거래', collected.dropped))
+    notes += _more_note(collected, limit, years)
     return DabangRealPriceResult(
         complex_id=complex_id,
         pyeong_id=space_seq,
@@ -188,9 +221,11 @@ def get_real_prices(
         start_month=_month(from_month),
         end_month=_month(to_month),
         total=collected.total,
+        total_approximate=False,
         returned=len(collected.prices),
+        limit=limit,
         has_more=collected.has_more,
-        trades=collected.prices,
+        items=collected.prices,
         url=COMPLEX_URL.format(complex_id),
         notes=notes + ([SAME_AREA_PYEONG_TRADES_NOTE] if collected.prices else []) + _unknown_trade_note(collected.unknown),
     )
@@ -320,6 +355,7 @@ def get_listing_real_prices(
     notes += scope_notes + _unknown_trade_note(collected.unknown)
     if collected.dropped:
         notes.append(null_items_note('다방 실거래', collected.dropped))
+    notes += _more_note(collected, limit, years)
     return DabangRealPriceResult(
         listing_id=listing_id,
         trade_tab=trade,
@@ -327,9 +363,11 @@ def get_listing_real_prices(
         end_month=_month(to_month),
         basis=basis,
         total=collected.total,
+        total_approximate=False,
         returned=len(collected.prices),
+        limit=limit,
         has_more=collected.has_more,
-        trades=collected.prices,
+        items=collected.prices,
         url=LISTING_URL.format(listing_id),
         notes=notes,
     )

@@ -245,7 +245,7 @@ def test_limits_state_dir_failure_is_json_error(
 def test_success_exit_zero_and_json_stdout(capsys: pytest.CaptureFixture[str]) -> None:
     assert run(['limits', '--compact']) == 0
     captured = capsys.readouterr()
-    assert json.loads(captured.out)['sources']
+    assert json.loads(captured.out)['result']['sources']
     assert captured.err == ''
 
 
@@ -254,9 +254,9 @@ def test_listing_output_hides_coordinates(capsys: pytest.CaptureFixture[str]) ->
     from jibsa.core.listing import Listing
 
     listing = Listing(source='zigbang', id='1', url='https://example.com/1', trade_type='월세', property_type='원룸', lat=37.0, lng=127.0)
-    emit({'listings': [listing.model_dump(mode='json', exclude_none=True)]}, pretty=False)
+    emit({'items': [listing.model_dump(mode='json', exclude_none=True)]}, pretty=False)
     payload = json.loads(capsys.readouterr().out)
-    assert 'lat' not in payload['listings'][0]
+    assert 'lat' not in payload['result']['items'][0]
 
 
 @pytest.mark.parametrize('command', ['zigbang search listings room', 'naver search listings'])
@@ -276,13 +276,33 @@ def test_one_coordinate_alone_is_rejected(
     assert error['message'] == '--lat 과 --lng 는 함께 주어야 합니다'
 
 
-def test_notes_come_first_and_vanish_when_empty(capsys: pytest.CaptureFixture[str]) -> None:
+def test_output_is_notes_and_result_even_without_notes(capsys: pytest.CaptureFixture[str]) -> None:
     from jibsa.cli.output import emit
 
     emit({'returned': 0}, pretty=False, notes=['안내'])
-    assert list(json.loads(capsys.readouterr().out)) == ['notes', 'returned']
+    assert json.loads(capsys.readouterr().out) == {'notes': ['[참고] 안내'], 'result': {'returned': 0}}
     emit({'returned': 0}, pretty=False, notes=[])
-    assert list(json.loads(capsys.readouterr().out)) == ['returned']
+    assert json.loads(capsys.readouterr().out) == {'notes': [], 'result': {'returned': 0}}
+
+
+def test_fields_keep_station_columns_and_page_fields_are_ordered(capsys: pytest.CaptureFixture[str]) -> None:
+    # 통근 검색 꼴: 바깥 페이지 items 가 역이고 역마다 items 가 매물이다. --fields 는 매물만 줄이고 역 칸은 남기며,
+    # 모든 페이지는 페이지 칸 여섯 → 나머지 칸 → items 순서다
+    from jibsa.cli.output import emit
+
+    def page(items: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
+        return {'items': items, **extra, 'next': None, 'has_more': False, 'limit': None, 'returned': len(items), 'total': len(items),
+                'total_approximate': False}
+
+    station = page([{'id': '1', 'rent_manwon': 50}], station_name='역삼역')
+    emit({'items': [station], 'region': '강남구', 'returned': 1, 'total': 1, 'limit': 5, 'has_more': False, 'next': None,
+          'total_approximate': False},
+         pretty=False, fields=['id'], head={'trade_type': '월세'})
+    result = json.loads(capsys.readouterr().out)['result']
+    assert list(result) == ['total', 'total_approximate', 'returned', 'limit', 'has_more', 'next', 'trade_type', 'region', 'items']
+    inner = result['items'][0]
+    assert list(inner) == ['total', 'total_approximate', 'returned', 'limit', 'has_more', 'next', 'station_name', 'items']
+    assert inner['items'] == [{'id': '1'}]
 
 
 def test_dropped_null_items_get_a_note_even_in_display_lists(
@@ -312,7 +332,7 @@ def test_dropped_null_items_get_a_note_even_in_display_lists(
 
     def notes_of_one_command() -> list[str]:
         assert run(['zigbang', 'listing', '1', '--pretty']) == 0
-        return json.loads(capsys.readouterr().out).get('notes', [])
+        return json.loads(capsys.readouterr().out)['notes']
 
     schools[:] = [None, school]
     assert notes_of_one_command() == [

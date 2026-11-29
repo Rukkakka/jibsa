@@ -5,9 +5,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.listing import Page
 from jibsa.providers.daangn.service.common.models import (
     DaangnNearbyListing,
 )
@@ -29,9 +27,11 @@ class DaangnStationListing(DaangnNearbyListing):
     ] = None
 
 
-class DaangnStationSearchResult(Result):
+class DaangnStationSearchResult(Page[DaangnStationListing]):
     """역 주변 매물 검색 결과.
 
+    `total`: 당근은 전체 수를 주지 않는다. 끝까지 받았고(더 없음·멈춤 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 받은 서로 다른 매물 수, 아니면 `null`. 이어 받기(`--next`)로 받은 결과는 앞 쪽 수를 몰라 `null`.
+    `items`: 당근 웹 역 주변 목록 순서 매물.
     `notes`: 조회 한도·제외 안내
     """
 
@@ -43,27 +43,17 @@ class DaangnStationSearchResult(Result):
         DaangnStation,
         Field(description='찾은 역 (검색 중심). 다른 검색의 region 과 같은 자리라 이름을 맞췄다')
     ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='조건에 맞는 매물이 더 있는지. 있으면 CLI 가 이어 받기 표(next)를 붙인다')
-    ]
     next_position: Annotated[
         dict[str, Any] | None,
         Field(exclude=True, description='이어 받을 위치 ({"after": 당근 커서, "region": 역의 동, "sidos": 찾은 시·도}). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        list[DaangnStationListing],
-        Field(description='당근 웹 역 주변 목록 순서 매물')
-    ]
 
 
-class DaangnUniversitySearchResult(Result):
+class DaangnUniversitySearchResult(Page[DaangnNearbyListing]):
     """대학 주변 매물 검색 결과 (웹 대학 페이지의 매물 목록).
 
+    `total`: 당근은 전체 수를 주지 않는다. 끝까지 받았고(더 없음·멈춤 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 받은 서로 다른 매물 수, 아니면 `null`. 이어 받기(`--next`)로 받은 결과는 앞 쪽 수를 몰라 `null`.
+    `items`: 웹 대학 페이지 목록 순서 매물 (대체로 가까운 순). distance_km 는 대학까지의 직선거리다.
     `notes`: 조회 한도·제외 안내
     """
 
@@ -75,19 +65,7 @@ class DaangnUniversitySearchResult(Result):
         DaangnUniversity,
         Field(description='찾은 대학 캠퍼스 (검색 중심). 다른 검색의 region 과 같은 자리라 이름을 맞췄다')
     ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='조건에 맞는 매물이 더 있는지. 있으면 CLI 가 이어 받기 표(next)를 붙인다')
-    ]
     next_position: Annotated[
         dict[str, Any] | None,
         Field(exclude=True, description='이어 받을 위치 ({"after": 당근 커서, "region": 대학이 있는 동, "sidos": 찾은 시·도}). 더 없으면 None')
     ] = None
-    listings: Annotated[
-        list[DaangnNearbyListing],
-        Field(description='웹 대학 페이지 목록 순서 매물 (대체로 가까운 순). distance_km 는 대학까지의 직선거리다')
-    ]

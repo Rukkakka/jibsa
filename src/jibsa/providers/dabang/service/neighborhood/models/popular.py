@@ -8,7 +8,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Result,
+    Page,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangListing,
@@ -29,8 +29,10 @@ class DabangRankedListing(DabangListing):
     ]
 
 
-class DabangPopularResult(Result):
+class DabangPopularResult(Page[SerializeAsAny[Listing]]):
     """동 안 인기 매물.
+
+    `total` 은 순위가 있는 매물 수 (고른 유형·거래 유형 안). `has_more` 는 순위가 더 있는지다.
 
     `notes`: 제외·일부 안내
     """
@@ -42,20 +44,4 @@ class DabangPopularResult(Result):
     region: Annotated[
         DabangPlace,
         Field(description='동')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='순위가 있는 매물 수 (고른 유형·거래 유형 안)')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='순위가 더 있는지')
-    ] = False
-    listings: Annotated[
-        list[SerializeAsAny[Listing]],
-        Field(description='선호도 높은 순 매물')
     ]

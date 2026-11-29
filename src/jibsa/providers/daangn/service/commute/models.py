@@ -7,7 +7,8 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    OptionalPage,
+    Page,
 )
 from jibsa.providers.daangn.service.common.models import (
     DaangnNearbyListing,
@@ -77,8 +78,13 @@ class DaangnCommuteLeg(BaseModel):
     ]
 
 
-class DaangnCommuteStationListings(BaseModel):
-    """역 하나의 매물. 같은 매물이 다른 역에도 포함될 수 있다."""
+class DaangnCommuteStationListings(OptionalPage[DaangnCommuteListing]):
+    """역 하나의 매물. 같은 매물이 다른 역에도 포함될 수 있다.
+
+    `total`: 당근은 전체 수를 주지 않는다. 그 역을 끝까지 받았고(더 없음·멈춤 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 역에서 받은 서로 다른 매물 수, 아니면 `null`. `limit`: 역마다 거는 `--limit`. `has_more`: 이 역에 조건에 맞는 매물이 더 있는지.
+    당근이 이 역의 매물 목록을 주지 않았으면 null (모름).
+    `items`: 이 역 주변 매물 (당근이 준 순서). 당근이 이 역의 매물 목록을 주지 않으면 null (빈 목록 []과 다르다. 모름이다).
+    """
 
     model_config = ConfigDict(
         extra='forbid',
@@ -111,19 +117,15 @@ class DaangnCommuteStationListings(BaseModel):
         int,
         Field(description='이 역에서 받은 매물 수 (조회 예산에 센 수, 제외 전)')
     ]
-    returned: Annotated[
-        int,
-        Field(description='이 역에서 반환한 매물 수')
-    ]
-    listings: Annotated[
-        list[DaangnCommuteListing] | None,
-        Field(description='이 역 주변 매물 (당근이 준 순서). 당근이 이 역의 매물 목록을 주지 않으면 null (빈 목록 []과 다르다. 모름이다)')
-    ]
 
 
-class DaangnCommuteResult(Result):
+class DaangnCommuteResult(Page[DaangnCommuteStationListings]):
     """출퇴근 검색 결과.
 
+    `total`: 지하철 시간 상한 안에서 조건에 맞는 매물이 있는 역 수 (당근은 그런 역만 준다. 회사 역은 들지 않는다). 당근이 역 목록에 빈
+    항목을 줘 빼고 읽었으면 null. `returned`: 돌려준 역 수. `limit`: null (`--limit` 은 역마다 걸린다). `has_more`: 갈 수 있는 역이
+    찾아본 역(가까운 몇 곳)보다 많은지.
+    `items`: 찾아본 역마다의 매물 (지하철 시간 짧은 순).
     `notes`: 찾아본 역 범위·조회 한도·제외 안내. CLI 가 결과 위에 붙인다
     """
 
@@ -139,13 +141,9 @@ class DaangnCommuteResult(Result):
         int,
         Field(description='타는 역에서 회사 역까지 지하철 시간 상한 (분)')
     ]
-    reachable_station_count: Annotated[
+    listing_count: Annotated[
         int,
-        Field(description='지하철 시간 상한 안에서 조건에 맞는 매물이 있는 역 수 (당근은 그런 역만 준다. stations 와 같은 기준, 회사 역은 들지 않는다)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='역별 반환 건수의 합 (역 사이 중복 포함)')
+        Field(description='역마다 돌려준 매물 수의 합 (역 사이 중복 포함)')
     ]
     listings: Annotated[
         list[DaangnCommuteListing],
@@ -155,7 +153,3 @@ class DaangnCommuteResult(Result):
         int,
         Field(description='역 사이 중복을 뺀 매물 수')
     ] = 0
-    stations: Annotated[
-        list[DaangnCommuteStationListings],
-        Field(description='찾아본 역마다의 매물 (지하철 시간 짧은 순)')
-    ] = []

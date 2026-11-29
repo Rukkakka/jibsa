@@ -38,12 +38,12 @@ from jibsa.core.errors import JibsaError
 from jibsa.core.geo import in_korea
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
+    PAGE_FIELDS,
     SHARED_TRADE_TYPES,
     SITE_NAMES,
     Listing,
     Result,
     collected_notes,
-    insert_after,
     listing_field_names,
 )
 from jibsa.core.notes import (
@@ -205,7 +205,7 @@ def check_fields(values: list[str] | None) -> list[str] | None:
             f"매물에 없는 필드입니다: {', '.join(unknown)}",
             '--fields',
             '결과 JSON 의 매물 키 이름을 그대로 쓰세요 (예: --fields id,trade_type,deposit_manwon,rent_manwon,area_m2,floor,address,url). '
-            '결과 맨 위 키(notes·total·has_more·next 등)는 --fields 로 거르지 않습니다',
+            'notes 와 결과의 total·has_more·next 같은 칸은 --fields 로 거르지 않습니다',
         )
     return fields
 
@@ -323,14 +323,37 @@ def yearly_rent_note(payload: Any) -> str | None:
     )
 
 
+def _is_page(value: Any) -> bool:
+    """페이지 결과 dict 인지 (`PAGE_FIELDS` 여섯 칸과 `items` 를 모두 키로 가진 dict). 통근 검색은 역마다 안쪽에도 있다."""
+    return isinstance(value, dict) and 'items' in value and all(name in value for name in PAGE_FIELDS)
+
+
+def _order_pages(value: Any) -> Any:
+    """결과 안의 모든 페이지 dict 를 '페이지 칸 여섯 → 나머지 칸(원래 순서) → items' 순서로 다시 세운다 (안쪽까지)."""
+    if isinstance(value, dict):
+        ordered = {key: _order_pages(sub) for key, sub in value.items()}
+        if not _is_page(value):
+            return ordered
+        return {
+            **{name: ordered[name] for name in PAGE_FIELDS},
+            **{key: sub for key, sub in ordered.items() if key not in PAGE_FIELDS and key != 'items'},
+            'items': ordered['items'],
+        }
+    if isinstance(value, list):
+        return [_order_pages(item) for item in value]
+    return value
+
+
 def _select_fields(value: Any, fields: frozenset[str]) -> Any:
-    """`listings` 목록(통근 검색은 역마다의 `listings`)의 매물에서 고른 필드만 남긴다. 결과 머리(total·notes 등)는 그대로."""
+    """`items` 목록(통근 검색은 역마다의 `items`)의 매물에서 고른 필드만 남긴다. 원소가 페이지 dict(통근 검색의 역)면 거르지 않고 그 안으로 들어간다. 결과 머리(total·notes 등)는 그대로."""
     if isinstance(value, dict):
         return {
             key: [
-                {name: field for name, field in item.items() if name in fields} if isinstance(item, dict) else item
+                _select_fields(item, fields) if _is_page(item)
+                else {name: field for name, field in item.items() if name in fields} if isinstance(item, dict)
+                else item
                 for item in sub
-            ] if key == 'listings' and isinstance(sub, list) else _select_fields(sub, fields)
+            ] if key == 'items' and isinstance(sub, list) else _select_fields(sub, fields)
             for key, sub in value.items()
         }
     if isinstance(value, list):
@@ -339,21 +362,22 @@ def _select_fields(value: Any, fields: frozenset[str]) -> Any:
 
 
 def emit(
-    data: BaseModel | list[BaseModel] | dict[str, Any],
+    data: BaseModel | dict[str, Any],
     pretty: bool | None = None,
     notes: list[str] | None = None,
     next_token: str | None = None,
     fields: list[str] | None = None,
     head: dict[str, Any] | None = None,
 ) -> None:
-    """결과를 JSON 으로 stdout 에 쓴다.
+    """결과를 `{"notes": [...], "result": {...}}` 틀 하나로 stdout 에 쓴다.
 
-    값을 모르는 필드는 `null` 로 남기고, 매물에 해당 없는 필드는 `Listing` 이
-    키째 뺀다 (`Listing.not_applicable_fields`). `notes` 가 있으면 맨 앞에 붙이고,
-    없으면 키를 뺀다 (모호하거나 넓은 지역 안내 등). `next_token`(이어 받기 표, `jibsa.cli.paging`)이 있으면
-    `has_more` 바로 뒤에 `next` 로 붙이고, 없으면 키를 뺀다. `fields`(`--fields`)를 주면 매물마다 그 필드와
-    늘 내는 필드(`ALWAYS_FIELDS`)만 남긴다. `data` 가 `Result` 면 그 `notes` 를 넘겨받은 `notes` 뒤에 붙인다. 지역·범위처럼 결과 모델에 없는 칸을 출력 맨 앞에 붙일 때는 결과를
-    dict 로 풀지 말고 `head` 로 준다 (dict 로 풀면 결과의 `notes` 와 매물 모델을 알 수 없다).
+    `notes` 는 안내가 없어도 `[]` 로 늘 있고, `result` 는 `data`(모델이나 dict)의 칸이다. 목록 결과(`Page`·`OptionalPage`)는
+    페이지 칸 여섯(`PAGE_FIELDS`) → `head` 와 그 명령의 다른 칸 → `items` 순서로 세운다 (안쪽 페이지도 같다). 값을 모르는
+    필드는 `null` 로 남기고, 매물에 해당 없는 필드는 `Listing` 이 키째 뺀다 (`Listing.not_applicable_fields`).
+    `next_token`(이어 받기 표, `jibsa.cli.paging`)이 있으면 `result` 의 `next` 로 넣고, 없으면 모델이 든 `next: null` 그대로다.
+    `fields`(`--fields`)를 주면 매물마다 그 필드와 늘 내는 필드(`ALWAYS_FIELDS`)만 남긴다. `data` 가 `Result` 면 그
+    `notes` 를 넘겨받은 `notes` 뒤에 붙인다. 지역·범위처럼 결과 모델에 없는 칸을 결과 앞(목록이면 페이지 칸 바로 뒤)에 붙일 때는
+    결과를 dict 로 풀지 말고 `head` 로 준다 (dict 로 풀면 결과의 `notes` 와 매물 모델을 알 수 없다).
     출력에 연세(`yearly_rent_manwon`)나 1억 이상 금액이 있으면 그 값으로 만든 읽는 법(`yearly_rent_note`·`manwon_note`)을
     `notes` 끝에 붙인다. 출력 날짜 칸에서 읽지 못한 날짜가 있으면 칸마다 `[참고]` 한 줄을 붙인다 (`unread_date_notes`).
     명령이 응답에서 빈 항목을 뺐는데 `notes` 에 빈 항목 안내가 없으면 공통 안내도 붙인다.
@@ -361,14 +385,8 @@ def emit(
     # 결과의 안내는 명령이 넘긴 안내 뒤에 붙인다 (명령마다 `notes=… + result.notes` 로 넘기던 순서)
     if isinstance(data, Result):
         notes = [*(notes or []), *data.notes]
-    if isinstance(data, BaseModel):
-        payload: Any = data.model_dump(mode='json')
-    elif isinstance(data, list):
-        payload = [item.model_dump(mode='json') for item in data]
-    else:
-        payload = data
-    if head and isinstance(payload, dict):
-        payload = {**head, **payload}
+    # 새 dict 로 만든다 (`next` 를 넣어도 명령이 넘긴 dict 는 그대로)
+    payload: dict[str, Any] = {**(head or {}), **(data.model_dump(mode='json') if isinstance(data, BaseModel) else data)}
     if fields:
         payload = _select_fields(payload, frozenset(fields) | ALWAYS_FIELDS)
         if missing := missing_fields_note(data, fields):
@@ -383,13 +401,9 @@ def emit(
     # `--fields` 로 고르지 않은 날짜 칸의 안내는 뺀다
     if site is not None and (collected := collected_notes(site, notes or [], frozenset(fields) if fields else None)):
         notes = [*(notes or []), *collected]
-    if not isinstance(payload, dict) and notes:
-        payload = {'items': payload}
-    if next_token is not None and isinstance(payload, dict):
-        payload = insert_after(payload, 'has_more', 'next', next_token)
-    if notes:
-        payload = {'notes': tagged_notes(notes), **payload}
-    typer.echo(_dumps(_tidy_numbers(payload), pretty))
+    if next_token is not None:
+        payload['next'] = next_token
+    typer.echo(_dumps(_tidy_numbers({'notes': tagged_notes(notes or []), 'result': _order_pages(payload)}), pretty))
 
 
 def emit_error(code: str, message: str, hint: str | None = None, /, details: dict[str, Any] | None = None, **extra: Any) -> None:

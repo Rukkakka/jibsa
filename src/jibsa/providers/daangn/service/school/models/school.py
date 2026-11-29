@@ -6,9 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.listing import OptionalPage
 from jibsa.providers.daangn.service.common.models import DaangnRegionComplex
 
 from typing import Annotated
@@ -63,9 +61,14 @@ class DaangnSchool(BaseModel):
     ] = None
 
 
-class DaangnSchoolResult(Result):
+class DaangnSchoolResult(OptionalPage[DaangnRegionComplex]):
     """학교 정보와 배정 단지.
 
+    `total`: 조건에 맞는 배정 단지 수 (limit 적용 전. 당근이 단지 ID 를 주지 않아 items 에서 뺀 단지도 센다). 당근이 배정 단지를
+    주지 않았거나 빈 항목을 줬거나, 단지 유형·세대수를 몰라 조건을 확인할 수 없는 단지가 있으면 null (모름).
+    `has_more`: 배정 단지가 limit 보다 많아 잘랐는지. 당근이 배정 단지를 주지 않았으면 null (모름).
+    `items`: 배정 단지 (당근 웹 학교 화면과 같은 순서). recent_trades 는 최근 매매 1건이다. 배정 단지가 없으면 [], 당근이 배정 단지를
+    주지 않았으면 null (모름).
     `notes`: 배정 단지 안내 (중·고등학교, 정보 없음, 조건·limit 으로 줄임, 조건을 확인할 수 없어 뺀 단지). CLI 가 결과 위에 붙인다
     """
 
@@ -76,18 +79,6 @@ class DaangnSchoolResult(Result):
     school: Annotated[
         DaangnSchool,
         Field(description='학교')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='조건에 맞는 배정 단지 수 (limit 적용 전. 당근이 단지 ID 를 주지 않아 complexes 에서 뺀 단지도 센다). 당근이 배정 단지를 주지 않았거나 빈 항목을 줬거나, 단지 유형·세대수를 몰라 조건을 확인할 수 없는 단지가 있으면 null (모름)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    complexes: Annotated[
-        list[DaangnRegionComplex] | None,
-        Field(description='배정 단지 (당근 웹 학교 화면과 같은 순서). recent_trades 는 최근 매매 1건이다. 배정 단지가 없으면 [], 당근이 배정 단지를 주지 않았으면 null (모름)')
     ]
     url: Annotated[
         str,

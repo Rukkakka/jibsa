@@ -45,6 +45,7 @@ from jibsa.providers.daangn.service.common.response import (
     cursor_stopped_note,
     next_cursor,
     stalled_page,
+    unpaged_note,
     unwrap_graphql,
 )
 from jibsa.providers.daangn.service.complex.constants import (
@@ -152,14 +153,17 @@ def list_region_complexes(
         )
         return unwrap_graphql(response, response.data.complex_by_cluster_id if response.data else None, '지역 단지 목록', conditions=filtered)
 
-    complexes, has_more = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='지역·단지 유형·세대수·가격 조건')
+    complexes, has_more, total = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='지역·단지 유형·세대수·가격 조건')
     return DaangnRegionComplexesResult(
         region=region,
         trade_type=trade_type,
         sort=sort,
+        total=total,
+        total_approximate=False,
         returned=len(complexes),
+        limit=limit,
         has_more=has_more,
-        complexes=complexes,
+        items=complexes,
         notes=notes,
     )
 
@@ -182,10 +186,11 @@ def _collect_complexes(
     notes: list[str],
     *,
     narrow: str,
-) -> tuple[list[DaangnRegionComplex], bool]:
+) -> tuple[list[DaangnRegionComplex], bool | None, int | None]:
     """단지 목록을 50곳씩 `limit` 곳까지 커서로 이어 받는다. 동·구 클러스터 목록과 지도 범위 목록이 함께 쓴다.
 
     받은 수로 예산을 세고 같은 단지는 한 번만 넣는다. 커서가 멈추면(`stalled_page`·`next_cursor`) 받은 것만 주고 알린다.
+    당근은 전체 수를 주지 않아, 끝까지 받았고 빈 항목을 빼지 않았을 때만 받은 수(ID 없어 뺀 단지 포함)를 전체 수로 낸다.
 
     Args:
         fetch: (받을 수, 커서) → 한 쪽.
@@ -196,7 +201,7 @@ def _collect_complexes(
         narrow: 더 남았을 때 좁히라고 권할 조건 (`more_hint`).
 
     Returns:
-        (단지, 더 있는지).
+        (단지, 더 있는지, 전체 수). 더 있는지는 첫 쪽 페이지 정보가 없었으면 None(모름). 전체 수는 끝까지 받지 못했거나 빈 항목을 빼고 읽었거나 첫 쪽 페이지 정보가 없었으면 전체 수는 None.
     """
     complexes: list[DaangnRegionComplex] = []
     seen: set[str] = set()
@@ -206,10 +211,14 @@ def _collect_complexes(
     inspected = 0
     # 서버는 빈 edge(null)도 한 자리로 세므로 빼고 읽은 수를 받은 자리에 더한다
     null_edges = 0
+    # edge 는 있는데 node 가 null 인 수. 같은 빈 항목이라 안내와 전체 수에서 null_edges 와 함께 센다
+    empty_nodes = 0
     # 당근이 단지 ID 를 주지 않아 뺀 단지 수. 받은 수(inspected)에는 세어 예산은 그대로다
     no_id_count = 0
-    has_more = False
+    has_more: bool | None = False
     stopped = False
+    # 마지막으로 받은 쪽의 페이지 정보가 없었는지. 이어 받은 쪽은 stalled_page 가 먼저 잡아 멈추므로 첫 쪽만 해당한다
+    unpaged = False
     while inspected < limit:
         connection = fetch(min(COMPLEX_PAGE_SIZE, limit - inspected), after)
         if stalled_page(connection.page_info, after):
@@ -218,6 +227,7 @@ def _collect_complexes(
         null_edges += connection.null_items('edges')
         inspected += len(connection.edges) + connection.null_items('edges')
         nodes = [edge.node for edge in connection.edges if edge.node]
+        empty_nodes += len(connection.edges) - len(nodes)
         for node in nodes:
             if node.original_id is None:
                 no_id_count += 1
@@ -229,6 +239,7 @@ def _collect_complexes(
                 complexes.append(complex_)
                 held[complex_.complex_id] = dates
         page_info = connection.page_info
+        unpaged = page_info is None
         has_more = bool(page_info and page_info.has_next_page)
         if inspected >= limit or not has_more:
             break
@@ -240,7 +251,11 @@ def _collect_complexes(
             break
         after = cursor
     # 서버가 first 보다 많이 주면 자른 만큼을 '더 있음' 으로 센다 (COMPLEX_PAGE_SIZE 주석)
-    has_more = has_more or len(complexes) > limit
+    # 첫 쪽의 페이지 정보가 없었으면 서버가 끝이라고 한 것이 아니라 모르는 것이다 (2026-11-28 리뷰)
+    if len(complexes) > limit:
+        has_more = True
+    elif unpaged:
+        has_more = None
     complexes = complexes[:limit]
     for complex_ in complexes:
         keep_unread_dates(held[complex_.complex_id])
@@ -250,14 +265,19 @@ def _collect_complexes(
         # 멈추지 않고 더 남았으면 --limit 에 닿은 것이다 (루프는 inspected >= limit 일 때만 has_more 를 남기고 끝난다).
         # 같은 단지가 두 번 오면 한 번만 넣어 limit 보다 적을 수 있어, 숫자는 보여 준 수로 쓴다
         notes.append(note('일부', f'단지가 더 있어 앞 {len(complexes)}곳만 보여 줍니다. ' + more_hint(limit, COMPLEX_LIST_MAX_LIMIT, narrow)))
+    elif has_more is None:
+        notes.append(unpaged_note('단지 목록', f'{len(complexes)}곳'))
     if no_id_count:
         notes.append(note('제외', f'당근이 단지 ID 를 주지 않은 {no_id_count}곳은 뺐습니다'))
-    if null_edges:
-        notes.append(null_items_note('당근 지역 단지', null_edges))
+    if null_edges or empty_nodes:
+        notes.append(null_items_note('당근 지역 단지', null_edges + empty_nodes, ('total',)))
     if sort.startswith('입주'):
         notes.append(MOVE_IN_SORT_NOTE)
     notes += complex_list_notes(complexes)
-    return complexes, has_more
+    # 끝까지 받았고(더 없음·멈춤 없음) 빈 항목도 없고 첫 쪽 페이지 정보가 있을 때만 받은 서로 다른 단지 수가 전체 수다
+    # (첫 쪽 페이지 정보가 없으면 서버가 끝이라고 한 것이 아니라 알 수 없어 끝낸 것이라 모름)
+    total = None if has_more or stopped or null_edges or empty_nodes or unpaged else len(seen) + no_id_count
+    return complexes, has_more, total
 
 
 def list_bounds_complexes(
@@ -304,7 +324,7 @@ def list_bounds_complexes(
         )
         return unwrap_graphql(response, response.data.search_complexes if response.data else None, '지도 범위 단지 목록', conditions=filtered)
 
-    complexes, has_more = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='범위(--zoom)·단지 유형·세대수·가격 조건')
+    complexes, has_more, total = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='범위(--zoom)·단지 유형·세대수·가격 조건')
     # 동 이름은 결과 표시에만 쓰여 못 찾아도 단지는 보여 준다. 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이 되면 첫 화면 실패를 삼킨다).
     # 단지가 없어도 찾는다. null 은 '모름' 이라 찾지 않고 null 을 주면 당근이 위치를 못 찾은 것으로 읽힌다 (2026-11-12 리뷰·실측:
     # 역삼동 좌표 세대수 99999 이상 0곳에 region null. 매물 지도 검색과 같다)
@@ -316,8 +336,11 @@ def list_bounds_complexes(
         height_km=height_km,
         trade_type=trade_type,
         sort=sort,
+        total=total,
+        total_approximate=False,
         returned=len(complexes),
+        limit=limit,
         has_more=has_more,
-        complexes=complexes,
+        items=complexes,
         notes=notes,
     )

@@ -51,7 +51,7 @@ providers/<source>/
   감시가 그런 응답을 고장으로 알린다. 목록을 그대로 보여 주기만 하면 뺀 것만으로 값이 틀리지 않아 `null_items` 를 보지 않아도 되고 자리별 안내도 만들지 않아도 된다: 명령 하나 동안 뺀 수는 `core.schema` 가 합으로 모으고(`reset_null_item_tally`·`add_null_item_tally`·`null_item_tally`, 기반 모델의 검증기와 루트 목록 모델 `DabangRootListModel` 이 더한다. 집계는 `handle_errors` 가 명령 시작에, 정문 함수는 `with_notes` 가 부를 때마다 0 으로 돌린다), `emit`(정문 함수는 `with_notes` 가 결과 `notes` 에)이 그 합이 0 보다 큰데 결과 `notes` 에 빈 항목 안내가 없으면 어느 목록인지 말하지 않는 공통 안내(`null_items_total_note`) 한 줄을 붙인다. 소스가 `null_items_note` 로 자리별 안내를 이미 붙였으면 공통 안내는 붙지 않는다.
 - service 결과 모델(`ZigbangSearchResult`, `NaverComplexSummary`, `<Source>ListingDetail` 등)은
   CLI 출력용이므로 그 기능의 service 모듈에 두고 `extra='forbid'` 로 만든다. 명령이 돌려주는 결과 모델은 `BaseModel` 이 아니라
-  `core.listing.Result` 를 물려받는다 ([Service 함수](#service-함수)). `Result` 에는 `extra='forbid'` 가 없어 모델마다 `model_config` 에 둔다.
+  `core.listing.Result`(목록 결과는 그 자식 `Page`·`OptionalPage`)를 물려받는다 ([Service 함수](#service-함수)). `Result` 에는 `extra='forbid'` 가 없어 모델마다 `model_config` 에 둔다.
 - HTML 파싱처럼 소스 고유의 응답 처리 단계가 있으면 `api/` 안의 별도 모듈로 뺀다 (당근의 `api/relay.py`, `api/parser.py`).
 - import 는 `service` → `api` 한 방향이다. `api/` 는 소스 API 를 그대로 옮긴 아래층이라 service·CLI 를 모른다.
 
@@ -236,8 +236,8 @@ def run_request_items_onerooms_v1(
 - 소스 응답을 `Listing` / `ListingDetail` (또는 그 서브클래스 `<Source>ListingDetail`) 로 바꾼다.
   금액은 만원(`won_to_manwon`), 날짜는 `read_date`(못 읽으면 `null` + `[참고]`, `output-contract.md` 의 금액·단위 날짜 규칙), 면적 평은 `m2_to_pyeong`,
   주소는 `join_address`. 본문(매물 설명)은 옮기지 않는다 (`output-contract.md` 의 내보내지 않는 정보).
-- 명령이 돌려주는 결과 모델은 `core.listing.Result` 를 물려받고(`ListingDetail` 도 `Result` 다) `notes` 를 따로 정의하지 않는다.
-  `notes` 는 출력 JSON 의 칸이 아니라 `emit` 이 결과 맨 위 `notes` 로 붙이는 안내다. 어떤 안내가 들어가는지는 모델 docstring 끝의 `` `notes`: `` 문단에 적는다.
+- 명령이 돌려주는 결과 모델은 `core.listing.Result` 를 물려받고(`ListingDetail` 도 `Result` 다) `notes` 를 따로 정의하지 않는다. **목록을 돌려주는 결과 모델은 `Result` 대신 `Page[원소]`(소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`)를 물려받고** `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`·`items` 를 자기 클래스에서 다시 선언하지 않는다. 원소가 `SerializeAsAny[...]` 면 그대로 타입 인자로 준다. 칸 순서(페이지 칸 여섯 → 그 명령의 다른 칸 → `items`)는 모델이 아니라 `emit` 이 맞춘다 ([결과 틀](output-contract.md#결과-틀)). 서비스는 결과를 만들 때 `total_approximate=`(`total` 이 대략의 수일 때만 `True`, 기본값이 없다)·`limit=`(`--limit` 이 없으면 `None`)과 `items=` 를 넘기고, `has_more` 는 `[일부]` 안내와 같은 값을 한 곳에서 구해 둘이 같이 쓴다.
+  `notes` 는 결과(`result`)의 칸이 아니라 `emit` 이 맨 위 `notes` 로 붙이는 안내다. 어떤 안내가 들어가는지는 모델 docstring 끝의 `` `notes`: `` 문단에 적는다.
   `emit` 은 결과의 `notes` 를 명령이 넘긴 `notes`(CLI 가 만든 안내) 뒤에 스스로 붙인다. 결과 앞에 모델에 없는 칸(지역·범위·단지 번호)을 붙일 때는 결과를 dict 로 풀지 않고
   `emit(result, …, head={…})` 로 준다. 결과 둘을 한 JSON 으로 합치는 곳(네이버 `school --complexes`)만 두 결과의 `notes` 를 넘긴다.
 - **만료 판정은 service 에서 한다.** 목록은 거래 불가 매물을 건너뛰고, 상세는

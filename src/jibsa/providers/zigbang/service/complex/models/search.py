@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.providers.zigbang.service.complex.constants import (
     ZigbangComplexPlaceType,
@@ -279,8 +279,12 @@ class ZigbangSchoolInfo(BaseModel):
         return data
 
 
-class ZigbangPlaceComplexesResult(Result):
+class ZigbangPlaceComplexesResult(Page[ZigbangPlaceComplex]):
     """역·학교·동·구 주변 아파트 단지 목록 (직방 웹 목록 --order 탭의 단지와 순서).
+
+    `total` 은 고른 목록(--order)의 단지 수다 (limit 적용 전). 역은 역에서 1.5km 안이다. 최근입주·시세급변동은 그 조건에 든 단지만 담아
+    그 곳의 전체 단지 수가 아니다. 직방이 주지 않으면 null 이다.
+    `has_more` 는 받지 않은 단지가 남았는지다 (이어 받기는 없다). 직방이 --limit 보다 적게 줬으면 단지 수가 더 커도 false 다.
 
     `notes`: 어느 웹 목록인지·일부만 보여 준다는 안내. CLI 가 결과 위에 붙인다
     """
@@ -301,27 +305,6 @@ class ZigbangPlaceComplexesResult(Result):
         str | None,
         Field(description='찾은 곳의 주소')
     ] = None
-    total: Annotated[
-        int | None,
-        Field(
-            description=(
-                '고른 목록(--order)의 단지 수 (limit 적용 전). 역은 역에서 1.5km 안이다. 최근입주·시세급변동은 그 조건에 든 단지만 담아 '
-                '그 곳의 전체 단지 수가 아니다. 직방이 주지 않으면 모름(null)'
-            )
-        )
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 단지 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='받지 않은 단지가 남았는지 (이어 받기는 없다. --limit 으로). 직방이 --limit 보다 적게 줬으면 단지 수가 더 커도 false')
-    ]
-    complexes: Annotated[
-        list[ZigbangPlaceComplex],
-        Field(description='직방 웹 목록(--order 탭)의 단지. 그 탭의 순서 그대로다')
-    ]
     school: Annotated[
         ZigbangSchoolInfo | None,
         Field(description='학교 정보 (직방 웹 학교 화면). 학교가 아닌 곳에는 키가 없다')

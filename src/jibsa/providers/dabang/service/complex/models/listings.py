@@ -6,7 +6,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.providers.dabang.service.common.models import (
     DabangListing,
@@ -20,8 +20,10 @@ from typing import (
 )
 
 
-class DabangComplexListingsResult(Result):
+class DabangComplexListingsResult(Page[DabangListing]):
     """단지 하나의 매물.
+
+    `total` 은 조건에 맞는 매물 수 (limit 적용 전). `has_more` 는 더 받을 매물이 있는지다.
 
     `notes`: 평형·제외·일부 안내
     """
@@ -46,19 +48,3 @@ class DabangComplexListingsResult(Result):
         str,
         Field(description="매물 순서 (다방 웹 단지 매물 정렬: '랭킹순'·'최신순'·'높은가격순'·'낮은가격순'·'면적넓은순'·'면적좁은순')")
     ] = DEFAULT_COMPLEX_SORT
-    total: Annotated[
-        int | None,
-        Field(description='조건에 맞는 매물 수 (limit 적용 전)')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='더 받을 매물이 있는지')
-    ] = False
-    listings: Annotated[
-        list[DabangListing],
-        Field(description='sort 순서 그대로의 매물 (다방이 정렬한 순서)')
-    ]

@@ -8,7 +8,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     AmountRange,
-    Result,
+    Page,
 )
 
 from typing import (
@@ -61,8 +61,11 @@ class NaverRedevelopmentArea(BaseModel):
     ]
 
 
-class NaverRedevelopmentAreasResult(Result):
+class NaverRedevelopmentAreasResult(Page[NaverRedevelopmentArea]):
     """지역 재개발 구역 목록.
+
+    `total` 은 서버 집계 구역 수 (동·시·군·구면 그 경계 안, 반경이면 반경을 감싸는 지도 범위 안. limit 적용 전).
+    `items` 는 구역 (네이버 정렬 순서).
 
     `notes`: 일부만 보여 준다는 안내 등
     """
@@ -70,16 +73,3 @@ class NaverRedevelopmentAreasResult(Result):
     model_config = ConfigDict(
         extra='forbid',
     )
-
-    total: Annotated[
-        int,
-        Field(description='서버 집계 구역 수 (동·시·군·구면 그 경계 안, 반경이면 반경을 감싸는 지도 범위 안. limit 적용 전)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 구역 수')
-    ]
-    areas: Annotated[
-        list[NaverRedevelopmentArea],
-        Field(description='구역 (네이버 정렬 순서)')
-    ]

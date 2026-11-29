@@ -242,8 +242,7 @@ def search_store_listings(
     업종 조건을 걸면 직방이 그 업종과 무관한 범위 안 공실을 '이 지역 비어있는 상가' 묶음으로 따로 주는데, 웹 지도 목록처럼
     업종 매물 뒤에 그 묶음을 잇는다 (`HomeStoreListScreenModel`: 칸마다 일반 ID 를 앞에, 공실 ID 를 뒤에 이어 요약을
     받는다). 공실 묶음에서 온 줄은 `vacant_section` 이 true 다. 두 묶음에 같은 ID 가 있으면 앞 것만 둔다.
-    위치 묶음 목록에 빈 항목(null)이 섞여 오면 빼고 읽되 그 묶음의 매물을 몰라 `total` 은 null 이고, 묶음 안 위치 목록의 빈 항목은
-    `[제외]` 로만 알린다.
+    위치 묶음 목록이나 묶음 안 위치 목록에 빈 항목(null)이 섞여 오면 빼고 읽되 그 매물을 몰라 `total` 은 null 이고 `[제외]` 로 알린다.
 
     Raises:
         JibsaError: `dongs` 에 법정동 코드가 없는 동이 있을 때 (`store_region_codes`).
@@ -277,8 +276,7 @@ def search_store_listings(
             area_max_m2=conditions.area_max_m2,
         )
     )
-    # 위치 묶음(섹션)에서 빈 항목(null)을 뺐으면 그 묶음의 매물을 몰라 전체 수(total)를 알 수 없다. 묶음 안 위치 목록에서 뺀 빈 항목은
-    # 그 매물이 목록에서 빠졌을 수 있다고만 알린다
+    # 위치 묶음(섹션)이나 묶음 안 위치 목록에서 빈 항목(null)을 뺐으면 그 매물을 몰라 전체 수(total)를 알 수 없다
     dropped_sections = response.null_items('sections')
     dropped_locations = sum(section.null_items('item_locations') for section in response.sections)
     # 직방 목록 순서대로 매물 ID → 좌표
@@ -363,7 +361,7 @@ def search_store_listings(
     cut = listings[limit:]
     listings = listings[:limit]
     pin_count = len(pins)
-    total: int | None = None if dropped_sections else pin_count
+    total: int | None = None if dropped_sections or dropped_locations else pin_count
     has_more = inspected < pin_count or bool(cut)
     area = '지역' if dongs else '반경'
     # 공실 줄은 업종과 상관없어 업종 조건으로 줄지 않는다. 공실 묶음이 있으면 업종 조건은 권하지 않는다
@@ -419,18 +417,20 @@ def search_store_listings(
     if dropped_sections:
         null_notes.append(null_items_note('직방 상가 위치 묶음', dropped_sections, ('total',)))
     if dropped_locations:
-        # 위치 목록에서 뺐으면 그 매물이 목록에서 빠졌을 수 있다
-        null_notes.append(null_items_note('직방 상가 위치', dropped_locations))
+        # 위치 목록에서 뺐으면 그 매물이 목록에서 빠졌을 수 있어 센 수를 모른다
+        null_notes.append(null_items_note('직방 상가 위치', dropped_locations, ('total',)))
     return ZigbangStoreSearchResult(
         region=region,
         radius_km=None if dongs else radius_km,
         boundary='·'.join(dong.name for dong in dongs) if dongs else None,
         total=total,
+        total_approximate=False,
         inspected_in_radius=inspected if filter_price else None,
         price_matched_in_radius=matched if filter_price else None,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=scope_notes + notes + null_notes,
     )
 

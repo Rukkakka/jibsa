@@ -11,7 +11,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Result,
+    Page,
     with_floor_number,
 )
 from jibsa.core.schema import drop_unset_fields
@@ -220,10 +220,13 @@ class NaverNearbyTransactions(BaseModel):
     ]
 
 
-class NaverRealPriceResult(Result):
+class NaverRealPriceResult(Page[NaverRealPrice]):
     """평형별 실거래 내역.
 
-    `notes`: 기간 안 거래를 다 받지 못했다는 안내 등. CLI 가 결과 위에 붙인다
+    `items` 는 최근 순 실거래다. --group 이면 묶음에 든 모든 평형의 거래가 섞여 있고 거래마다 어느 평형인지 알 수 없다.
+    `--limit` 이 없어 `limit` 은 null 이다.
+
+    `notes`: 기간 안 거래를 다 받지 못했다는 `[일부]` 안내, 네이버가 다음 쪽이 있는지 알려 주지 않았다는 `[참고]` 안내 등. CLI 가 결과 위에 붙인다
     """
 
     model_config = ConfigDict(
@@ -254,10 +257,6 @@ class NaverRealPriceResult(Result):
         NaverRealPricePyeongGroup | None,
         Field(description='--group 으로 받은 평형 묶음. --group 을 주지 않았으면 키가 없다')
     ] = None
-    trades: Annotated[
-        list[NaverRealPrice],
-        Field(description='최근 순 실거래. --group 이면 묶음에 든 모든 평형의 거래가 섞여 있고 거래마다 어느 평형인지 알 수 없다')
-    ]
     price_per_pyeong_trades: Annotated[
         list[NaverRealPricePerPyeong] | None,
         Field(description=(

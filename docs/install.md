@@ -169,7 +169,7 @@ jibsa zigbang search listings room 역삼동 --trade 월세 --limit 3   # 실제
 jibsa 가 요청을 보낼 Chromium 을 받고(이미 있으면 건너뛴다) 한 번 띄워 본다. 처음 한 번과 jibsa 를 업데이트한 뒤 실행한다 (한 줄 설치 스크립트는 대신 한다).
 
 - 옵션은 `--pretty` / `--compact`(JSON 들여쓰기)뿐이다. 내려받기 진행은 터미널에서 실행했거나 `jibsa --verbose install-browser` 로 실행했을 때만 stderr 에 보인다. `--verbose` 는 명령 앞에 붙는 전역 옵션이라 `jibsa install-browser --verbose` 는 `INVALID_ARGUMENT` 다.
-- 성공하면 stdout 에 `{"browser": "chromium", "version": "<Chromium 버전>", "executable": "<Chromium 실행 파일 경로>"}` 를 쓴다.
+- 성공하면 stdout 에 `{"notes": [], "result": {"browser": "chromium", "version": "<Chromium 버전>", "executable": "<Chromium 실행 파일 경로>"}}` 를 쓴다.
 - 내려받지 못하면 `BROWSER_INSTALL_FAILED` 이고 원인(네트워크·권한 등)이 에러 JSON 의 `output` 에 있다. 받았는데 띄우지 못하면 `BROWSER_UNAVAILABLE` 이고 `hint` 의 명령(리눅스 시스템 라이브러리 설치 등)을 따른다. 에러 형식은 [에러 대응](common.md#에러-대응)에 있다.
 
 `jibsa: command not found` (Windows 는 `'jibsa' 용어가 ... 인식되지 않습니다`) 가 나오면 PATH 문제다. 먼저 새 터미널을 연다. 그래도 안 되면 `jibsa` 가 설치된 `~/.local/bin` (Windows 는 `C:\Users\<이름>\.local\bin`) 이 PATH 에 있는지 본다.

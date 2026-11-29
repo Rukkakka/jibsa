@@ -138,8 +138,10 @@ def list_complex_listings(
         pyeong_ids=space_seqs,
         sort=sort,
         total=total,
+        total_approximate=False,
         returned=len(listings),
+        limit=limit,
         has_more=has_more,
-        listings=listings,
+        items=listings,
         notes=notes,
     )

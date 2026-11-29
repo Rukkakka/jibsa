@@ -35,7 +35,7 @@ from jibsa.providers.daangn.service.common.models import (
     DaangnListingConditions,
     DaangnNearbyListing,
 )
-from jibsa.providers.daangn.service.common.response import code_label
+from jibsa.providers.daangn.service.common.response import code_label, unpaged_note
 
 
 def is_available(article: DaangnArticleModel) -> bool:
@@ -218,13 +218,14 @@ def listing_budget_notes(
     returned: int,
     *,
     max_limit: int,
-    has_more: bool,
+    has_more: bool | None,
     narrow: str | None,
     eligible: int | None = None,
     narrowable: bool = True,
     resumable: bool = False,
     resumed: bool = False,
     dropped: int = 0,
+    unpaged_count: bool = True,
 ) -> list[str]:
     """조회한 원본은 제외 여부와 무관하게 예산에 포함한다.
 
@@ -232,6 +233,7 @@ def listing_budget_notes(
     늘려 다시 조회하므로 끝까지 받았다고 알린다 (2026-10-11 실측: 오산역 매매 limit 120, 55건 반환·has_more false).
 
     Args:
+        has_more: 서버에 더 있는지. None 이면 서버가 다음 쪽 표시(pageInfo)를 주지 않아 모르는 것이라 '전부' 라고 하지 않고 `unpaged_note` 로 알린다.
         max_limit: 그 명령의 `--limit` 최대값. 이미 최대값이면 늘리라고 하지 않는다 (`limit_notes` 와 같이 기본값 없이 받는다.
             인기 매물은 30, 나머지는 120).
         narrow: 더 있을 때 좁히라고 권할 것 (`more_hint` 의 `narrow`). 그 명령에 있는 옵션만 적는다. 좁혀도 남은 매물을 볼 수
@@ -242,6 +244,8 @@ def listing_budget_notes(
         resumed: 이어 받기(`--next`)로 앞 결과 다음부터 받았으면 True. 이번 쪽만 센 수를 전부라고 하지 않는다.
         dropped: `inspected` 중 빈 항목(null)으로 와서 빼고 읽은 수. 예산(`inspected`)에는 세지만 `[제외]` 의 '중복·거래 불가·거래
             조건이 없는 매물' 수에서는 뺀다 (빈 항목은 `null_items_note` 가 따로 알린다. 넣으면 빈 항목을 그 이유로 뺀 것처럼 읽힌다).
+        unpaged_count: `has_more` 가 None 일 때 `unpaged_note` 에 받은 수를 넣을지. 출퇴근 역별 매물은 같은 안내를 역 이름을 붙여
+            한 줄로 묶어 False 로 준다 (역마다 받은 수는 그 역 결과의 `returned` 에 있다).
     """
     notes: list[str] = []
     # 빈 항목을 뺀 실제로 받은 매물 수. 예산을 다 썼는지는 아래에서 `inspected` 로 본다
@@ -252,17 +256,29 @@ def listing_budget_notes(
         # 뒤로 없는 사유라, 거래를 못 고른 매물만 빠진 결과도 서버가 조건에 안 맞는 매물을 준 것처럼 읽혔다 (2026-11-12 리뷰.
         # 그때는 제주 연세만 있는 매물이 빠졌고, 2026-11-13 연세 지원 뒤로는 아는 거래가 하나도 없는 매물만 빠진다)
         head = f'{received}건을 받아 중복·거래 불가·거래 조건이 없는 매물을 빼고 {returned}건입니다'
-        notes.append(note('제외', f'{head} (뺀 만큼 다시 채우지 않음)' if has_more else f'{head} (더 받을 매물 없음)'))
-    elif returned < limit and not has_more and resumed:
+        if has_more is None:
+            notes.append(note('제외', head))
+        else:
+            notes.append(note('제외', f'{head} (뺀 만큼 다시 채우지 않음)' if has_more else f'{head} (더 받을 매물 없음)'))
+    elif returned < limit and has_more is False and resumed:
         # 이어 받은 마지막 쪽에서 '이 N건이 전부' 라고 하면 앞 결과의 매물을 빼고 센 말이 된다 (2026-10-28 실측: 사근동 원룸
         # 월세 3쪽째 1건에 '이 1건이 전부입니다', 앞 두 쪽에서 6건을 받았다)
         notes.append(
             f'앞 결과에 이어 남은 매물 {returned}건을 받았고, 더 받을 매물은 없습니다'
             if returned else '앞 결과 뒤로 더 받을 매물이 없습니다'
         )
-    elif returned < limit and not has_more:
-        # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 출퇴근 '판교역: … 이 0건이 전부입니다')
-        notes.append(f'조건에 맞는 매물은 이 {returned}건이 전부입니다' if returned else '조건에 맞는 매물이 없습니다')
+    elif returned < limit and has_more is False:
+        if dropped:
+            # 빈 항목을 빼고 읽었으면 서버가 센 전체 수를 모르는데 '전부' 라고 하면 뺀 자리까지 없는 것처럼 읽힌다 (2026-11-28 리뷰)
+            notes.append(
+                f'빈 항목을 빼고 받은 매물은 {returned}건이고, 더 받을 매물은 없습니다'
+                if returned else '빈 항목을 빼면 받은 매물이 없고, 더 받을 매물은 없습니다'
+            )
+        else:
+            # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 출퇴근 '판교역: … 이 0건이 전부입니다')
+            notes.append(f'조건에 맞는 매물은 이 {returned}건이 전부입니다' if returned else '조건에 맞는 매물이 없습니다')
+    if has_more is None:
+        notes.append(unpaged_note('매물 목록', f'{received}건' if unpaged_count else None))
     if not narrowable:
         return notes
     if has_more and resumable:

@@ -6,9 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.listing import Page
 
 from typing import Annotated
 
@@ -42,9 +40,11 @@ class DaangnNeighborhood(BaseModel):
     ] = None
 
 
-class DaangnNeighborhoodsResult(Result):
+class DaangnNeighborhoodsResult(Page[DaangnNeighborhood]):
     """좋은 동네 추천 결과.
 
+    `total`·`returned`: 추천 동 수 (당근 웹이 늘 5곳을 받는 순위라 받은 수가 전체다). 한 곳도 받지 못하면 `total` 과 `has_more` 가 null.
+    `items`: 순위 순 동.
     `notes`: 기본 지역([범위], --region 을 주지 않았을 때)·동 이름 안내. CLI 가 notes 로 붙인다
     """
 
@@ -55,5 +55,3 @@ class DaangnNeighborhoodsResult(Result):
     lifestyle: Annotated[str, Field(description='라이프스타일')]
     indicators: Annotated[list[str], Field(description='쓴 지표')]
     regions: Annotated[list[str], Field(description='찾은 지역. --region 을 주지 않으면 당근 웹 첫 화면처럼 서울 (전국 순위는 없다)')]
-    returned: Annotated[int, Field(description='반환한 동 수')]
-    neighborhoods: Annotated[list[DaangnNeighborhood], Field(description='순위 순 동')]

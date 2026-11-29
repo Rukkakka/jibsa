@@ -7,10 +7,9 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
     TradeType,
 )
-from jibsa.providers.zigbang.service.common.constants import MAX_LIST_LIMIT
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangEstimatedPrice,
     ZigbangListingDetail,
@@ -42,8 +41,12 @@ class ZigbangPublicPrice(BaseModel):
     ] = None
 
 
-class ZigbangCatalogResult(Result):
+class ZigbangCatalogResult(Page[ZigbangListingDetail]):
     """같은 호·거래 유형의 아파트 매물 묶음 (catalog). 호의 직방시세·공시가격·분양가(호 정보)도 함께 준다.
+
+    `total` 은 묶음의 매물 수다 (직방 itemCount. 상세를 볼 수 없는 출처도 센다). 직방이 묶음 수를 주지 않으면 null 이다.
+    `has_more` 는 직방이 알린 `total` 보다 덜 받았는지다 (앞 `MAX_LIST_LIMIT`(120)건까지만 받고, 직방이 다음 쪽을 주지 않으면 거기서 멈춘다).
+    `total` 이 null 이면 `MAX_LIST_LIMIT`(120)건에 닿아 멈췄고 마지막 쪽이 가득 찼을 때 true 다 (더 있을 수 있음).
 
     `notes`: 뺀 매물·일부만 받았다는 안내와, 호 정보를 받지 못해 직방시세·공시가격·분양가를 모른다는 [실패] 안내
     """
@@ -63,25 +66,6 @@ class ZigbangCatalogResult(Result):
     trade_type: Annotated[
         TradeType,
         Field(description='거래 유형')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='묶음의 매물 수 (직방 itemCount. 상세를 볼 수 없는 출처도 센다). 직방이 묶음 수를 주지 않으면 모름(null)')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 매물 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description=(
-            f'직방이 알린 묶음 매물 수(total)보다 덜 받았는지 (앞 {MAX_LIST_LIMIT}건까지만 받고, 직방이 다음 쪽을 주지 않으면 거기서 멈춘다). '
-            f'total 이 null 이면 {MAX_LIST_LIMIT}건에 닿아 멈췄고 마지막 쪽이 가득 찼을 때 true (더 있을 수 있음)'
-        ))
-    ] = False
-    listings: Annotated[
-        list[ZigbangListingDetail],
-        Field(description='묶음 매물 (직방이 준 순서 그대로). 매물마다 listing 상세와 같은 필드')
     ]
     estimated_prices: Annotated[
         dict[str, ZigbangEstimatedPrice | None],

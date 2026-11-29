@@ -47,30 +47,39 @@ MAX_RADIUS_KM: float = 5.0
 BOUNDARY_GEOHASH_PRECISIONS: tuple[int, ...] = (7, 8)
 
 
+def search_items(
+    client: ZigbangClient,
+    query: str,
+    *,
+    service_type: ZigbangSearchServiceType = '원룸',
+) -> tuple[list[ZigbangSearchItemModel], int]:
+    """`/v2/search` 결과와 응답에서 빈 항목(null)이라 뺀 수를 함께 돌려준다 (뺀 수는 `search locations` 가 total 을 모름으로 둘 때 쓴다)."""
+    response = client.run_request_search_v2(
+        ZigbangSearchV2RequestParameterModel(q=query, service_type=service_type)
+    )
+    return response.items, response.null_items('items')
+
+
 def search_regions(
     client: ZigbangClient,
     query: str,
     *,
     service_type: ZigbangSearchServiceType = '원룸',
-    require_coordinates: bool = False,
 ) -> list[ZigbangSearchItemModel]:
-    """`/v2/search` 결과를 돌려준다 (`require_coordinates` 가 True 면 좌표가 있는 것만).
+    """`/v2/search` 결과를 돌려준다.
 
     기본(원룸)으로 찾으면 지역·역·학교·대학교가 나오고, 아파트 단지는 `service_type='아파트'`, 오피스텔 건물은
     `service_type='오피스텔'` 로 따로 찾아야 나온다 (2026-10-10 실측: 원룸으로는 헬리오시티·래미안대치팰리스 0건).
     지역 해석은 같은 이름 후보를 빠짐없이 세려고 좌표 없는 결과도 거르지 않는다. 먼저 버리면 `settled_item` 이 남은 한 곳을
     묻지 않고 고른다. 같은 곳(종류·이름·주소가 같은 결과)이 둘 이상이면 좌표 있는 쪽을 고르고(`_located_first`), 고른 곳에
     좌표가 없으면 좌표를 쓰는 경로의 `region_from_search_item` 이 알린다 (아파트 동·구와 search complexes 의 역·학교·동·구는
-    좌표를 쓰지 않아 멈추지 않는다). 좌표를 그대로 내보내는 후보 목록(`search_regions_and_complexes`)만 True 로 불러 좌표 없는
-    후보를 뺀다.
+    좌표를 쓰지 않아 멈추지 않는다). 좌표를 그대로 내보내는 후보 목록(`search locations`)은 `search_items` 로 받아 좌표 없는
+    후보를 직접 센다.
     """
-    response = client.run_request_search_v2(
-        ZigbangSearchV2RequestParameterModel(q=query, service_type=service_type)
-    )
-    return [item for item in response.items if not require_coordinates or _has_coordinates(item)]
+    return search_items(client, query, service_type=service_type)[0]
 
 
-def _has_coordinates(item: ZigbangSearchItemModel) -> bool:
+def has_coordinates(item: ZigbangSearchItemModel) -> bool:
     return item.lat is not None and item.lng is not None
 
 
@@ -88,7 +97,7 @@ def _located_first(
     같은 곳이 중복으로 오면 첫 결과에만 좌표가 없을 수 있다. 첫 결과를 그대로 고르면 좌표가 있는 같은 곳이 뒤에 있는데도
     `region_from_search_item` 이 좌표 없음으로 멈춘다. 주소가 다른 후보는 다른 곳이라 넘어가지 않는다.
     """
-    return next((item for item in candidates if _same_place(item, chosen) and _has_coordinates(item)), chosen)
+    return next((item for item in candidates if _same_place(item, chosen) and has_coordinates(item)), chosen)
 
 
 def region_from_search_item(item: ZigbangSearchItemModel) -> ZigbangRegion:
@@ -564,7 +573,7 @@ def resolve_apt_region(
             f"{quoted(query, '은/는')} 리 단위라 직방이 리로는 찾지 않아 상위 {town} 전체에서 찾았습니다. {ri_check}",
         ))
     split_note = ga_dong_note(query, siblings, best, radius_hint=False)
-    located = _has_coordinates(best)
+    located = has_coordinates(best)
     apt_region = ZigbangAptRegion(
         name=best.name,
         address=normalize_address(best.description),

@@ -151,6 +151,7 @@ def apt_pagination_notes(
     suggest_limit: bool = True,
     resumable: bool = False,
     resumed: bool = False,
+    dropped: int,
     narrow: str,
 ) -> list[str]:
     """실제로 받은 원본 매물 수를 조회 예산으로 세고 추가 조회 없이 안내한다.
@@ -164,22 +165,36 @@ def apt_pagination_notes(
     방식(직방 받은 수 − 반환 수, 네이버 min(받은 수, limit) − 반환 수, 당근 eligible)과 더 받을 매물 판단(당근 has_more,
     네이버 truncated)이 소스마다 달라 합치면 그 옵션을 모두 받는 함수가 된다.
     `resumable` 이면 결과의 `next` 로 이어 받으라고 권하고, `resumed`(이어 받은 결과)면 '전부' 대신 '남은 매물' 이라 한다.
+    `dropped` 는 `inspected` 중 빈 항목(null)으로 와서 빼고 읽은 수다. 예산(`inspected`)에는 세지만 `[제외]` 의 '중복·거래 불가·조건
+    불일치' 수에서는 뺀다 (빈 항목은 `catalog_null_notes` 가 따로 알린다. 넣으면 빈 항목을 그 이유로 뺀 것처럼 읽힌다). 빈 항목을
+    뺐으면 뺀 자리가 무엇이었는지 몰라 '전부' 라고 하지 않고 빈 항목을 빼고 받은 수만 알린다. 빠뜨리면 틀린 말이 나가므로 기본값을
+    두지 않는다.
     `narrow` 는 더 남았을 때 좁히라고 권할 것이다 (`more_hint`). 동·구 검색은 '조건·지역', 반경 검색은 '조건·반경', 단지
     하나의 매물은 좁힐 지역이 없어 그 단지 매물의 조건만 준다 (2026-11-10 리뷰·실측: 헬리오시티 apt-38487 434건 --limit 120
     에 '조건·지역을 좁히세요'). 빠뜨리면 틀린 말이 나가므로 기본값을 두지 않는다 (네이버 `pagination_notes` 와 같다).
     """
     notes: list[str] = []
+    # 빈 항목을 뺀 실제로 받은 매물 수. 예산을 다 썼는지는 아래에서 `inspected` 로 본다
+    received = inspected - dropped
     if returned < limit:
-        if inspected > returned:
+        if received > returned:
             notes.append(note(
                 '제외',
-                f'{inspected}건을 받아 중복·거래 불가·조건 불일치를 빼고 {returned}건입니다 '
+                f'{received}건을 받아 중복·거래 불가·조건 불일치를 빼고 {returned}건입니다 '
                 + ('(뺀 만큼 다시 채우지 않음)' if has_more else '(더 받을 매물 없음)'),
             ))
         elif not has_more:
-            # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 네이버·당근·직방이 같은 꼴로 냈다)
-            what = '남은' if resumed else '조건에 맞는'
-            notes.append(f'{what} 매물은 이 {returned}건이 전부입니다' if returned else f'{what} 매물이 없습니다')
+            if dropped:
+                # 빈 항목을 빼고 읽었으면 서버가 센 전체 수를 모르는데 '전부' 라고 하면 뺀 자리까지 없는 것처럼 읽힌다
+                kept = '이어 받은' if resumed else '받은'
+                notes.append(
+                    f'빈 항목을 빼고 {kept} 매물은 {returned}건이고, 더 받을 매물은 없습니다'
+                    if returned else f'빈 항목을 빼면 {kept} 매물이 없고, 더 받을 매물은 없습니다'
+                )
+            else:
+                # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 네이버·당근·직방이 같은 꼴로 냈다)
+                what = '남은' if resumed else '조건에 맞는'
+                notes.append(f'{what} 매물은 이 {returned}건이 전부입니다' if returned else f'{what} 매물이 없습니다')
     if resumable:
         notes.append(note('일부', f'매물이 더 있습니다. {NEXT_HINT}'))
     elif limit >= MAX_LIST_LIMIT and has_more:

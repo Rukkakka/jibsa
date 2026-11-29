@@ -110,4 +110,4 @@ def get_popular_listings(
         total, len(listings), limit, max_limit=POPULAR_MAX_LIMIT, order='선호도 높은', narrow=narrow,
         inspected=received, has_more=has_more,
     )
-    return DabangPopularResult(region=place, total=total, returned=len(listings), has_more=has_more, listings=listings, notes=notes)
+    return DabangPopularResult(region=place, total=total, total_approximate=False, returned=len(listings), limit=limit, has_more=has_more, items=listings, notes=notes)

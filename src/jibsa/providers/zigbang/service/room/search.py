@@ -407,7 +407,9 @@ def _collect_pins(
                     scan.buildings[pin.id] = pin.building_id
                 if property_type == '원룸' and geohash is not None:
                     scan.oneroom_cells[pin.id] = geohash
-        scan.null_notes.extend(pin_null_notes(f'직방 {property_type} 지도 매물 핀·섹션', [response for _, response in responses]))
+        scan.null_notes.extend(pin_null_notes(
+            f'직방 {property_type} 지도 매물 핀·섹션', [response for _, response in responses], total_unknown=False,
+        ))
         ordered = section_ordered_ids([response for _, response in responses], in_scope)
         ids = [item_id for item_id in ordered if item_id not in claimed]
         scan.ids_by_type[property_type] = ids
@@ -521,8 +523,10 @@ def _search_result(
         radius_km=radius_km if boundary is None else None,
         boundary=boundary.name if boundary is not None else None,
         total=in_scope,
+        total_approximate=True,
         returned=len(listings),
-        listings=listings,
+        limit=limit,
+        items=listings,
         notes=notes,
         has_more=has_more,
         next_position={'offsets': offsets} if has_more else None,
@@ -546,7 +550,7 @@ def attach_building_use(client: ZigbangClient, result: ZigbangSearchResult) -> Z
     gone = 0
     # 상세를 못 붙인 매물 수(실패한 것 + 요청 제한 뒤라 요청하지 않은 것)와 안내할 이유
     failures = LookupFailures()
-    for index, listing in enumerate(result.listings):
+    for index, listing in enumerate(result.items):
         if not isinstance(listing, ZigbangListing):
             listings.append(listing)
             continue
@@ -589,6 +593,6 @@ def attach_building_use(client: ZigbangClient, result: ZigbangSearchResult) -> Z
             '실패',
             f'매물 {failures.count}건의 상세(건물 용도·사용승인일)를 받지 못해 목록 값만 넣었습니다: {reason}',
         ))
-    if len(result.listings) > DETAILS_MAX:
+    if len(result.items) > DETAILS_MAX:
         notes.append(f'건물 용도·사용승인일(--details)은 앞 {DETAILS_MAX}건에만 붙였습니다')
-    return result.model_copy(update={'listings': listings, 'returned': len(listings), 'notes': result.notes + notes})
+    return result.model_copy(update={'items': listings, 'returned': len(listings), 'notes': result.notes + notes})

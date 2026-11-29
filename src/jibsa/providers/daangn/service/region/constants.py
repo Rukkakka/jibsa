@@ -25,7 +25,7 @@ ADDRESS_CANDIDATES: int = 20
 DEFAULT_MAP_VIEW_LEVEL: int = 5
 
 
-# 숫자만 쓴 노선 ('2호선'). 당근 숫자 노선은 늘 지역을 붙여 쓰므로('서울2호선'·'부산1호선', 2026-11-20 실측 `search_stations('서울')`:
+# 숫자만 쓴 노선 ('2호선'). 당근 숫자 노선은 늘 지역을 붙여 쓰므로('서울2호선'·'부산1호선', 2026-11-20 실측 `search_stations_counted('서울')`:
 # 서울1호선~서울9호선) 이 꼴은 당근 노선 이름이 아니라 `find_station` 이 못 찾는다
 NUMBER_ONLY_LINE_PATTERN: re.Pattern[str] = re.compile(r'\d+호선')
 
@@ -51,8 +51,13 @@ AREA_LEVEL_LABELS: dict[AreaLevel, tuple[str, str]] = {'동': ('동', '역삼동
 SEJONG: str = '세종특별자치시'
 
 
-# 대학 검색에서 한 번에 받는 후보 수 (요청 모델의 상한). 웹 대학 검색 쿼리는 다음 쪽을 받을 수 없어 이만큼만 본다 (`search_universities`)
-UNIVERSITY_CANDIDATES: int = 50
+# 대학 검색에서 한 번에 받는 후보 수. 당근 대학 검색이 주는 최대다 (2026-11-28 실측: first 를 100·200·500·1000 으로 보내도 100곳).
+# 다음 쪽을 받을 수 없어 이만큼만 본다 (`search_universities`)
+UNIVERSITY_CANDIDATES: int = 100
+
+
+# 역 검색(`searchSubwayStationPois`)이 한 번에 주는 최대. 받을 수·다음 쪽 인자가 없다 (2026-11-29 실측: '서'·'대' 모두 50곳)
+STATION_CANDIDATES: int = 50
 
 
 # 위치(좌표)가 없는 후보를 이름 목록에 보일 때 붙이는 말. 그 후보는 `--station`·`--university` 로 고를 수 없다

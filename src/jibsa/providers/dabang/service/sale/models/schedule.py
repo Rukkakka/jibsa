@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    Result,
+    Page,
 )
 from jibsa.core.schema import drop_unset_fields
 from jibsa.providers.dabang.service.sale.constants import GIVEN_AMOUNT_FIELDS
@@ -115,10 +115,13 @@ class DabangSaleScheduleItem(BaseModel):
         return data
 
 
-class DabangSaleSchedule(Result):
+class DabangSaleSchedule(Page[DabangSaleScheduleItem]):
     """날짜별 청약 일정.
 
     `notes`: 일부·거르기 안내
+
+    `total`: 기간 안 일정 수. `--region` 으로 거르면 거른 뒤 수이고, 거르다 `--limit` 을 넘겨 뒤 날을 보지 않고 멈췄거나
+    다방이 빈 항목을 줘 셀 수 없으면 null (안내의 'N건 중' 은 거르기 전 수다)
     """
 
     model_config = ConfigDict(
@@ -132,16 +135,4 @@ class DabangSaleSchedule(Result):
     end_date: Annotated[
         str,
         Field(description='끝 날')
-    ]
-    total: Annotated[
-        int | None,
-        Field(description='기간 안 일정 수 (--region 으로 거르기 전). 다방이 빈 항목을 줘 셀 수 없으면 null')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='반환한 일정 수')
-    ]
-    schedules: Annotated[
-        list[DabangSaleScheduleItem],
-        Field(description='날짜 순 일정')
     ]

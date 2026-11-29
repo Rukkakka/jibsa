@@ -4,6 +4,12 @@ from jibsa.core.korean import full_legal_division_code
 from jibsa.core.listing import (
     normalize_address,
 )
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    more_hint,
+    note,
+    null_items_note,
+)
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.ranking.trending import (
     DabangRealTimeWatchRankingsV5RequestParameterModel,
@@ -14,6 +20,7 @@ from jibsa.providers.dabang.service.common.constants import (
 from jibsa.providers.dabang.service.ranking.constants import (
     FLUCTUATION_LABELS,
     WATCH_PERIOD_BY_LABEL,
+    WATCH_RANKING_MAX_LIMIT,
 )
 from jibsa.providers.dabang.service.ranking.models.trending import (
     DabangWatchRanking,
@@ -34,14 +41,34 @@ def get_watch_rankings(
         complex_type=COMPLEX_TYPE_BY_LABEL[complex_type],
         base_on=WATCH_PERIOD_BY_LABEL[period],
     )).result
-    rows = (result.list_ if result else [])[:limit]
+    # list 가 null·키 없음이면 모름이다 (웹은 오류로 그린다). [] 만 진짜 빈 순위다
+    rows_all = result.list_ if result else None
+    unknown = rows_all is None
+    received = len(rows_all) if rows_all else 0
+    # 응답이 빈 항목(null)을 줘서 뺐으면 전체 수를 알 수 없다
+    dropped = result.null_items('list_') if result else 0
+    rows = (rows_all or [])[:limit]
+    has_more = None if unknown else received > limit
+    notes = []
+    if result is None or unknown:
+        notes.append(note('실패', f'다방이 실시간 순위를 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    else:
+        if dropped:
+            notes.append(null_items_note('다방 실시간 순위', dropped, ('total',)))
+        if has_more:
+            shown = f'다방 순위에서 앞 {limit}곳입니다.' if dropped else f'다방 순위 {received}곳 중 앞 {limit}곳입니다.'
+            notes.append(note('일부', f'{shown} {more_hint(limit, WATCH_RANKING_MAX_LIMIT, None)}'))
     return DabangWatchRankings(
         unit=unit,
         complex_type=complex_type,
         period=period,
         base_period=result.format_base_period if result else None,
+        total=None if unknown or dropped else received,
+        total_approximate=False,
         returned=len(rows),
-        rankings=[
+        limit=limit,
+        has_more=has_more,
+        items=[
             DabangWatchRanking(
                 rank=row.rank,
                 unit=unit,
@@ -59,4 +86,5 @@ def get_watch_rankings(
             )
             for row in rows
         ],
+        notes=notes,
     )

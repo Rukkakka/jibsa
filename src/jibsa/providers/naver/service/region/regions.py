@@ -34,7 +34,6 @@ from jibsa.providers.naver.service.region.common import (
     only_district,
     sub_regions_response,
 )
-from jibsa.providers.naver.service.region.common import sub_regions as _sub_regions
 from jibsa.providers.naver.service.region.constants import (
     FORMER_PROVINCE_NAME_HINTS,
     FORMER_PROVINCE_NAMES,
@@ -79,6 +78,25 @@ def _is_district_level(item: NaverAutocompleteLegalDivisionModel) -> bool:
     return is_district_code(code)
 
 
+def _region_list(
+    entries: list[NaverRegionEntry],
+    *,
+    parent: str | None = None,
+    parent_legal_division_code: str | None = None,
+    notes: list[str] | None = None,
+    total_known: bool = True,
+) -> NaverRegionList:
+    """지역 목록 결과. 한 번에 다 오므로 `has_more` 는 false 고 `--limit` 이 없어 `limit` 은 null 이다.
+
+    `total_known` 이 거짓이면(빈 항목을 빼고 읽어 셀 수 없다) `total` 은 null 이다.
+    """
+    return NaverRegionList(
+        total=len(entries) if total_known else None, total_approximate=False, returned=len(entries), limit=None,
+        has_more=False,
+        parent=parent, parent_legal_division_code=parent_legal_division_code, items=entries, notes=notes or [],
+    )
+
+
 def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionList:
     """지역 하나의 바로 아래 지역 (요청 1~5회: 시·도 목록 1회, 이름을 주면 자동완성 첫 쪽 1회에 같은 이름이 첫 쪽을 채우면 다음 쪽 최대 2회, 하위 지역 1회). 지역을 주지 않으면 시·도 전체 (1회).
 
@@ -96,13 +114,17 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
             message='지역 이름이 비었습니다',
             hint='시·도(서울, 경기도)나 시·군·구(강남구) 이름을 주거나, 이름 없이 불러 시·도 목록을 보세요',
         )
-    provinces = unwrap(
-        client.run_request_legal_division_info_list_by_level_v1(NaverLegalDivisionInfoListByLevelV1RequestParameterModel()),
-        '시·도 목록',
-        hint=None,
+    provinces_response = client.run_request_legal_division_info_list_by_level_v1(
+        NaverLegalDivisionInfoListByLevelV1RequestParameterModel()
     )
+    provinces = unwrap(provinces_response, '시·도 목록', hint=None)
     if query is None:
-        return NaverRegionList(regions=[_region_entry(item, item.city_full_name) for item in provinces])
+        province_dropped = provinces_response.null_items('result')
+        return _region_list(
+            [_region_entry(item, item.city_full_name) for item in provinces],
+            notes=[null_items_note('네이버 시·도 목록', province_dropped, ('total',))] if province_dropped else [],
+            total_known=not province_dropped,
+        )
     query = query.strip()
     # `SIDO_OFFICIAL_NAMES` 에서는 옛 광주광역시지만 한 단어로 오면 경기도 광주시로 찾는다 (`CITY_NAMES_NOT_SIDO`). 시·도를
     # 붙인 '광주시 광산구' 는 경기도 광주시에 구가 없어 전남광주통합특별시로 본다
@@ -119,23 +141,30 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
             + (f'. {FORMER_PROVINCE_NAME_HINTS[query]}' if query in FORMER_PROVINCE_NAME_HINTS else '')
         ] if query in FORMER_PROVINCE_NAMES else []
         if dropped:
-            notes.append(null_items_note('네이버 시·군·구 목록', dropped))
+            notes.append(null_items_note('네이버 시·군·구 목록', dropped, ('total',)))
         # 빈 항목(null)을 뺐으면 빠진 곳이 시·군·구일 수 있어 하나뿐이라고 단정하지 않는다
         only = None if dropped else only_district(children)
         if only is not None:
             # 세종은 시·군·구가 '세종시' 하나뿐이고 그 이름이 시·도 별칭('세종시' → 세종특별자치시)이라, 시·군·구 목록을 주면
             # 'regions 세종시' 가 다시 같은 목록을 준다 (2026-10-11 실측). 하나뿐이면 그 아래 읍·면·동을 준다 (요청 1회 더)
-            return NaverRegionList(
+            eup_response = sub_regions_response(client, 'EUP', only.legal_division_number)
+            eup_items, sub_dropped = unwrap(eup_response, '하위 지역', hint=None), eup_response.null_items('result')
+            notes.append(f"{name}{particle(name, '은/는')} 시·군·구가 {only.legal_division_name} 하나뿐이라 그 아래 읍·면·동입니다")
+            if sub_dropped:
+                notes.append(null_items_note('네이버 읍·면·동 목록', sub_dropped, ('total',)))
+            return _region_list(
+                [_region_entry(item) for item in eup_items],
                 parent=name,
                 parent_legal_division_code=only.legal_division_number,
-                regions=[_region_entry(item) for item in _sub_regions(client, 'EUP', only.legal_division_number)],
-                notes=notes + [f"{name}{particle(name, '은/는')} 시·군·구가 {only.legal_division_name} 하나뿐이라 그 아래 읍·면·동입니다"],
+                notes=notes,
+                total_known=not sub_dropped,
             )
-        return NaverRegionList(
+        return _region_list(
+            [_region_entry(item) for item in children],
             parent=name,
             parent_legal_division_code=province.legal_division_number,
-            regions=[_region_entry(item) for item in children],
             notes=notes,
+            total_known=not dropped,
         )
 
     # 자동완성은 네이버식 시·도 이름('서울시 강남구')으로만 찾는다. 정식 명칭('서울특별시 강남구'·'부산광역시 중구')은
@@ -187,9 +216,13 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
         # 리뷰 오탐 (2026-11-17): 법정동 코드 앞 두 자리가 시·도다. 시·도 16곳 모두 '앞 두 자리 + 00000000' 이다 (코드가 바뀐
         # 전북 52·강원 51·전남광주 12 포함, regions 전주시·청주시·창원시 실측)
         # 시의 구는 코드로 고른다 (`city_districts`). 시 코드는 구 코드 앞 네 자리 + '000000' 이다 (4113100000 → 4113000000)
-        sub_regions = _sub_regions(client, 'GUN', under.legal_division_number[:2] + '00000000')
+        gun_response = sub_regions_response(client, 'GUN', under.legal_division_number[:2] + '00000000')
+        sub_regions, sub_dropped = unwrap(gun_response, '하위 지역', hint=None), gun_response.null_items('result')
         entries = [_region_entry(item) for item in city_districts(sub_regions, under.legal_division_number[:4] + '000000')]
-        return NaverRegionList(parent=' '.join(parent), regions=entries, notes=null_notes)
+        # 빼 버린 빈 항목이 그 시의 구였을 수 있어 수는 모름이다
+        if sub_dropped:
+            null_notes.append(null_items_note('네이버 시·군·구 목록', sub_dropped, ('total',)))
+        return _region_list(entries, parent=' '.join(parent), notes=null_notes, total_known=not sub_dropped)
 
     # 시·군·구를 먼저 본다 (하위 지역이 있는 쪽)
     exact.sort(key=lambda item: not _is_district_level(item))
@@ -218,9 +251,14 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
             hint=f"시·도 이름을 붙여 다시 주세요 (예: '{candidates[0]}')" if _is_district_level(best)
             else '읍·면·동은 하위 지역이 없습니다. 시·도(서울, 경기도)나 시·군·구(강남구) 이름을 주세요. 동은 search listings 등에 바로 넣으면 됩니다',
         )
-    return NaverRegionList(
+    eup_response = sub_regions_response(client, 'EUP', best.legal_division_number)
+    eup_items, sub_dropped = unwrap(eup_response, '하위 지역', hint=None), eup_response.null_items('result')
+    if sub_dropped:
+        notes.append(null_items_note('네이버 읍·면·동 목록', sub_dropped, ('total',)))
+    return _region_list(
+        [_region_entry(item) for item in eup_items],
         parent=normalize_address(best.legal_division_name),
         parent_legal_division_code=best.legal_division_number,
-        regions=[_region_entry(item) for item in _sub_regions(client, 'EUP', best.legal_division_number)],
         notes=notes,
+        total_known=not sub_dropped,
     )

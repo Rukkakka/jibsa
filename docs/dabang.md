@@ -75,11 +75,11 @@ jibsa dabang search locations 은마
 
 **반환값**
 
-`regions`(동: 이름·주소·10자리 법정동코드·중심 좌표), `stations`(역: 노선·다방 역 반경 `radius_m`), `universities`, `complexes`(단지: `complex_id`·이름·유형·주소), `presales`(분양 단지: `presale_id`·이름·상태·주소)를 준다.
+`query` 와 `regions`(동: 이름·주소·10자리 법정동코드·중심 좌표), `stations`(역: 노선·다방 역 반경 `radius_m`), `universities`, `complexes`(단지: `complex_id`·이름·유형·주소), `presales`(분양 단지: `presale_id`·이름·상태·주소)를 준다. 종류마다 페이지 칸(`total` 다방이 준 그 종류의 후보 수(그 종류 목록에 빈 항목이 섞여 빼고 읽었으면 `null` 이고 `[제외]` 로 알린다), `total_approximate` 늘 `false`, `returned`, `limit` `--limit` 값, `has_more` 후보가 `--limit` 보다 많으면 `true`. 다방이 50곳까지만 주는 한도에 찬 종류는 `false` 에 `[참고]`, `next` 늘 `null`)과 `items[]` 를 가진 작은 틀이다. 후보는 위 괄호의 칸이 `items[]` 안에 있다.
 
 **주의사항**
 
-`complexes[].complex_id`(28자리)를 `complex`·`search listings --complex`·`real-price`·`price-trend`·`nearby-complexes` 에 넘긴다. 이름이 비슷한 다른 지역 단지도 섞이니 주소로 고른다. 다방은 시·군·구를 따로 주지 않아 `강남구` 를 찾으면 그 안의 동들이 온다. 후보는 다방 순서 그대로 종류마다 앞 `--limit` 곳이고, 다방이 그보다 많이 준 종류가 있으면 `notes` 에 `[일부] 종류마다 다방 순서로 앞 10곳만 보여 줍니다 (동 50곳 중 10곳, …)` 처럼 알린다. 더 보려면 `--limit` 을 늘린다 (최대 50).
+`complexes.items[].complex_id`(28자리)를 `complex`·`search listings --complex`·`real-price`·`price-trend`·`nearby-complexes` 에 넘긴다. 이름이 비슷한 다른 지역 단지도 섞이니 주소로 고른다. 다방은 시·군·구를 따로 주지 않아 `강남구` 를 찾으면 그 안의 동들이 온다. 후보는 다방 순서 그대로 종류마다 앞 `--limit` 곳이고(`total` 이 `returned` 보다 크고 `has_more: true`), 다방이 그보다 많이 준 종류가 있으면 `notes` 에 `[일부] 종류마다 다방 순서로 앞 10곳만 보여 줍니다 (동 50곳 중 10곳, …)` 처럼 알린다 (빈 항목을 뺀 종류는 '동 앞 10곳'). 더 보려면 `--limit` 을 늘린다 (최대 50). 다방은 종류마다 후보를 50곳까지만 주고 다음 쪽을 받을 인자가 없다. 받은 수(빈 항목 포함)가 50곳인 종류가 있으면 `total` 은 받은 수, `has_more` 는 `false` 로 두고 `notes` 에 `[참고] 다방은 종류마다 후보를 50곳까지만 줘서 50곳이 찬 종류(동, …)는 뒤에 더 있을 수 있습니다. 찾는 곳이 없으면 이름을 더 자세히 주어 다시 찾으세요` 를 붙인다 (당근 대학 후보 100곳과 같은 결정).
 
 ## 2. `search listings room` — 원룸·투룸 매물 찾기
 
@@ -114,7 +114,7 @@ jibsa dabang search listings room 역삼동 --trade 월세 --next <앞 결과의
 
 **반환값**
 
-`region`(찾은 위치), `scope`(찾은 범위), `radius_km`(역·좌표·`--radius` 만), `total`, `returned`, `has_more`, `next`(더 있을 때만), `listings` 를 준다. 매물마다 다방 필드 `listing_number`(화면의 매물번호), `short_term`(월세만), `complex_name`(오피스텔·아파트만)이 붙는다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 이어 받을 수 있을 때만 값이 있고 아니면 `null`), `region`(찾은 위치), `scope`(찾은 범위), `radius_km`(역·좌표·`--radius` 만), `items` 를 준다. `total_approximate` 는 좌표·`--radius`·아파트 대학·아파트 동 검색이면 `true`(사각형 안 수, 아래), 그 밖은 `false` 다. 매물마다 다방 필드 `listing_number`(화면의 매물번호), `short_term`(월세만), `complex_name`(오피스텔·아파트만)이 붙는다.
 
 **오류와 대응**
 
@@ -183,7 +183,7 @@ jibsa dabang search complexes 강남역 -t 오피스텔
 
 **반환값**
 
-단지마다 `complex_id`, `name`, `complex_type`, `occupancy_years`(입주 연차), `household_count`, `address`, `listing_count`·`listing_counts`(지금 올라온 매물 수, `listing_counts` 는 `sale`·`jeonse`·`wolse` 키), `latest_trades`(최근 실거래가. `sale` 키 안 `price_manwon`, `jeonse` 키 안 `deposit_manwon`. 평형과 상관없이 단지의 가장 최근 거래로, 다방 목록 카드와 같고 거래가 없으면 금액이 `null`)을 준다. 아파트 동 검색은 매물 검색처럼 동 경계를 덮는 사각형에서 그 동 단지만 남긴다. 그래서 `--limit` 을 늘려도 다른 동 단지가 대부분이고 `total` 도 사각형 안 수다 (반포동 `--limit 60` 에 반포동 6곳, `total` 348). 더 있으면 `notes` 가 동 안 단지를 빠짐없이 주는 당근·네이버 `search complexes <동>` 을 알린다. 아파트 대학 검색은 대학 중심 1km 반경을 덮는 사각형으로 찾고 `[범위]` 로 알린다. 다방이 다음 쪽에 같은 단지를 다시 주기도 해서 한 번만 넣고 `notes` 로 알린다 (다시 채우지 않는다).
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `items[]` 를 준다. `total_approximate` 는 사각형으로 받는 검색(아파트 동·`--radius`·좌표·아파트 대학)이면 `true`(사각형 안 수)이고, 다방이 그 범위로 센 역(다방 역 반경)·오피스텔 동·오피스텔 대학은 `false` 다. 단지마다 `complex_id`, `name`, `complex_type`, `occupancy_years`(입주 연차), `household_count`, `address`, `listing_count`·`listing_counts`(지금 올라온 매물 수, `listing_counts` 는 `sale`·`jeonse`·`wolse` 키), `latest_trades`(최근 실거래가. `sale` 키 안 `price_manwon`, `jeonse` 키 안 `deposit_manwon`. 평형과 상관없이 단지의 가장 최근 거래로, 다방 목록 카드와 같고 거래가 없으면 금액이 `null`)을 준다. 아파트 동 검색은 매물 검색처럼 동 경계를 덮는 사각형에서 그 동 단지만 남긴다. 그래서 `--limit` 을 늘려도 다른 동 단지가 대부분이고 `total` 도 사각형 안 수라 `total_approximate` 는 `true` 다 (반포동 `--limit 60` 에 반포동 6곳, `total` 348). 더 있으면 `notes` 가 동 안 단지를 빠짐없이 주는 당근·네이버 `search complexes <동>` 을 알린다. 아파트 대학 검색은 대학 중심 1km 반경을 덮는 사각형으로 찾고 `[범위]` 로 알린다. 다방이 다음 쪽에 같은 단지를 다시 주기도 해서 한 번만 넣고 `notes` 로 알린다 (다시 채우지 않는다).
 
 ## 7. `complex` — 단지 정보
 
@@ -237,7 +237,7 @@ jibsa dabang search schools 역삼동 --level 초등학교
 jibsa dabang search schools 역삼동 --level 어린이집 --establishment 공공
 ```
 
-다방 동네정보 '학군' 상세 목록과 같은 목록·순서·전체 수다. 결과는 `region`(찾은 동), `level`, `establishment`(고른 설립 구분, 주지 않았으면 `"전체"`), `total`(그 동의 그 단계 수, 설립 구분 적용 뒤), `returned`, `has_more`, `schools[]` 이다. 줄마다 `school_code`, `level`, `name`, `establishment`, `address` 이고, 중·고등학교는 `advancement[]`(다방 목록의 진학률 꼬리표 `destination`·`percent`, 예: 중학교 `과고`·`외고`·`자사고`·`예고`. 다방이 주지 않으면 `null`)도 있다 (다른 단계는 키가 없다). `school_code`·`level` 을 `school` 에 그대로 넘긴다. 역삼동 초등학교는 2곳(서울도성초등학교 `S010000752` 등)이었다 (2026-11-14). 더 있으면 `[일부]` 로 알린다 (`--establishment` 를 주지 않았으면 설립 구분으로 좁히라고 권한다). 다방이 첫 쪽 결과를 주지 않으면 `total` 이 `null` 인 빈 목록이다. 요청은 위치 찾기 1회 + 30곳마다 1회다.
+다방 동네정보 '학군' 상세 목록과 같은 목록·순서·전체 수다. 결과는 페이지 칸(`total` 그 동의 그 단계 수, 설립 구분 적용 뒤·`total_approximate` 늘 `false`·`returned`·`limit`·`has_more`·`next`), `region`(찾은 동), `level`, `establishment`(고른 설립 구분, 주지 않았으면 `"전체"`), `items[]` 이다. 줄마다 `school_code`, `level`, `name`, `establishment`, `address` 이고, 중·고등학교는 `advancement[]`(다방 목록의 진학률 꼬리표 `destination`·`percent`, 예: 중학교 `과고`·`외고`·`자사고`·`예고`. 다방이 주지 않으면 `null`)도 있다 (다른 단계는 키가 없다). `school_code`·`level` 을 `school` 에 그대로 넘긴다. 역삼동 초등학교는 2곳(서울도성초등학교 `S010000752` 등)이었다 (2026-11-14). 더 있으면 `[일부]` 로 알린다 (`--establishment` 를 주지 않았으면 설립 구분으로 좁히라고 권한다). 다방이 첫 쪽 결과를 주지 않으면 `total` 이 `null` 인 빈 목록이다. 요청은 위치 찾기 1회 + 30곳마다 1회다.
 
 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('동 안 학교는 동 이름으로만 찾습니다: <이름>'), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 이고 `hint` 대로 그 안의 동 이름(`'강남구 역삼동'`)으로 다시 준다. 같은 이름의 동(`신사동`)과 `○가` 로 나뉜 동(`성수동`)은 `REGION_AMBIGUOUS` 로 하나를 고르게 한다. 그 단계에 없는 설립 구분(초등학교에 `민간`)은 입력 오류다.
 
@@ -278,11 +278,13 @@ jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --pyeong 817 --trade 전월
 jibsa dabang real-price --listing 6abb32f72f9f803f9c6f3830
 ```
 
-`trades[]` 는 최근 계약 순이고 거래마다 `trade_type`(매매·전세·월세), `trade_date`(날짜로 읽지 못하면 `null` 이고 `[참고]` 로 알린다), `floor`(글자)·`floor_number`(숫자), 금액, `cancelled`(해제된 거래), `deal_type`(`중개거래`·`직거래`), `registered`(다방의 등기 표시, 다방이 주지 않으면 `null`), `newly_added`(다방이 새 거래로 표시한 거래)를 준다. `total` 은 기간 안 거래 수다. `--pyeong` 을 안 주면 다방 대표 평형으로 찾고 `[참고]` 로 알린다 (단지 상세 요청 1회 추가). 다방이 대표 평형을 주지 않거나 0 으로 주면 다방 웹처럼 첫 평형으로 찾고, `[참고]` 가 다방이 고른 평형이 아니라고 알린다 (`price-trend`·`nearby-complexes` 도 같다). 단지에 없는 평형 번호는 `INVALID_ARGUMENT`, 없는 단지는 `NOT_FOUND` 다.
+`items[]` 는 최근 계약 순이고 거래마다 `trade_type`(매매·전세·월세), `trade_date`(날짜로 읽지 못하면 `null` 이고 `[참고]` 로 알린다), `floor`(글자)·`floor_number`(숫자), 금액, `cancelled`(해제된 거래), `deal_type`(`중개거래`·`직거래`), `registered`(다방의 등기 표시, 다방이 주지 않으면 `null`), `newly_added`(다방이 새 거래로 표시한 거래)를 준다. `total` 은 기간 안 거래 수다 (페이지 칸 `total`·`returned`·`limit`·`has_more`·`next` 가 맨 앞에 온다). `--pyeong` 을 안 주면 다방 대표 평형으로 찾고 `[참고]` 로 알린다 (단지 상세 요청 1회 추가). 다방이 대표 평형을 주지 않거나 0 으로 주면 다방 웹처럼 첫 평형으로 찾고, `[참고]` 가 다방이 고른 평형이 아니라고 알린다 (`price-trend`·`nearby-complexes` 도 같다). 단지에 없는 평형 번호는 `INVALID_ARGUMENT`, 없는 단지는 `NOT_FOUND` 다.
 
 국토부 신고에 평형 타입이 없어 전용면적이 같은 평형끼리는 거래가 거의 모두 겹친다 (헬리오시티 84.98㎡ 평형 둘이 1년 32건 중 31건 같음). 거래가 있으면 `notes` 가 알린다. 평형 여러 개를 합칠 때는 같은 날·층·금액을 한 번만 센다.
 
 `--listing` 은 다방 매물 화면과 같은 범위의 거래다. 다방이 정한 범위가 `basis` 에 있다: `"이 집 (망원동 다세대·연립)"` 이면 이 매물과 같은 지번 건물(이 집)의 거래로, 같은 건물의 다른 집 거래도 들 수 있다. `"역삼동 단독·다가구"` 처럼 `이 집` 이 없으면 그 건물의 거래가 **아니라** 그 매물이 있는 동의 같은 건물 유형 거래이고 `notes` 의 `[범위]` 가 알린다. 다방이 범위를 알려 주지 않으면 `basis` 가 `null` 이고 `notes` 의 `[참고]` 가 알린다. `--trade` 를 주지 않으면 다방 매물 화면처럼 매물의 거래 유형을 따르고 `notes` 의 `[거래]` 가 알린다 (`--trade` 를 주면 매매 매물의 전월세처럼 다른 거래 유형도 본다. 다방은 범위를 거래 유형마다 따로 정해, 같은 매물도 전월세는 이 집·매매는 같은 동일 수 있다. `basis` 는 받은 거래 유형의 범위다). 다방이 매물의 거래 유형을 알려 주지 않으면 `UPSTREAM_ERROR` 이고 `hint` 대로 `--trade` 를 준다. 다방에서 범위·거래 유형을 먼저 받아 요청이 1회 더 든다.
+
+`total_approximate` 는 늘 `false` 이다. 다방이 `--limit` 보다 많이 줬으면(`has_more: true`) `[일부]` 가 받은 건수와 `--limit` 을 늘리거나 `--years` 로 기간을 좁히라고 알린다. 다방이 쪽마다 요청한 수를 다 채워 주지 않아(빈 항목 포함) 쪽 상한(4쪽)에서 멈췄으면 `has_more: true` 이고 `--limit` 을 늘려도 같은 자리에서 멈추므로 `--limit` 대신 쪽 상한에서 멈췄다고 알리고 `--years` 기간을 좁히거나 다방 웹에서 확인하라고 한다.
 
 거래의 면적 키는 건물 유형마다 다르다. 다세대·연립은 `area_m2`(전용면적)와 `floor` 이고, 단독·다가구는 `area_m2`·`floor` 키가 없고 `total_floor_area_m2`(다방이 연면적이라 부르는 건물 전체 면적, 164~1,214㎡ 같은 값)와 매매만 `house_type`(`"단독"`·`"다가구"`)이다. `total_floor_area_m2` 는 매물의 전용면적과 기준이 달라 그대로 견주지 않는다. 다세대·연립은 `area_m2`·`floor` 가 비슷한 거래만 견준다. 없는 매물이나 단지 매물(오피스텔·아파트) ID 는 `NOT_FOUND` 다 (단지 매물은 `listing` 결과의 `complex_id` 로 찾는다).
 
@@ -372,7 +374,7 @@ jibsa dabang hot-places 역삼동
 jibsa dabang hot-places 역삼동 --type 미쉐린
 ```
 
-다방 동네정보 '핫플레이스' 로, 미쉐린·블루리본 가이드에 오른 식당을 다방 목록 순으로 준다. 결과는 `region`(찾은 동), `type`(고른 가이드), `basis`(무엇을 모은 목록인지, 다방 화면 문구), `base_month`(다방 기준 달, 역삼동은 `2026-05`, 2026-11-14), `total`, `returned`, `has_more`, `places[]` 이다. 식당마다 `name`, `guide`(`"미쉐린"`·`"블루리본"`, 다방 이름표가 없는 값이면 `null`), `address`(시·도는 정식 이름, 다방이 주지 않으면 `null`), `labels`(꼬리표, 예: `"한식(일반한식)"`. 없으면 `[]`)다. 사진은 주지 않는다. 더 있으면 `[일부]` 로 알린다 (`--type` 을 주지 않았으면 가이드로 좁히라고 권한다). 다방이 첫 쪽 결과를 주지 않으면 `total` 이 `null` 인 빈 목록이다. 요청은 위치 찾기 1회 + 30곳마다 1회다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('핫플레이스는 동 이름으로만 찾습니다: <이름>', 이 명령은 역·대학 둘레를 찾지 않는다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
+다방 동네정보 '핫플레이스' 로, 미쉐린·블루리본 가이드에 오른 식당을 다방 목록 순으로 준다. 결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `region`(찾은 동), `type`(고른 가이드), `basis`(무엇을 모은 목록인지, 다방 화면 문구), `base_month`(다방 기준 달, 역삼동은 `2026-05`, 2026-11-14), 식당 목록 `items[]` 이다. 식당마다 `name`, `guide`(`"미쉐린"`·`"블루리본"`, 다방 이름표가 없는 값이면 `null`), `address`(시·도는 정식 이름, 다방이 주지 않으면 `null`), `labels`(꼬리표, 예: `"한식(일반한식)"`. 없으면 `[]`)다. 사진은 주지 않는다. 더 있으면 `[일부]` 로 알린다 (`--type` 을 주지 않았으면 가이드로 좁히라고 권한다). 다방이 첫 쪽 결과를 주지 않으면 `total` 이 `null` 인 빈 목록이다. 요청은 위치 찾기 1회 + 30곳마다 1회다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('핫플레이스는 동 이름으로만 찾습니다: <이름>', 이 명령은 역·대학 둘레를 찾지 않는다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
 
 ## 17. `popular-listings` — 동 안 인기 매물
 
@@ -388,7 +390,7 @@ jibsa dabang hot-places 역삼동 --type 미쉐린
 jibsa dabang popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --limit 10
 ```
 
-다방 선호도(조회수·찜수·문의수를 합친 점수) 높은 순이고 매물마다 `rank`(1 이 가장 높다)가 붙는다. 다방이 한 쪽에 빈 항목을 섞어 보내 빼고 읽었으면 그 쪽의 `rank` 는 셀 수 없어 `null` 이고 `[제외]` 로 알린다 (다른 쪽의 순위는 쪽 번호로 세어 그대로다). 50건마다 요청 1회. `total` 은 고른 유형·거래 유형에서 순위가 있는 매물 수다. 매물 필드는 `search listings` 와 같고, 유형을 하나만 고르면 그 유형으로 `property_type` 을 붙인다. 여럿이면 다방 표시대로 오피스텔·아파트이고, 방 개수(원룸·투룸)로 표시된 주택·빌라 매물은 `"빌라"` 다. 더 있으면 `[일부]` 로 알리고 좁히는 법을 권한다: `-t`·`--trade` 를 둘 다 안 골랐으면 둘 다, 하나만 골랐으면 나머지 하나만, 이미 하나씩 골랐으면 `--limit` 만 알린다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('인기 매물은 동 이름으로만 찾습니다: <이름>', `hint` 가 역 둘레는 `search listings` 로 보라고 알린다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
+다방 선호도(조회수·찜수·문의수를 합친 점수) 높은 순이고 매물마다 `rank`(1 이 가장 높다)가 붙는다. 다방이 한 쪽에 빈 항목을 섞어 보내 빼고 읽었으면 그 쪽의 `rank` 는 셀 수 없어 `null` 이고 `[제외]` 로 알린다 (다른 쪽의 순위는 쪽 번호로 세어 그대로다). 50건마다 요청 1회. 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)이 맨 앞에 오고 매물은 `items[]` 다. `total` 은 고른 유형·거래 유형에서 순위가 있는 매물 수다. 매물 필드는 `search listings` 와 같고, 유형을 하나만 고르면 그 유형으로 `property_type` 을 붙인다. 여럿이면 다방 표시대로 오피스텔·아파트이고, 방 개수(원룸·투룸)로 표시된 주택·빌라 매물은 `"빌라"` 다. 더 있으면 `[일부]` 로 알리고 좁히는 법을 권한다: `-t`·`--trade` 를 둘 다 안 골랐으면 둘 다, 하나만 골랐으면 나머지 하나만, 이미 하나씩 골랐으면 `--limit` 만 알린다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('인기 매물은 동 이름으로만 찾습니다: <이름>', `hint` 가 역 둘레는 `search listings` 로 보라고 알린다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
 
 ## 18. `nearby` — 매물·단지·분양 둘레
 
@@ -433,12 +435,12 @@ jibsa dabang search sales 서울 -t 아파트
 jibsa dabang search sales 강남역 --radius 3 -t 아파트
 ```
 
-단지마다 `presale_id`, `name`, `status`, `complex_type`, `supply_type`, `address`, `presale_household_count`(분양 세대수, 다방 목록의 세대수 칸. 총세대수가 아니다), `household_count`(총세대수, 아래), `price_kind`(가격 종류, 아래), 다방 대표 가격(`price_kind` 가 `"분양가"` 면 `price_manwon`, `"임대가"`(공공·민간임대)면 임대 보증금이라 `deposit_manwon`. 해당 없는 금액 키는 없고 다방이 가격을 아직 주지 않으면 `null`), `next_schedule`(다음 일정 글)을 준다. 다방이 24곳씩 주고 쪽마다 요청 1회다.
+단지마다 `presale_id`, `name`, `status`, `complex_type`, `supply_type`, `address`, `presale_household_count`(분양 세대수, 다방 목록의 세대수 칸. 총세대수가 아니다), `household_count`(총세대수, 아래), `price_kind`(가격 종류, 아래), 다방 대표 가격(`price_kind` 가 `"분양가"` 면 `price_manwon`, `"임대가"`(공공·민간임대)면 임대 보증금이라 `deposit_manwon`. 해당 없는 금액 키는 없고 다방이 가격을 아직 주지 않으면 `null`), `next_schedule`(다음 일정 글)을 준다. 결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `items[]` 다. 다방이 24곳씩 주고 쪽마다 요청 1회다.
 
 이름에 따라 다방의 두 목록 중 하나로 찾는다:
 
 - **전국·시·도·시·군·구**는 다방 분양 지역 목록(다방 웹 '분양정보' 목록)이다. 웹 목록과 같은 목록·순서이고 `total` 은 웹의 '총 N건'(그 지역 분양 단지 수)이다 (김포시 37, 2026-11-14). `household_count` 가 오고(경희궁 에피트: `presale_household_count` 134, `household_count` 228), 공공·민간임대의 `price_kind` 는 웹처럼 `"임대가"` 다. 다방이 첫 쪽에 함께 주는 추천 칸은 웹 목록에 없어 넣지 않고 `[제외]` 로 수만 알린다. 범위 찾기에 시·도는 1회, 시·군·구는 2회가 더 든다 (전국은 없다).
-- **동·역·대학·좌표**는 지도 목록이다. 동은 동 경계를 덮는 사각형으로 받아 주소가 그 동인 단지만 남기고(경계 요청 1회 추가, 뺀 수는 `[제외]`), 역·대학·좌표는 반경을 덮는 사각형 그대로다 (분양 칸에 좌표가 없어 반경 밖을 뺄 수 없다). `total` 은 사각형 안 수이고, `household_count` 는 다방이 주지 않아 `null` 이다. 임대 공급의 `price_kind` 는 지역 목록과 같이 두 목록 모두 `"임대가"` 다 (2026-11-25 `'군포시 둔대동'`·`군포시`).
+- **동·역·대학·좌표**는 지도 목록이다. 동은 동 경계를 덮는 사각형으로 받아 주소가 그 동인 단지만 남기고(경계 요청 1회 추가, 뺀 수는 `[제외]`), 역·대학·좌표는 반경을 덮는 사각형 그대로다 (분양 칸에 좌표가 없어 반경 밖을 뺄 수 없다). `total` 은 사각형 안 수이고 `total_approximate` 가 `true` 이며(시·도·시·군·구 지역 목록은 `false`), `household_count` 는 다방이 주지 않아 `null` 이다. 임대 공급의 `price_kind` 는 지역 목록과 같이 두 목록 모두 `"임대가"` 다 (2026-11-25 `'군포시 둔대동'`·`군포시`).
 
 구가 있는 시(`성남시`)는 `REGION_NOT_SUPPORTED` 로 구 이름(`'성남시 분당구'`)을 붙이게 하고, 여러 시·도에 있는 시·군·구 이름(`중구`)은 `REGION_AMBIGUOUS` 다 (`'서울 중구'` 처럼 시·도를 붙인다). 전국·시·도·시·군·구에 `--radius` 를 주면 `INVALID_ARGUMENT` 다 (그 지역 전체를 찾는다). `광주시` 는 경기도 광주시이고 옛 광주광역시는 구 이름(`광산구`, `광주시 광산구`)으로 준다.
 
@@ -469,7 +471,7 @@ jibsa dabang sale-schedule --region 서울
 jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 ```
 
-`schedules[]` 는 날마다 `kind`(접수·발표 등), `sido`, `text`('[청약접수] 서울 [임의공급] 마곡스카이온 (~10/28)'), `presale_id` 다. `sido` 는 일정 글 앞의 시·도이고, 글이 시·도 없이 시나 단지 이름으로 시작하면(`'익산 부송에코르 …'`) `null` 이다. `total` 은 `--region` 으로 거르기 전 기간 안 일정 수다 (다방이 날·일정 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `null` 이고 `[제외]` 로 알린다). `--details`·`--region` 이 없으면 요청 1회이고 `presale` 키가 없다.
+결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `items[]` 이고, `items[]` 는 날마다 `kind`(접수·발표 등), `sido`, `text`('[청약접수] 서울 [임의공급] 마곡스카이온 (~10/28)'), `presale_id` 다. `sido` 는 일정 글 앞의 시·도이고, 글이 시·도 없이 시나 단지 이름으로 시작하면(`'익산 부송에코르 …'`) `null` 이다. `total` 은 `--region` 이 없으면 기간 안 일정 수이고, `--region` 을 주면 지역으로 거른 뒤의 수다 (거르다가 멈췄거나 다방이 날·일정 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `null` 이고 `[제외]` 로 알린다). `has_more` 는 일정이 `--limit` 보다 많아 잘랐다는 뜻이고 `[일부]` 안내와 같은 판정이다 (멈췄거나 빈 항목을 빼고 읽었으면 `[일부]` 가 '적어도' 라고 한다). `--details`·`--region` 이 없으면 요청 1회이고 `presale` 키가 없다.
 
 `--details` 는 다방 청약 일정에서 날짜를 누르면 나오는 그 날의 분양 단지 표를 받아, 줄마다 `presale`(`status`, `complex_type`, `supply_type`, `address`, `presale_household_count` 분양 세대수, `household_count` 총세대수, `price_kind` `"분양가"`·`"임대가"`, 금액은 분양가면 `price_manwon`·임대가면 `deposit_manwon`)을 붙인다. 내보낼 줄이 든 날마다 요청이 1회 늘고 `[참고]` 가 요청 수를 알린다 (`--limit 5` 면 대개 첫날 하나라 2회). 그 날 표를 받았는데 같은 분양·같은 일정 종류를 찾지 못한 줄은 `presale` 이 `null`(모름)이고 `[참고]` 로 수를 알린다. 다방이 일정에 분양 ID·종류를 주지 않아 맞춰 보지 못한 줄도 `presale` 이 `null` 이고, 따로 '다방이 분양 ID·종류를 주지 않아 맞춰 보지 못해 presale 이 null 입니다' 라고 알린다 (이 줄은 업데이트 안내를 붙이지 않는다). 표를 받지 않은 줄(`--details`·`--region` 없이 부른 결과)은 `presale` 키가 없다.
 
@@ -484,7 +486,7 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 | `--unit` | 단지, 동 | 단지 |
 | `--limit` | 범위: 1~50. | 20 |
 
-전국 단위다 (지역으로 좁히지 못한다). `rankings[]` 는 `rank`, 단지면 `complex_id`·`name`·`address`, 동이면 `name`·`address`(시·도)·`legal_division_code`, `viewer_count`(기간 안 다방에서 조회한 사람 수. 다방 화면의 'N명' 이고 조회 횟수가 아니다), `change`(앞 기간 대비 `상승 2`·`하락 1`·`유지`·`신규`)다. `base_period` 는 다방이 센 기간이다. 요청 1회.
+전국 단위다 (지역으로 좁히지 못한다). 결과는 페이지 칸(`total` 다방이 준 순위 수, `total_approximate` 늘 `false`, `returned`, `limit`, `has_more` 다방이 `--limit` 보다 많이 줬으면 `true`, `next` 늘 `null`)과 `items[]` 이고, 잘렸으면 `[일부]` 가 `--limit` 을 늘리라고 알린다 (다방이 50곳까지 줘 `--limit` 최대값은 50). 다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `total`·`has_more` 가 `null`(모름)이고 `[실패]` 로 알리며(순위가 정말 비면(빈 목록) `total` 0·`has_more` `false` 다), 순위 목록에 빈 항목이 섞여 빼고 읽었으면 `total` 이 `null` 이고 `[제외]` 로 알린다. `items[]` 는 `rank`, 단지면 `complex_id`·`name`·`address`, 동이면 `name`·`address`(시·도)·`legal_division_code`, `viewer_count`(기간 안 다방에서 조회한 사람 수. 다방 화면의 'N명' 이고 조회 횟수가 아니다), `change`(앞 기간 대비 `상승 2`·`하락 1`·`유지`·`신규`)다. `base_period` 는 다방이 센 기간이다. 요청 1회.
 
 ## 24. `trade-rankings` — 거래 많은 단지
 
@@ -495,7 +497,7 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 | `--period` | 이번주, 지난주, 이번달, 지난달, 올해 | 이번주 |
 | `--limit` | 범위: 1~50. | 20 |
 
-전국에서 기간 안 실거래(국토교통부 신고)가 많은 단지다. `rankings[]` 는 `rank`, `complex_id`, `name`, `trade_count`, `occupancy_years`(입주 연차), `household_count`, `address` 다. 이번주·이번달·올해가 비면 기간이 막 시작돼 아직 세지 않았을 수 있다는 `[참고]` 와 함께 지난 기간(`--period 지난주` 등)을 권한다. 요청 1회.
+전국에서 기간 안 실거래(국토교통부 신고)가 많은 단지다. 결과는 페이지 칸(`total` 다방이 준 순위 수, `total_approximate` 늘 `false`, `returned`, `limit`, `has_more` 다방이 `--limit` 보다 많이 줬으면 `true`, `next` 늘 `null`)과 `items[]` 이고, 잘렸으면 `[일부]` 가 `--limit` 을 늘리라고 알린다 (다방이 50곳까지 줘 `--limit` 최대값은 50). 다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `total`·`has_more` 가 `null`(모름)이고 `[실패]` 로 알리며(순위가 정말 비면(빈 목록) `total` 0·`has_more` `false` 다), 순위 목록에 빈 항목이 섞여 빼고 읽었으면 `total` 이 `null` 이고 `[제외]` 로 알린다. `items[]` 는 `rank`, `complex_id`, `name`, `trade_count`, `occupancy_years`(입주 연차), `household_count`, `address` 다. 이번주·이번달·올해가 비면 기간이 막 시작돼 아직 세지 않았을 수 있다는 `[참고]` 와 함께 지난 기간(`--period 지난주` 등)을 권한다. 요청 1회.
 
 ## 25. `region-ranking` — 범위 안 동·단지 순위
 
@@ -539,7 +541,7 @@ jibsa dabang region-ranking 강남구 --by 과학고진학률
 jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
 ```
 
-다방 '부동산 랭킹'과 '동네정보' 랭킹이다. 결과의 `tab` 이 다방 동네정보의 어느 탭 순위인지 알린다: 부동산 항목은 `"시세정보"`(아파트·오피스텔 단지 기준), `-t 빌라` 는 `"매물정보"`, 동네정보 항목은 `"학군"`·`"인구수"`·`"편의시설"`·`"교통/차량"`·`"생활안전"`. 부동산 순위는 결과의 `complex_type` 이 어느 단지 유형의 순위인지 알린다 (`"아파트"`·`"오피스텔"`·`"아파트·오피스텔 합산"`, 단지 유형을 받지 않는 세대수·연식과 동네정보 항목, `-t 빌라` 는 키가 없다). 거래량·매물수·선호도·전세가율·갭가격은 `-t` 를 주지 않으면 다방 웹 기본처럼 아파트·오피스텔 합산이다 (동·단지 순위 모두): 강남구 `--by 거래량` 은 합산 1위가 역삼동 298개, `-t 아파트` 는 1위가 개포동 233개였다 (2026-11-13). 금액·거래량은 국토교통부 실거래, 매물수·선호도(조회수·찜수·문의수 등을 합친 점수)는 다방, 진학률은 학교알리미 공시(그 동 학교 졸업생 중 그 학교로 간 비율), 인구는 행정안전부 기준이다. `rankings[]` 는 `rank`, `name`, `area`(상위 지역), 단지면 `complex_id`, `value_text`(다방 표시 값)와 항목에 맞는 값만 있다: 평균가·평당가·갭가격 `value_manwon`, 거래량·매물수·세대수·학교·학원·시설 수·인구 `count`, 전세가율·진학률 `percent`, 선호도 `score`, 시세증감·최고가증감 `change_manwon`(오른 금액, 현재가가 아니다)·`change_percent`·`prev_price_manwon`(앞 시세·앞 최고가), 인구증감 `count`(올해 인구)·`prev_count`·`change_count`(줄면 음수)·`change_percent`, 거래증감·매물증감 `count`(지금 수)·`prev_count`(견준 앞 수)·`change_count`(줄면 음수)·`change_percent`, 연식 `age_years`. 최고가증감은 `prev_price_month`(앞 최고가 달 `YYYY-MM`)도 주고 새 최고가는 `prev_price_manwon + change_manwon` 이다. 단지 순위는 `pyeong_name`(평형 이름), `price_month`(기준 달 `YYYY-MM`, 최고가증감은 새 최고가 달. 다방 글자를 읽지 못하면 키를 지우지 않고 `null` 이고 `[참고]` 가 `다방이 준 시세 기준 달 3건을 읽지 못해 null 로 냈습니다 (예: …)` 처럼 알린다. `prev_price_month` 도 같다), `price_detail`('매매 90억 / 전세 14.5억')도 준다. 시세증감·최고가증감 동 순위는 다방이 센 달을 `base_month`(YYYY-MM)로, 고른 종류는 `kind` 로 알린다. 다방이 값을 `'-'` 로 주는 줄(평균가처럼 값이 없는 동·단지)은 `value_text` 가 `"-"` 이고 그 항목의 값 필드는 `null` 이다. 거래증감·매물증감은 거래·매물이 없는 줄을 `'-'` 가 아니라 `"0개 (0%)"` 로 준다.
+다방 '부동산 랭킹'과 '동네정보' 랭킹이다. 결과의 `tab` 이 다방 동네정보의 어느 탭 순위인지 알린다: 부동산 항목은 `"시세정보"`(아파트·오피스텔 단지 기준), `-t 빌라` 는 `"매물정보"`, 동네정보 항목은 `"학군"`·`"인구수"`·`"편의시설"`·`"교통/차량"`·`"생활안전"`. 부동산 순위는 결과의 `complex_type` 이 어느 단지 유형의 순위인지 알린다 (`"아파트"`·`"오피스텔"`·`"아파트·오피스텔 합산"`, 단지 유형을 받지 않는 세대수·연식과 동네정보 항목, `-t 빌라` 는 키가 없다). 거래량·매물수·선호도·전세가율·갭가격은 `-t` 를 주지 않으면 다방 웹 기본처럼 아파트·오피스텔 합산이다 (동·단지 순위 모두): 강남구 `--by 거래량` 은 합산 1위가 역삼동 298개, `-t 아파트` 는 1위가 개포동 233개였다 (2026-11-13). 금액·거래량은 국토교통부 실거래, 매물수·선호도(조회수·찜수·문의수 등을 합친 점수)는 다방, 진학률은 학교알리미 공시(그 동 학교 졸업생 중 그 학교로 간 비율), 인구는 행정안전부 기준이다. `items[]` 는 `rank`, `name`, `area`(상위 지역), 단지면 `complex_id`, `value_text`(다방 표시 값)와 항목에 맞는 값만 있다: 평균가·평당가·갭가격 `value_manwon`, 거래량·매물수·세대수·학교·학원·시설 수·인구 `count`, 전세가율·진학률 `percent`, 선호도 `score`, 시세증감·최고가증감 `change_manwon`(오른 금액, 현재가가 아니다)·`change_percent`·`prev_price_manwon`(앞 시세·앞 최고가), 인구증감 `count`(올해 인구)·`prev_count`·`change_count`(줄면 음수)·`change_percent`, 거래증감·매물증감 `count`(지금 수)·`prev_count`(견준 앞 수)·`change_count`(줄면 음수)·`change_percent`, 연식 `age_years`. 최고가증감은 `prev_price_month`(앞 최고가 달 `YYYY-MM`)도 주고 새 최고가는 `prev_price_manwon + change_manwon` 이다. 단지 순위는 `pyeong_name`(평형 이름), `price_month`(기준 달 `YYYY-MM`, 최고가증감은 새 최고가 달. 다방 글자를 읽지 못하면 키를 지우지 않고 `null` 이고 `[참고]` 가 `다방이 준 시세 기준 달 3건을 읽지 못해 null 로 냈습니다 (예: …)` 처럼 알린다. `prev_price_month` 도 같다), `price_detail`('매매 90억 / 전세 14.5억')도 준다. 시세증감·최고가증감 동 순위는 다방이 센 달을 `base_month`(YYYY-MM)로, 고른 종류는 `kind` 로 알린다. 다방이 값을 `'-'` 로 주는 줄(평균가처럼 값이 없는 동·단지)은 `value_text` 가 `"-"` 이고 그 항목의 값 필드는 `null` 이다. 거래증감·매물증감은 거래·매물이 없는 줄을 `'-'` 가 아니라 `"0개 (0%)"` 로 준다.
 
 거래증감·매물증감은 다방 웹 '거래증감'·'매물증감' 순위다 (동·단지 모두). 결과의 `comparison` 이 무엇과 견줬는지 다방 화면 문구로 알린다: 거래증감 `"전월대비"`, 매물증감 `"최근 30일 전 대비"`. 다른 항목은 `comparison` 키가 없다. 줄마다 `prev_count` → `count` 로 읽고 `value_text` 는 다방 표시(`"73개 (+101.4%)"`)다: 강남구 거래증감 1위 논현동은 72 → 145 (`change_count` 73, `change_percent` 101.4, 2026-11-13). 앞 수가 0 이면 다방이 변화율을 `0%` 로 줘서 `change_percent` 가 0 이니 `prev_count`·`change_count` 로 본다.
 
@@ -560,13 +562,13 @@ jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
 | `--lat/--lng` | 반경 1km | 같음 |
 | `--radius` | 이름의 중심에서 그 반경 | 같음 |
 
-반경은 반경을 덮는 사각형으로 받아 반경 밖을 빼고 뺀 수를 `notes` 로 알린다. 이때와 아파트 동 검색의 `total` 은 사각형 안의 수라 근사값이다. 매물 좌표는 다방이 몇 m 흔든 값이라 반경 경계 근처는 조금 다를 수 있다. 구·시 이름은 찾지 못한다 (`REGION_NOT_SUPPORTED`).
+반경은 반경을 덮는 사각형으로 받아 반경 밖을 빼고 뺀 수를 `notes` 로 알린다. 이때와 아파트 동 검색의 `total` 은 사각형 안의 수라 근사값이고 `total_approximate` 가 `true` 다 (좌표·`--radius`·아파트 대학·아파트 동 검색. 그 밖의 동·역·대학 검색은 `false`). 매물 좌표는 다방이 몇 m 흔든 값이라 반경 경계 근처는 조금 다를 수 있다. 구·시 이름은 찾지 못한다 (`REGION_NOT_SUPPORTED`).
 
 위치는 늘 하나만 찾는다. 후보가 여럿인 이름(`○가` 로 나뉜 동, 여러 캠퍼스에 맞는 `연세대`)은 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 주니 후보 하나(`성수동1가`, `'연세대학교(원주캠퍼스)'`)로 다시 부른다. 이름이 똑같은 역이 여럿이어도 `REGION_AMBIGUOUS` 지만 후보는 `역 이름 (노선)` 꼴이라 이름으로 다시 가를 수 없다. `hint` 대로 `search locations` 에서 그 역의 좌표를 보고 `--lat/--lng` 로 준다. 매물 검색·`search complexes`·`search sales` 모두 같다. 동만 받는 `neighborhood`·`hot-places`·`popular-listings`·`search schools` 와 역만 받는 `station-prices` 는 그 종류의 후보만 이렇게 알리고(`station-prices` 는 좌표를 받지 않아 이름이 똑같은 역을 가려 받지 못한다), 받지 않는 종류의 이름(`neighborhood 연세대`)은 후보를 고르라고 하지 않고 바로 `INVALID_ARGUMENT` 다.
 
 ## 조회 한도
 
-매물 검색(`room`·`villa`·`officetel`·`apt`·`--complex`)의 `--limit` 은 기본 24·최대 120이다. 다방은 한 쪽에 24건씩(가끔 더 적게) 주고 요청은 쪽마다 1회다. 쪽이 짧으면 `--limit` 이 찰 때까지 쪽을 더 받고, 10쪽까지(그 목록의 최대 `--limit` 을 꽉 찬 쪽으로 채우는 쪽 수의 두 배, 30곳씩 오는 `search schools`·`hot-places` 는 8쪽) 받고도 못 채웠는데 더 있으면 `[일부]` 로 알린다 (매물 검색은 `next` 로 이어 받는다). 다방이 더 있다고 한 뒤 다음 쪽 결과를 주지 않아 멈춰도 `[일부]` 로 받은 수를 알린다 (`search complexes`·`search sales`·`search schools`·`hot-places` 도 같다). 받은 원본 수로 조회 예산을 세고, 받은 뒤 뺀 매물(반경 밖·다른 동·광고)만큼 다시 채우지 않는다. `total`·`has_more` 는 다방이 센 값이라 `next` 로 끝까지 이어 받을 수 있다. `search complexes` 는 기본 24·최대 120이고 매물 검색처럼 받은 단지 수로 센다 (아파트 동 검색에서 뺀 다른 동 단지만큼 다시 채우지 않는다). `search complexes`·`search sales` 도 10쪽까지 받고 못 채웠는데 더 있으면 `[일부]` 로 알린다. 둘은 `next` 가 없어 안내대로 지역·반경·조건을 좁혀 다시 찾는다. `real-price` 는 기본 30·최대 200(50건마다 1회)이다. `search schools`·`hot-places` 는 기본 30·최대 120(30곳마다 1회)이다.
+매물 검색(`room`·`villa`·`officetel`·`apt`·`--complex`)의 `--limit` 은 기본 24·최대 120이다. 다방은 한 쪽에 24건씩(가끔 더 적게) 주고 요청은 쪽마다 1회다. 쪽이 짧으면 `--limit` 이 찰 때까지 쪽을 더 받고, 10쪽까지(그 목록의 최대 `--limit` 을 꽉 찬 쪽으로 채우는 쪽 수의 두 배, 30곳씩 오는 `search schools`·`hot-places` 는 8쪽) 받고도 못 채웠는데 더 있으면 `[일부]` 로 알린다 (매물 검색은 `next` 로 이어 받는다). 다방이 더 있다고 한 뒤 다음 쪽 결과를 주지 않아 멈춰도 `[일부]` 로 받은 수를 알린다 (`search complexes`·`search sales`·`search schools`·`hot-places` 도 같다). 받은 원본 수로 조회 예산을 세고, 받은 뒤 뺀 매물(반경 밖·다른 동·광고)만큼 다시 채우지 않는다. `total`·`has_more` 는 다방이 센 값이라 `next` 로 끝까지 이어 받을 수 있다. `search complexes` 는 기본 24·최대 120이고 매물 검색처럼 받은 단지 수로 센다 (아파트 동 검색에서 뺀 다른 동 단지만큼 다시 채우지 않는다). `search complexes`·`search sales` 도 10쪽까지 받고 못 채웠는데 더 있으면 `[일부]` 로 알린다. 둘은 `next` 가 없어 안내대로 지역·반경·조건을 좁혀 다시 찾는다. `real-price` 는 기본 30·최대 200(50건마다 1회, 4쪽까지)이다. `search schools`·`hot-places` 는 기본 30·최대 120(30곳마다 1회)이다. `trending-complexes`·`trade-rankings` 는 기본 20·최대 50이고 다방이 한 번에 50곳까지 줘 요청 1회다 (순위를 `--limit` 으로 자르면 `[일부]` 로 알린다).
 
 가격 조건만 주고 `--trade` 를 생략하면 그 금액이 있는 거래로 좁히고 `notes` 로 알린다 ([공통 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#출력-규칙)).
 
@@ -581,6 +583,7 @@ jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
 | `schools[].school_code` · `level` | `school` 의 학교 코드와 `--level` (`complex`·`search schools`) |
 | `nurseries[].school_code` · `kindergartens[].school_code` | `school <code> --level 어린이집`·`유치원` |
 | `presale_id` | `sale`, `nearby --sale` (위치 인자가 아니다) |
+| `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` | 목록 결과의 페이지 칸. 목록은 `items` ([공통 사용 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)) |
 | `scope` · `radius_km` | 찾은 범위 |
 | `notes` | 범위·제외·일부 안내 |
 | `url` | 원 사이트(다방 지도 화면)에서 확인·문의 |

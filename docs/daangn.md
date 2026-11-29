@@ -70,17 +70,27 @@ jibsa daangn search locations 역삼
 
 **반환값**
 
-이름 검색은 `query` 와 칸별 후보를 준다 (기본 `--limit` 이면 요청 5회. 단지 후보는 50곳씩 받아 `--limit` 이 50곳을 넘으면 50곳마다 1회 더).
+이름 검색은 `query` 와 칸별 후보를 준다 (기본 `--limit` 이면 요청 5회. 단지 후보는 50곳씩 받아 `--limit` 이 50곳을 넘으면 50곳마다 1회 더). 칸은 모두 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `items[]` 를 가진 작은 틀이다 (실패해 모르는 칸만 `null`).
 
 | 칸 | 내용 | 넘기는 곳 |
 | --- | --- | --- |
-| `regions[]` | 지역: `level`(`시도`·`구`·`동`), `name`(가장 작은 단위 이름), `sido`·`sigungu`·`dong`, `region_id`. 시·도 → 구 → 동 순 | `search listings <지역>` 등 지역을 받는 명령 |
-| `stations[]` | 지하철역: `name`(노선을 붙인 이름, 예: `서울2호선 역삼역`) | `search listings --station`, `search commute --station` |
-| `universities[]` | 대학 캠퍼스: `name`(캠퍼스까지 붙인 이름), `address` | `search listings --university` |
-| `schools[]` | 초·중·고: `name`, `address`, `school_code` | `school` |
-| `complexes[]` | 단지: `complex_id`, `complex_type`, `name`, `address` | `complex`, `search listings --complex` |
+| `regions.items[]` | 지역: `level`(`시도`·`구`·`동`), `name`(가장 작은 단위 이름), `sido`·`sigungu`·`dong`, `region_id`. 시·도 → 구 → 동 순 | `search listings <지역>` 등 지역을 받는 명령 |
+| `stations.items[]` | 지하철역: `name`(노선을 붙인 이름, 예: `서울2호선 역삼역`) | `search listings --station`, `search commute --station` |
+| `universities.items[]` | 대학 캠퍼스: `name`(캠퍼스까지 붙인 이름), `address` | `search listings --university` |
+| `schools.items[]` | 초·중·고: `name`, `address`, `school_code` | `school` |
+| `complexes.items[]` | 단지: `complex_id`, `complex_type`, `name`, `address` | `complex`, `search listings --complex` |
 
-좌표 검색은 `lat`, `lng`, `regions[]`(좌표가 속한 동)다.
+칸마다 페이지 칸이 이렇게 채워진다. `next` 는 모두 `null`(이어 받기 없음)이다.
+
+| 칸 | `total` | `limit` | `has_more` |
+| --- | --- | --- | --- |
+| `regions` | 받은 수(쓸 수 없어 뺀 곳 포함). 당근이 다음 쪽이 있다고 하거나 다음 쪽이 있는지 주지 않거나 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` | `null` | 당근이 다음 쪽이 있다고 하면 `true` (`[일부]`), 다음 쪽이 있는지 주지 않으면 `null` (`[참고]`), 아니면 `false` |
+| `stations` | 받은 수(위치 정보가 없어 뺀 역 포함). 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` | `null` | `false` (당근 역 검색은 다음 쪽을 주지 않는다. 50곳이 다 오면 `[참고]`) |
+| `universities` | 받은 수(위치 정보가 없어 뺀 캠퍼스 포함). 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` | `null` | `false` (더 받을 길이 없다. 100곳이 다 오면 `[참고]`) |
+| `schools` | 받은 수(좌표가 없어 뺀 학교 포함). 당근이 다음 쪽이 있다고 하거나 다음 쪽이 있는지 주지 않거나 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` | `null` | 당근이 다음 쪽이 있다고 하면 `true` (`[일부]`), 다음 쪽이 있는지 주지 않으면 `null` (`[참고]`), 아니면 `false` |
+| `complexes` | 끝까지 받았으면 서로 다른 단지 수. 더 있거나 멈췄거나 다음 쪽이 있는지 주지 않았거나 빈 항목을 빼고 읽었으면 `null` | `--limit` 값 | `--limit` 보다 더 있으면 `true` (`[일부]`), 다음 쪽 조회가 중간에 실패했거나 다음 쪽이 있는지 주지 않았으면 `null` |
+
+좌표 검색은 `lat`, `lng`, `regions`(좌표가 속한 동 하나, `total` 1·`has_more` `false`)다.
 
 **오류와 대응**
 
@@ -90,7 +100,7 @@ jibsa daangn search locations 역삼
 
 후보는 앞부분이 비슷한 이름까지 모두 준다 (`역삼` → 역삼동). 다른 명령은 이름이 정확히 같은 곳만 찾으므로 후보의 이름을 그대로 넘긴다. 같은 이름 지역은 `sigungu` 를 앞에 붙여 넘긴다 (`'강남구 신사동'`). 지역 후보는 법정동만 나온다 (행정동 `역삼1동` 은 없다). 같은 단지 이름이 다른 지역에도 있을 수 있으니 주소로 고른다.
 
-`--limit`은 단지 후보에 적용하며 기본 20곳·최대 1200곳이다. 당근 단지 검색은 이름이 조금 비슷한 단지까지 이름이 맞는 순으로 주므로 찾는 단지는 앞쪽에 있다 ('헬리오시티' 100곳 중 관련 5곳이 1~5위). '○○아파트' 처럼 이름이 흔해 더 봐야 하면 `--limit` 을 늘린다. 단지 후보를 50곳씩 커서로 이어 받고, 더 남으면 조회 한도와 검색어 안내를 제공한다. 지역 후보는 100곳까지이고, 더 있으면(`중구` 는 222곳) `[일부] 지역 후보는 앞 N곳만 받았습니다. 시·도나 구 이름을 붙여 좁히세요` 로 알린다 (N 은 쓸 수 없어 뺀 곳까지 센 실제로 받은 수). 위치·ID·시·도 이름이 없거나 단계를 몰라 쓸 수 없는 지역 후보는 이름으로 찾을 수 없어 목록에서 빼고 `[제외] 위치·ID·시·도 이름이 없거나 단계를 몰라 이름으로 찾을 수 없는 지역 후보 N곳은 뺐습니다` 로 알린다. 역 후보는 당근이 한 번에 주는 만큼 준다. 위치 정보가 없는 역·캠퍼스는 `--station`·`--university` 로 찾을 수 없어 목록에서 빼고 `[제외] 위치 정보가 없는 역 N곳은 --station 으로 찾을 수 없어 뺐습니다` (대학은 `위치 정보가 없는 캠퍼스 N곳은 --university 로 찾을 수 없어 뺐습니다`)로 알린다. 대학 후보는 50곳까지다. 당근이 대학 목록에 빈 항목을 섞어 보내 빼고 읽었으면 그 `[제외]` 안내가 따로 붙으므로, 위치 정보가 없는 캠퍼스 안내와 둘 다 나올 수 있다. 당근 대학 검색은 다음 쪽을 주지 않아 50곳이 다 오면 뒤에 더 있을 수 있다고 `[일부]` `notes` 로 알리니, 찾는 캠퍼스·대학원이 없으면 그 이름까지 붙여 다시 찾는다. 학교 후보는 50곳까지이고 더 있으면 `[일부]` `notes` 로 알린다 (이름이 그대로 같은 학교가 먼저 온다). 흔한 이름(`중앙초등학교` 86곳)은 이름 앞에 지역을 붙여 다시 찾는다.
+`--limit`은 단지 후보에 적용하며 기본 20곳·최대 1200곳이다. 당근 단지 검색은 이름이 조금 비슷한 단지까지 이름이 맞는 순으로 주므로 찾는 단지는 앞쪽에 있다 ('헬리오시티' 100곳 중 관련 5곳이 1~5위). '○○아파트' 처럼 이름이 흔해 더 봐야 하면 `--limit` 을 늘린다. 단지 후보를 50곳씩 커서로 이어 받고, 더 남으면 조회 한도와 검색어 안내를 제공한다. 지역 후보는 100곳까지이고, 더 있으면(`중구` 는 222곳) `[일부] 지역 후보는 앞 N곳만 받았습니다. 시·도나 구 이름을 붙여 좁히세요` 로 알린다 (N 은 쓸 수 없어 뺀 곳까지 센 실제로 받은 수). 위치·ID·시·도 이름이 없거나 단계를 몰라 쓸 수 없는 지역 후보는 이름으로 찾을 수 없어 목록에서 빼고 `[제외] 위치·ID·시·도 이름이 없거나 단계를 몰라 이름으로 찾을 수 없는 지역 후보 N곳은 뺐습니다` 로 알린다. 역 후보는 당근이 한 번에 주는 50곳까지 준다 (인자 없음). 50곳이 다 오면(빈 항목 포함) 잘렸을 수 있어 `[참고] 당근 역 검색은 50곳까지만 줘서 '서' 가 들어간 역을 당근 순서로 앞 50곳만 봤습니다. 찾는 역이 없으면 역 이름을 더 길게 주어 다시 찾으세요` 로 알리고 `total` 은 받은 수, `has_more` 는 `false` 다 (대학 칸의 100곳 `[참고]` 와 같다. 조사는 검색어에 맞춘다). 당근이 지역·역·학교·단지 후보 목록에 빈 항목을 섞어 보내 빼고 읽었으면 그 칸의 `total` 이 `null` 이고 `[제외]` 로 알린다 (대학 칸도 같다. 안내는 `null` 이 된 칸을 `regions.total`·`stations.total`·`schools.total`·`complexes.total`·`universities.total` 처럼 칸 경로로 짚는다). 위치 정보가 없는 역·캠퍼스는 `--station`·`--university` 로 찾을 수 없어 목록에서 빼고 `[제외] 위치 정보가 없는 역 N곳은 --station 으로 찾을 수 없어 뺐습니다` (대학은 `위치 정보가 없는 캠퍼스 N곳은 --university 로 찾을 수 없어 뺐습니다`)로 알린다. 대학 후보는 당근이 주는 최대 100곳까지다. 당근이 대학 목록에 빈 항목을 섞어 보내 빼고 읽었으면 그 `[제외]` 안내가 따로 붙으므로, 위치 정보가 없는 캠퍼스 안내와 둘 다 나올 수 있다. 당근 대학 검색은 다음 쪽을 달라는 인자가 없어 더 받을 수는 없지만 100곳이 다 오면 뒤에 더 있을 수 있다고 `[참고]` `notes` 로 알리니(`has_more` 는 `false`), 찾는 캠퍼스·대학원이 없으면 그 이름까지 붙여 다시 찾는다. 학교 후보는 50곳까지이고 더 있으면 `[일부]` `notes` 로 알린다 (이름이 그대로 같은 학교가 먼저 온다). 위치 정보가 없는 학교는 당근 웹 검색창처럼 빼고 `[제외] 위치 정보가 없는 학교 N곳은 당근 웹 검색창처럼 뺐습니다` 로 알린다. 흔한 이름(`중앙초등학교` 86곳)은 이름 앞에 지역을 붙여 다시 찾는다.
 
 ## 2. `search listings` — 현재 매물 찾기
 
@@ -157,22 +167,24 @@ jibsa daangn search listings 노형동 --trade 연세 --yearly-rent-max 1000
 
 **반환값**
 
-- 동: `region`(찾은 동: `name`(동 이름)·`sido`·`sigungu`·`dong`·`region_id`), `total`(그 동에서 조건에 맞는 매물 수. 웹 지도의 동 거품 "매물 N개"와 같고 1000 에서 잘리지 않는다. 받지 못하면 `null`이고 이유를 `notes`로 알린다), `returned`, `has_more`, `next`, `listings`
-- 구·좌표·주소 (지도 화면): `region`(구로 찾았으면 그 구, 좌표·주소면 화면 가운데의 동. 받지 못하면 `null`), 주소로 찾았으면 `address`(`road_address` 도로명 주소, `address` 지번 주소와 건물 이름, `building_name` 그 자리의 당근 단지·건물 이름, 단지면 `complex_id`, `lat`·`lng`), `zoom`, `width_km`·`height_km`(화면 범위), `total`(범위 안 당근 집계, 1000 에서 잘림), `returned`, `has_more`, `next`, `listings`
-- 역: `region`(찾은 역의 이름·노선·좌표), `returned`, `has_more`, `next`, `listings`(매물마다 `walk_minutes`)
-- 대학: `region`(찾은 캠퍼스 이름·주소·좌표), `returned`, `has_more`, `next`, `listings`
+모든 모드가 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 맨 앞에 주고 매물은 `items` 다. 모드마다 이렇게 다르다:
 
-매물마다 `status`(`판매중`·`예약중`)가 있다. 예약중은 계약이 깨질 수 있어 당근 웹처럼 보여 준다. `next` 는 더 받을 매물이 있을 때만 있다. `distance_km` 는 동 중심·화면 가운데·역·대학까지의 직선거리이고 목록 순서와는 상관없다. 작성자가 주소를 숨긴 매물은 당근이 실제 위치가 아닌 좌표를 주어 `distance_km` 가 `null`(모름)이고 `notes` 로 알린다 (주소도 동까지만 온다).
+- 동: `total`(그 동에서 조건에 맞는 매물 수. 웹 지도의 동 거품 "매물 N개"와 같고 1000 에서 잘리지 않는다. 받지 못하면 `null`이고 이유를 `notes`로 알린다), `region`(찾은 동: `name`(동 이름)·`sido`·`sigungu`·`dong`·`region_id`), `items`
+- 구·좌표·주소 (지도 화면): `region`(구로 찾았으면 그 구, 좌표·주소면 화면 가운데의 동. 받지 못하면 `null`), 주소로 찾았으면 `address`(`road_address` 도로명 주소, `address` 지번 주소와 건물 이름, `building_name` 그 자리의 당근 단지·건물 이름, 단지면 `complex_id`, `lat`·`lng`), `zoom`, `width_km`·`height_km`(화면 범위), `total`(범위 안 당근 집계, 1000 에서 잘림. 1000 이상이면 `total_approximate` 가 `true` 라 실제는 더 많을 수 있다), `items`
+- 역: `total`(당근이 전체 수를 주지 않아 jibsa 가 끝까지 받았을 때만 받은 서로 다른 매물 수. 거래 불가로 뺀 매물도 센다. 더 있거나 멈췄거나 빈 항목을 뺐거나 `--next` 로 이어 받으면 `null`이고 빈 항목을 뺐으면 `notes` 로 알린다), `region`(찾은 역의 이름·노선·좌표), `items`(매물마다 `walk_minutes`)
+- 대학: `total` 은 역과 같고 `region`(찾은 캠퍼스 이름·주소·좌표), `items`
 
-같은 위치·조건에 `--next <결과의 next 값>` 을 붙이면 이어 받는다. 이어 받을 때는 지역·역·대학을 다시 찾지 않고 앞 결과가 찾은 곳에서 당근 목록 커서로 이어 간다. `region`·`total`·`distance_km` 은 앞 페이지와 같은 기준으로 준다.
+매물마다 `status`(`판매중`·`예약중`)가 있다. 예약중은 계약이 깨질 수 있어 당근 웹처럼 보여 준다. `next` 는 더 받을 매물이 있을 때만 값이 있고 아니면 `null` 이다. `distance_km` 는 동 중심·화면 가운데·역·대학까지의 직선거리이고 목록 순서와는 상관없다. 작성자가 주소를 숨긴 매물은 당근이 실제 위치가 아닌 좌표를 주어 `distance_km` 가 `null`(모름)이고 `notes` 로 알린다 (주소도 동까지만 온다).
+
+같은 위치·조건에 `--next <결과의 next 값>` 을 붙이면 이어 받는다. 이어 받을 때는 지역·역·대학을 다시 찾지 않고 앞 결과가 찾은 곳에서 당근 목록 커서로 이어 간다. `region`·`distance_km` 은 앞 페이지와 같은 기준으로 준다 (`total` 도 동·구·좌표·주소는 같은 기준이고 역·대학은 `null` 이다).
 
 **오류와 대응**
 
 - 위치 입력(지역 이름·`--station`·`--university`·`--address`·`--lat/--lng`)을 둘 이상 주거나 하나도 주지 않으면 `INVALID_ARGUMENT`. `--zoom` 은 구 이름·좌표·주소에만, 세대수·주차대수 조건은 동·구·좌표·주소에만 쓴다 (역·대학 주변 목록은 이 조건을 받지 않아 결과가 조용히 틀리므로 막는다). 원룸 없는 `--structure`, 아파트·오피스텔 없이 다른 유형만 고른 세대수·주차대수 조건도 `INVALID_ARGUMENT`. `--approval`·`--deal` 은 하나만 받아, 쉼표로 잇거나 되풀이해 둘 이상 주면 `INVALID_ARGUMENT` 다 (되풀이한 앞 값을 조용히 버리지 않는다. `search commute` 의 `--approval`·`--deal`, `search complexes` 의 `--approval` 도 같다). 없앤 `--radius`·`--expand`·`--city` 를 주면 `hint` 가 지금 쓰는 법을 알린다.
-- 같은 이름의 동·구가 여러 곳이면(신사동 → 강남구·은평구) `REGION_AMBIGUOUS` 로 후보를 알리니 구를 붙인다 (`'강남구 신사동'`). 구 이름까지 같은 동(태평로2가 → 서울·대구 중구)은 시·도까지 붙인다 (`'서울특별시 중구 태평로2가'`, `hint` 의 예시와 `candidates` 가 그 이름이다). `○가` 로 나뉜 동(`성수동`)은 합치지 않고 `REGION_AMBIGUOUS` 로 1가·2가를 고르게 한다. 시·도(`서울`), 구가 있는 시(`수원시`), 세종(`세종`)은 그 자체로는 찾지 않고 `REGION_AMBIGUOUS` 로 구·동 후보를 준다. 이름이 같은 곳이 없고 비슷한 지역만 있으면 그 지역을 후보로 주는 `REGION_AMBIGUOUS` 이고 `hint` 의 예시는 후보의 전체 이름(시·도부터)이다. 이름이 같은 동·구를 셀 때는 당근이 위치·ID·시·도 이름을 주지 않거나 단계를 몰라 고를 수 없는 지역도 센다 (웹 검색창에는 후보로 보인다). 쓸 수 있는 하나를 말없이 고르지 않고 `REGION_AMBIGUOUS` 로 알린다. 이름이 같은 동·구가 있지만 모두 쓸 수 없는 것뿐이면 '없다' 고 하거나 비슷한 지역을 권하지 않고 `REGION_NOT_FOUND`(`이름이 같은 지역이 N곳 있지만, 당근이 위치·ID·시·도 이름을 주지 않거나 단계를 몰라 고를 수 없습니다`)로 알리고 `hint` 가 이웃한 동·구 이름으로 찾으라고 한다. 동을 받지 않는 `trending-complexes` 는 그때도 `INVALID_ARGUMENT` 로 그 동의 구를 권한다. `message` 의 '…곳입니다' 와 `candidate_count` 는 쓸 수 있는 곳과 쓸 수 없는 곳을 합친 수이고 (`'태평로2가' 에 해당하는 곳이 2곳입니다 (위치·ID·시·도 이름이 없거나 단계를 몰라 고를 수 없는 같은 이름 지역 1곳)`), `candidates` 에는 쓸 수 있는 지역만 온다 (동을 받지 않는 `trending-complexes` 가 `INVALID_ARGUMENT` 로 구를 권하는 갈래만 예외로, 쓸 수 없는 동의 구도 `candidates` 에 들고 `candidate_count` 는 겹침을 지운 구 수이며 `message` 의 동 수만 합친 수다). 같은 이름 동의 구 이름이 겹치는지는 쓸 수 없는 동의 구까지 견주므로, 겹치면 `hint` 의 예시가 시·도까지 붙인 이름이다.
+- 같은 이름의 동·구가 여러 곳이면(신사동 → 강남구·은평구) `REGION_AMBIGUOUS` 로 후보를 알리니 구를 붙인다 (`'강남구 신사동'`). 구 이름까지 같은 동(태평로2가 → 서울·대구 중구)은 시·도까지 붙인다 (`'서울특별시 중구 태평로2가'`, `hint` 의 예시와 `candidates` 가 그 이름이다). `○가` 로 나뉜 동(`성수동`)은 합치지 않고 `REGION_AMBIGUOUS` 로 1가·2가를 고르게 한다. 시·도(`서울`), 구가 있는 시(`수원시`), 세종(`세종`)은 그 자체로는 찾지 않고 `REGION_AMBIGUOUS` 로 구·동 후보를 준다. 이름이 같은 곳이 없고 비슷한 지역만 있으면 그 지역을 후보로 주는 `REGION_AMBIGUOUS` 이고 (비슷한 지역이 더 있는지 모르면, 곧 검색 결과에 다음 쪽이 남았거나 첫 쪽부터 페이지 정보가 없으면 'N곳 이상' 이고 `candidate_count` 는 `null`) `hint` 의 예시는 후보의 전체 이름(시·도부터)이다. 이름이 같은 동·구를 셀 때는 당근이 위치·ID·시·도 이름을 주지 않거나 단계를 몰라 고를 수 없는 지역도 센다 (웹 검색창에는 후보로 보인다). 쓸 수 있는 하나를 말없이 고르지 않고 `REGION_AMBIGUOUS` 로 알린다. 이름이 같은 동·구가 있지만 모두 쓸 수 없는 것뿐이면 '없다' 고 하거나 비슷한 지역을 권하지 않고 `REGION_NOT_FOUND`(`이름이 같은 지역이 N곳 있지만, 당근이 위치·ID·시·도 이름을 주지 않거나 단계를 몰라 고를 수 없습니다`)로 알리고 `hint` 가 이웃한 동·구 이름으로 찾으라고 한다. 동을 받지 않는 `trending-complexes` 는 그때도 `INVALID_ARGUMENT` 로 그 동의 구를 권한다. `message` 의 '…곳입니다' 와 `candidate_count` 는 쓸 수 있는 곳과 쓸 수 없는 곳을 합친 수이고 (`'태평로2가' 에 해당하는 곳이 2곳입니다 (위치·ID·시·도 이름이 없거나 단계를 몰라 고를 수 없는 같은 이름 지역 1곳)`), `candidates` 에는 쓸 수 있는 지역만 온다 (동을 받지 않는 `trending-complexes` 가 `INVALID_ARGUMENT` 로 구를 권하는 갈래만 예외로, 쓸 수 없는 동의 구도 `candidates` 에 들고 `candidate_count` 는 겹침을 지운 구 수이며 `message` 의 동 수만 합친 수다). 같은 이름 동의 구 이름이 겹치는지는 쓸 수 없는 동의 구까지 견주므로, 겹치면 `hint` 의 예시가 시·도까지 붙인 이름이다.
 - 행정동(`역삼1동`)은 `REGION_NOT_FOUND` 이고 힌트에 법정동 이름(`역삼동`)을 알려 준다. 리(`양근리`)도 당근 웹에 없어 `REGION_NOT_FOUND` 이고 상위 읍·면 이름이나 좌표를 안내한다. 역 이름(`강남역`)을 지역 자리에 주면 `REGION_NOT_FOUND` 의 힌트가 `--station` 을 알리고 (예시는 `--station` 이 읽는 꼴이라 `'서울 강남역'` 이면 `--station 강남역` 이고, `'강남 역'` 처럼 '역' 을 띄어 쓴 이름도 `--station 강남역` 이며, 숫자만 쓴 노선을 붙인 `'2호선 강남역'` 도 `--station '강남역'` 이다. 당근은 숫자 노선에 `서울2호선` 처럼 지역을 붙여 쓴다), 이름에 그 말이 든 단지가 있으면 그 단지 ID 를 덧붙인다 (단지 이름이라고 단정하지 않아 리 이름·행정동 안내는 그대로 남는다. 비슷한 지역만 있어 `REGION_AMBIGUOUS` 이면 `hint` 끝에 덧붙인다). 도로명 주소는 `--address` 로, 건물 이름은 당근 주소 검색이 찾지 않으니 그 건물의 도로명 주소나 `--lat/--lng` 로 준다.
 - `--address` 는 당근 주소 검색이 준 후보가 하나(또는 도로명·지번 주소가 입력과 정확히 같은 하나)일 때만 찾는다. 후보가 여럿이면(`테헤란로`) `REGION_AMBIGUOUS` 로 도로명 주소 후보(앞 5곳, `candidate_count` 는 후보가 20곳 이하면 그 수)를 주니 그 주소 그대로 다시 준다. 후보가 20곳보다 많으면 `message` 가 `20곳이 넘습니다` 라고 알리고 전체 수를 몰라 `candidate_count` 는 `null` 이니 시·구를 앞에 붙여 좁힌다. 후보가 없거나 당근이 그 주소의 좌표를 모르면 `REGION_NOT_FOUND`. 건물 정보(건물 관리 번호·도로명 주소)가 없는 후보도 후보 수에 세어 모호함을 판정하고(쓸 수 있는 하나만 남기고 세면 웹에는 후보가 둘인데 남은 하나를 말없이 고른다), 그런 후보는 `candidates` 에 넣지 않고 `message` 끝에 `(건물 정보가 없어 고를 수 없는 후보 N곳)` 으로 알린다. 입력과 정확히 같은 후보도 건물 정보가 없는 것까지 센다. 정확히 같은 주소가 둘 이상이면 `REGION_AMBIGUOUS` 이고 같은 주소는 다시 주거나 시·구를 붙여도 좁혀지지 않아 `hint` 가 `--address` 예시 대신 `--lat/--lng` 로 좌표를 주라고 권한다 (`입력과 같은 주소가 2곳이라 주소로는 하나로 좁힐 수 없습니다`). 후보가 모두 건물 정보가 없으면 하나뿐이어도, 또는 정확히 같은 하나에 건물 정보가 없으면 다른 후보를 고르지 않고 `REGION_NOT_FOUND`(`당근이 '<주소>' 의 건물 정보를 주지 않아 그 주소로 찾을 수 없습니다`)다.
-- 이름이 같은 역이 없으면 `REGION_NOT_FOUND`. 대학은 `search locations` 의 `universities[].name` 과 같은 이름이 하나면 그 캠퍼스다 (`고려대학교` 는 캠퍼스 이름이 없는 본교, `고려대학교 세종캠퍼스` 는 세종캠퍼스). 그런 이름이 없고 캠퍼스가 여럿이면(`연세대학교`) `REGION_AMBIGUOUS` 로 캠퍼스 이름을 주고, 이름이 같은 대학이 없으면 `REGION_NOT_FOUND` 의 힌트에 비슷한 대학을 준다. 당근 대학 검색은 50곳까지라 그보다 많으면 힌트가 잘렸을 수 있다고 알린다. 이름이 같은 역·캠퍼스 수는 위치(좌표)가 없는 것까지 센다. 당근 웹이 고르는 첫 역에 위치가 없으면 다른 역을 말없이 고르지 않고 `REGION_NOT_FOUND`(`당근이 '<역>' 의 위치를 주지 않아 주변 매물을 찾을 수 없습니다`)이며 `hint` 가 위치가 있는 같은 이름 역을 노선 붙인 이름으로 (없으면 동 이름이나 `--lat/--lng`) 알린다. 같은 이름 목록에서 위치가 없는 후보는 이름 뒤에 `(위치 정보 없음)` 이 붙고 고르는 예시로 들지 않는다. 이름이 같은 캠퍼스가 모두 위치가 없으면 하나뿐이어도 같은 `REGION_NOT_FOUND` 다. 대학 후보가 50곳에서 잘렸는데 맞는 캠퍼스가 하나면 그 캠퍼스로 찾되 이름이 같은 캠퍼스가 더 있을 수 있다고 `[모호]` `notes` 로 알린다 (`search commute --university` 도 같다).
+- 이름이 같은 역이 없으면 `REGION_NOT_FOUND`. 대학은 `search locations` 의 `universities.items[].name` 과 같은 이름이 하나면 그 캠퍼스다 (`고려대학교` 는 캠퍼스 이름이 없는 본교, `고려대학교 세종캠퍼스` 는 세종캠퍼스). 그런 이름이 없고 캠퍼스가 여럿이면(`연세대학교`) `REGION_AMBIGUOUS` 로 캠퍼스 이름을 주고, 이름이 같은 대학이 없으면 `REGION_NOT_FOUND` 의 힌트에 비슷한 대학을 준다. 당근 대학 검색은 100곳까지라 그보다 많으면 힌트가 잘렸을 수 있다고 알린다. 이름이 같은 역·캠퍼스 수는 위치(좌표)가 없는 것까지 센다. 당근 웹이 고르는 첫 역에 위치가 없으면 다른 역을 말없이 고르지 않고 `REGION_NOT_FOUND`(`당근이 '<역>' 의 위치를 주지 않아 주변 매물을 찾을 수 없습니다`)이며 `hint` 가 위치가 있는 같은 이름 역을 노선 붙인 이름으로 (없으면 동 이름이나 `--lat/--lng`) 알린다. 같은 이름 목록에서 위치가 없는 후보는 이름 뒤에 `(위치 정보 없음)` 이 붙고 고르는 예시로 들지 않는다. 이름이 같은 캠퍼스가 모두 위치가 없으면 하나뿐이어도 같은 `REGION_NOT_FOUND` 다. 대학 후보가 100곳에서 잘렸는데 맞는 캠퍼스가 하나면 그 캠퍼스로 찾되 이름이 같은 캠퍼스가 더 있을 수 있다고 `[모호]` `notes` 로 알린다 (`search commute --university` 도 같다).
 - 목록 옵션에 없는 값이나 다른 소스의 옵션을 옮겨 쓰면(`--option 반려동물`, `--condition 반려동물`, `--facility 엘리베이터`) 에러 `hint` 가 맞는 옵션(`--option 반려동물가능`, `--option 엘리베이터`)이나 당근에 그 조건이 없다는 것(`--bathroom`, `--direction`)을 알려 준다. `--next` 가 다른 위치·조건의 값이면 `INVALID_ARGUMENT` 다. 당근 웹이 쿼리를 바꿔 해시가 거절되면 `UPSTREAM_ERROR`다 (대신 찾는 경로는 없다. 지도 범위 쿼리가 거절된 에러의 `message` 는 입력에 맞춰 `좌표 조회를 할 수 없습니다`·`구 이름 조회를 할 수 없습니다`·`주소 조회를 할 수 없습니다` 로 나가고, `--next` 로 이어 받다 거절되면 `주소` 아니면 `지도 범위` 다).
 
 **주의사항**
@@ -259,7 +271,7 @@ jibsa daangn search complexes --lat 37.5006 --lng 127.0366 --zoom 14 -t 오피�
 
 **반환값**
 
-`region`, `trade_type`, `sort`, `returned`, `has_more`, `complexes[]`를 준다. 좌표로 찾으면 `region` 은 화면 가운데의 동(모르면 `null`)이고 `zoom`·`width_km`·`height_km`(화면 범위)가 붙는다. 단지 카드는 현재 매물 수와 최근 실거래 요약을 포함한다.
+페이지 칸(`next` 는 이어 받기가 없어 늘 `null`, 나머지는 [공통 결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)과 같다. 당근이 전체 수를 주지 않아 `total` 은 끝까지 받았을 때만 받은 서로 다른 단지 수(단지 ID 가 없어 뺀 단지 포함)이고, 더 있거나 멈췄거나 빈 항목을 빼고 읽었으면 `null` 이며 빈 항목은 `[제외]` 로 알린다), `region`, `trade_type`, `sort`, `items[]`를 준다. 좌표로 찾으면 `region` 은 화면 가운데의 동(모르면 `null`)이고 `zoom`·`width_km`·`height_km`(화면 범위)가 붙는다. 단지 카드는 현재 매물 수와 최근 실거래 요약을 포함한다.
 
 **오류와 대응**
 
@@ -335,7 +347,7 @@ jibsa daangn search listings --complex 100001 --trade 전세 --deposit-max 80000
 
 **반환값**
 
-`complex_id`, `returned`, `has_more`, `listings`, 단지 `url`을 준다. 검색 거리 필드는 없다.
+페이지 칸(`next` 는 이어 받기가 없어 늘 `null`, 나머지는 [공통 결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)과 같다. 당근이 전체 수를 주지 않아 `total` 은 끝까지 받았을 때만 받은 서로 다른 매물 수(거래 불가·거래 조건 안 맞음으로 뺀 매물 포함)이고, 더 있거나 멈췄거나 쪽 상한에 닿았거나 빈 항목을 빼고 읽었거나 당근이 단지의 매물 목록을 주지 않았으면 `null` 이다), `complex_id`, `items`, 단지 `url`을 준다. 당근이 단지의 매물 목록(`articles`)을 첫 쪽부터 주지 않으면 `items`·`total`·`has_more` 가 `null`(모름)이고 `[실패] 당근이 이 단지의 매물 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 한 줄로 알린다 (목록이 왔는데 매물이 0건이면 `items` 는 `[]` 다). 검색 거리 필드는 없다.
 
 **오류와 대응**
 
@@ -376,7 +388,7 @@ jibsa daangn real-price 100001 --pyeong 32 --month 2026-08
 
 **반환값**
 
-`trade_type`, `returned`, `has_more`, `trades`, `url`; 단지 모드는 `complex_id` 와 `area_group`(`null` 이면 전체 평형. `--pyeong` 이면 대신 `pyeong`), 건물 모드는 `listing_id`를 준다. 당근이 거래 목록을 주지 않으면 `trades`·`has_more` 가 `null`(모름)이고 `[실패] 당근이 이 단지의(건물의) {매매|전세|월세} 거래 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (목록이 왔는데 거래가 0건이면 `trades` 는 `[]` 다). `--years` 를 주면 기간 시작일 `start_date`(이날부터 계약), `--month` 를 주면 `month`(YYYY-MM)도 준다. 전월세 거래의 계약 종류는 `contract_type`(`신규`·`재계약`)과 갱신요구권 사용 `renewal_right` 다 ([단지·건물 실거래 필드](#단지건물-실거래-real-price)).
+페이지 칸(`next` 는 늘 `null`, 나머지는 [공통 결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)과 같다. 당근이 전체 수를 주지 않아 `total` 은 끝까지 받았을 때만 조건(기간·거래 유형)에 맞는 받은 거래 수이고, 더 있거나 멈췄거나 쪽 상한에 닿았거나 빈 항목을 빼고 읽었거나 첫 쪽에 페이지 정보가 없으면 `null` 이며(기간 앞 거래에 닿아 멈췄으면 첫 쪽 페이지 정보가 없어도 받은 수) 빈 항목은 `[제외]` 로 알린다), `trade_type`, `items`, `url`; 단지 모드는 `complex_id` 와 `area_group`(`null` 이면 전체 평형. `--pyeong` 이면 대신 `pyeong`), 건물 모드는 `listing_id`를 준다. 당근이 거래 목록을 주지 않으면 `items`·`total`·`has_more` 가 `null`(모름)이고 `[실패] 당근이 이 단지의(건물의) {매매|전세|월세} 거래 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (목록이 왔는데 거래가 0건이면 `items` 는 `[]` 다). `--years` 를 주면 기간 시작일 `start_date`(이날부터 계약), `--month` 를 주면 `month`(YYYY-MM)도 준다. 전월세 거래의 계약 종류는 `contract_type`(`신규`·`재계약`)과 갱신요구권 사용 `renewal_right` 다 ([단지·건물 실거래 필드](#단지건물-실거래-real-price)).
 
 **오류와 대응**
 
@@ -415,7 +427,7 @@ jibsa daangn region-real-price 역삼동 --new-high --previous-days
 
 **반환값**
 
-`region`, `trade_type`, `new_high_only`, `sort`, `summary`, `returned`, `has_more`, `trades`를 준다. `summary` 는 당근 웹 실거래 화면 머리의 요약(`latest_published_date` 가장 최근 공개일, 그날의 `sale_count` 매매 수·`new_high_count` 신고가 수)이고 요청 1회가 더 든다 (받지 못하면 `null` 이고 `notes` 가 알린다). 각 거래의 계약일과 공개일을 구분한다. 매매 거래마다 당근 웹 카드와 같은 신고가 배지 `new_high` 와 직전 최고가 `prev_high_manwon`·`prev_high_date`·`prev_high_diff_percent` 가 `--new-high` 없이도 온다 ([지역 실거래 필드](#지역-실거래-region-real-price)).
+페이지 칸(`next` 는 늘 `null`, 나머지는 [공통 결과 틀](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)과 같다. `total` 은 단지·건물 `real-price` 와 같은 규칙으로 끝까지 받았을 때만 받은 거래 수이고 아니면 `null` 이다), `region`, `trade_type`, `new_high_only`, `sort`, `summary`, `items`를 준다. `summary` 는 당근 웹 실거래 화면 머리의 요약(`latest_published_date` 가장 최근 공개일, 그날의 `sale_count` 매매 수·`new_high_count` 신고가 수)이고 요청 1회가 더 든다 (받지 못하면 `null` 이고 `notes` 가 알린다). 각 거래의 계약일과 공개일을 구분한다. 매매 거래마다 당근 웹 카드와 같은 신고가 배지 `new_high` 와 직전 최고가 `prev_high_manwon`·`prev_high_date`·`prev_high_diff_percent` 가 `--new-high` 없이도 온다 ([지역 실거래 필드](#지역-실거래-region-real-price)).
 
 **오류와 대응**
 
@@ -481,15 +493,15 @@ jibsa daangn school B100000749
 
 **반환값**
 
-`school`(`school_code` 포함. 학교 종류 `school_type`·남녀공학 `coed` 는 당근이 주지 않으면 `null`, 표에 없는 코드는 원래 코드), `total`(단지 유형·세대수 조건에 맞는 배정 단지 수, `--limit` 적용 전. 당근이 단지 ID 를 주지 않아 `complexes` 에서 뺀 단지도 센다. 아래처럼 셀 수 없으면 `null`), `returned`, `complexes`(당근 웹 학교 화면과 같은 순서), `url`을 준다. 당근이 이 학교의 배정 단지를 주지 않으면 `total`·`complexes` 는 `null`(모름)이고 `[실패] 당근이 이 학교의 배정 단지 정보를 주지 않았습니다. API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (배정 단지가 정말 없으면 `[]`·0). 당근이 배정 단지 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `total` 만 `null` 이고 `complexes` 는 받은 대로이며 `[제외]` 로 알린다. 단지 유형(`-t`)·세대수(`--household-min`)를 몰라 조건을 확인할 수 없는 단지가 있을 때도 맞는 단지 수를 알 수 없어 `total` 가 `null` 이다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 맨 앞에 주고, `school`(`school_code` 포함. 학교 종류 `school_type`·남녀공학 `coed` 는 당근이 주지 않으면 `null`, 표에 없는 코드는 원래 코드), `items`(배정 단지, 당근 웹 학교 화면과 같은 순서), `url`을 준다. `total` 은 단지 유형·세대수 조건에 맞는 배정 단지 수(`--limit` 적용 전. 당근이 단지 ID 를 주지 않아 `items` 에서 뺀 단지도 센다. 아래처럼 셀 수 없으면 `null`)이고, `has_more` 는 조건에 맞는 단지가 `--limit` 보다 많아 잘랐는지(`[일부]` 안내와 같은 판정)다. 당근이 이 학교의 배정 단지를 주지 않으면 `total`·`has_more`·`items` 는 `null`(모름)이고 `[실패] 당근이 이 학교의 배정 단지 정보를 주지 않았습니다. API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (배정 단지가 정말 없으면 `[]`·0). 당근이 배정 단지 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `total` 만 `null` 이고 `items` 는 받은 대로이며 `[제외]` 로 알린다. 단지 유형(`-t`)·세대수(`--household-min`)를 몰라 조건을 확인할 수 없는 단지가 있을 때도 맞는 단지 수를 알 수 없어 `total` 가 `null` 이다.
 
 **오류와 대응**
 
-학교를 찾지 못하면 `NOT_FOUND` 이고, 당근 학교 이름에 시·도가 붙기도 해(`서울대치초등학교`) `hint` 가 줄이거나 시·도를 붙여 다시 찾으라고 한다. 이름이 들어간 학교가 여럿이면 고르지 않고 `REGION_AMBIGUOUS` 이고, `candidates` 에 학교마다 `name`·`address`·`school_code` 가 온다. 주소를 보고 고른 학교의 `school_code` 로 다시 부른다. 이름이 똑같은 학교가 하나뿐이어도 뒤쪽에 같은 이름이 더 있는지 다 보지 못하면(아래 주의사항의 3쪽을 넘게 남았거나 쪽 넘김이 멈췄을 때) `REGION_AMBIGUOUS` 로 `… 들어간 학교가 N곳 이상이라, 이름이 같은 학교가 더 있을 수 있어 고르지 않았습니다` 라고 알리고, 이때 `candidate_count` 는 `null`(모름)이며 `candidates` 맨 앞이 이름이 똑같은 학교다. `hint` 가 그 학교가 맞으면 `school_code` 로 다시 부르라고 한다. 이름이 그대로 같지 않은 후보(줄인 이름 검색으로만 나온 학교 등)가 하나뿐이어도 검색 결과에 다음 쪽이 남았으면 다른 후보가 더 있을 수 있어 고르지 않고 `REGION_AMBIGUOUS` 로 `… 학교가 1곳 이상이라 고르지 않았습니다` 라고 알리며 `candidate_count` 는 `null` 이다. 없는 학교 코드는 `NOT_FOUND`. 없앤 `--city` 를 주면 `INVALID_ARGUMENT` 이고 `hint` 가 학교 코드로 고르는 법을 알린다. 중·고등학교 배정 단지 없음과 단지 유형·세대수 조건에 맞는 배정 단지 없음은 정상 빈 목록과 `notes`다. 학교 이름·코드의 앞뒤 공백은 정리하고, 공백뿐이면 `NOT_FOUND` 다.
+학교를 찾지 못하면 `NOT_FOUND` 이고, 당근 학교 이름에 시·도가 붙기도 해(`서울대치초등학교`) `hint` 가 줄이거나 시·도를 붙여 다시 찾으라고 한다. 이름이 들어간 학교가 여럿이면 고르지 않고 `REGION_AMBIGUOUS` 이고, `candidates` 에 학교마다 `name`·`address`·`school_code` 가 온다. 주소를 보고 고른 학교의 `school_code` 로 다시 부른다. 이름이 똑같은 학교가 하나뿐이어도 뒤쪽에 같은 이름이 더 있는지 다 보지 못하면(아래 주의사항의 3쪽을 넘게 남았거나 쪽 넘김이 멈췄거나 첫 쪽에 페이지 정보가 없을 때) `REGION_AMBIGUOUS` 로 `… 들어간 학교가 N곳 이상이라, 이름이 같은 학교가 더 있을 수 있어 고르지 않았습니다` 라고 알리고, 이때 `candidate_count` 는 `null`(모름)이며 `candidates` 맨 앞이 이름이 똑같은 학교다. `hint` 가 그 학교가 맞으면 `school_code` 로 다시 부르라고 한다. 이름이 그대로 같지 않은 후보(줄인 이름 검색으로만 나온 학교 등)가 하나뿐이어도 검색 결과에 다음 쪽이 남았으면 다른 후보가 더 있을 수 있어 고르지 않고 `REGION_AMBIGUOUS` 로 `… 학교가 1곳 이상이라 고르지 않았습니다` 라고 알리며 `candidate_count` 는 `null` 이다. 없는 학교 코드는 `NOT_FOUND`. 없앤 `--city` 를 주면 `INVALID_ARGUMENT` 이고 `hint` 가 학교 코드로 고르는 법을 알린다. 중·고등학교 배정 단지 없음과 단지 유형·세대수 조건에 맞는 배정 단지 없음은 정상 빈 목록과 `notes`다. 학교 이름·코드의 앞뒤 공백은 정리하고, 공백뿐이면 `NOT_FOUND` 다.
 
 **주의사항**
 
-당근 웹 검색창처럼 이름이 들어간 학교를 찾고 좌표가 없는 학교는 뺀다. 이름이 그대로 같은 학교가 하나뿐이어도 검색 결과에 다음 쪽이 남았으면 뒤쪽에 같은 이름이 더 있을 수 있어, 검색어마다 첫 쪽을 포함해 최대 3쪽(150곳)까지 이어 받아 센다 (같은 이름이 더 나오면 후보를 알리고, 3쪽을 넘게 남으면 고르지 않는다). 다음 쪽이 없거나 3쪽 안에서 끝나고 같은 이름이 하나뿐일 때만 그 학교다. 이름이 그대로 같은 학교가 없고 후보가 하나뿐일 때도 검색 결과에 다음 쪽이 남지 않았을 때만 그 학교를 고른다. 요청은 보통 1~2회이고, 같은 이름 학교 하나에 다음 쪽이 있으면 검색어마다 최대 2회 더 든다. `대치초등학교` 처럼 종류 이름까지 주고 이름이 그대로 같은 학교가 하나뿐이 아니면(없거나 여럿이면) `대치초` 로도 한 번 더 찾아 합친다. 당근 검색은 `대치초등학교` 로 `서울대치초등학교` 를 못 찾아(당근 웹도 0건) jibsa 가 더하는 것이다 (요청 1회 더). 학교 코드는 `search locations <학교 이름>` 의 `schools[].school_code` 에도 있다. 배정 단지는 초등학교만 제공하고 중·고등학교는 학교 정보만 제공한다 (배정 단지가 없을 때 학교 종류가 중·고등학교일 때만 '중·고등학교는 학교군으로 배정돼 단지 목록이 없습니다' 로 알리고, 종류를 모르거나 기타·초등학교면 '당근에 이 학교의 배정 단지 정보가 없습니다' 로 알린다). 단지는 당근 웹 학교 화면과 같은 순서이고 소규모 빌라형 단지도 섞일 수 있다. 단지 유형·세대수 조건과 `--limit` 은 그 순서에서 거르고 자른다. 단지 유형(`-t`)이나 세대수(`--household-min`)를 몰라 조건에 맞는지 확인할 수 없는 단지는 빼고 `[제외] 유형·세대수를 몰라 조건을 확인할 수 없는 단지 N곳은 뺐습니다` 로 알린다 (실제로 몰랐던 칸만 적고, 다른 조건이 이미 틀린 단지는 세지 않으며, `--household-min 0` 은 아무것도 빼지 않는다). 이때 맞는 단지 수를 알 수 없어 `total` 는 `null` 이고 `--limit` 으로 잘린 `[일부]` 안내도 단지 수를 쓰지 않는다. 당근이 단지 ID 를 주지 않아 뺀 단지는 조건에 맞는 것이 확실해 `[제외] 당근이 단지 ID 를 주지 않은 N곳은 뺐습니다` 로 알리고 `total` 에는 센다 (`[일부]` 안내의 단지 수도 이 값이다). 남은 단지가 없고 뺀 단지가 있으면 조건에 맞는 곳이 없다고 단정하지 않고 이 안내만 낸다. 유형을 모르는 학교에 배정 단지가 와도 목록과 `--limit` 안내는 정상으로 나온다. 배정 단지 카드의 `recent_trades`는 웹처럼 취소되지 않은 최근 매매 1건이다. 학교 전화·좌표는 출력하지 않는다.
+당근 웹 검색창처럼 이름이 들어간 학교를 찾고 좌표가 없는 학교는 뺀다. 이름이 그대로 같은 학교가 하나뿐이어도 검색 결과에 다음 쪽이 남았으면 뒤쪽에 같은 이름이 더 있을 수 있어, 검색어마다 첫 쪽을 포함해 최대 3쪽(150곳)까지 이어 받아 센다 (같은 이름이 더 나오면 후보를 알리고, 3쪽을 넘게 남으면 고르지 않는다). 다음 쪽이 없거나 3쪽 안에서 끝나고 같은 이름이 하나뿐일 때만 그 학교다 (첫 쪽부터 페이지 정보가 없으면 다음 쪽이 있는지 몰라 같은 이름이 하나여도 고르지 않고 `REGION_AMBIGUOUS` 의 'N곳 이상' 이다). 이름이 그대로 같은 학교가 없고 후보가 하나뿐일 때도 검색 결과에 다음 쪽이 남지 않았을 때만 그 학교를 고른다. 요청은 보통 1~2회이고, 같은 이름 학교 하나에 다음 쪽이 있으면 검색어마다 최대 2회 더 든다. `대치초등학교` 처럼 종류 이름까지 주고 이름이 그대로 같은 학교가 하나뿐이 아니면(없거나 여럿이면) `대치초` 로도 한 번 더 찾아 합친다. 당근 검색은 `대치초등학교` 로 `서울대치초등학교` 를 못 찾아(당근 웹도 0건) jibsa 가 더하는 것이다 (요청 1회 더). 학교 코드는 `search locations <학교 이름>` 의 `schools.items[].school_code` 에도 있다. 배정 단지는 초등학교만 제공하고 중·고등학교는 학교 정보만 제공한다 (배정 단지가 없을 때 학교 종류가 중·고등학교일 때만 '중·고등학교는 학교군으로 배정돼 단지 목록이 없습니다' 로 알리고, 종류를 모르거나 기타·초등학교면 '당근에 이 학교의 배정 단지 정보가 없습니다' 로 알린다). 단지는 당근 웹 학교 화면과 같은 순서이고 소규모 빌라형 단지도 섞일 수 있다. 단지 유형·세대수 조건과 `--limit` 은 그 순서에서 거르고 자른다. 단지 유형(`-t`)이나 세대수(`--household-min`)를 몰라 조건에 맞는지 확인할 수 없는 단지는 빼고 `[제외] 유형·세대수를 몰라 조건을 확인할 수 없는 단지 N곳은 뺐습니다` 로 알린다 (실제로 몰랐던 칸만 적고, 다른 조건이 이미 틀린 단지는 세지 않으며, `--household-min 0` 은 아무것도 빼지 않는다). 이때 맞는 단지 수를 알 수 없어 `total` 는 `null` 이고 `--limit` 으로 잘린 `[일부]` 안내도 단지 수를 쓰지 않는다. 당근이 단지 ID 를 주지 않아 뺀 단지는 조건에 맞는 것이 확실해 `[제외] 당근이 단지 ID 를 주지 않은 N곳은 뺐습니다` 로 알리고 `total` 에는 센다 (`[일부]` 안내의 단지 수도 이 값이다). 남은 단지가 없고 뺀 단지가 있으면 조건에 맞는 곳이 없다고 단정하지 않고 이 안내만 낸다. 유형을 모르는 학교에 배정 단지가 와도 목록과 `--limit` 안내는 정상으로 나온다. 배정 단지 카드의 `recent_trades`는 웹처럼 취소되지 않은 최근 매매 1건이다. 학교 전화·좌표는 출력하지 않는다.
 
 배정 단지는 기본 120곳·최대 1200곳을 표시한다. 일부만 표시하면 전체 개수와 표시 개수를 알리고, 최대값에서는 유형·세대수 조건으로 좁히도록 안내한다.
 
@@ -539,7 +551,7 @@ jibsa daangn search commute --address '테헤란로 152' --max-minutes 20 -t 원
 
 **반환값**
 
-`workplace_station`, `max_minutes`, `reachable_station_count`(시간 상한 안에서 조건에 맞는 매물이 있는 역 수, 회사 역은 빼고 센다. 당근은 그런 역만 준다), `returned`, `unique_returned`, 역별 `stations[]`를 준다. 찾아본 역은 지하철 시간 짧은 순으로 모두 `stations[]` 에 있고(매물이 없는 역도), 역마다 지하철 시간·환승·편도 시간(`one_way_minutes`, 당근 웹의 "편도 N분" = 지하철 + 회사 역에서 회사까지 도보), 타는 역에서 회사 역까지 출근 방향 구간 `route[]`(`from_station_name`·`to_station_name`·`line`, 당근 출퇴근 지도의 역 상세 경로와 역·노선이 같다)와 그 역 주변 매물(`listings`)이 묶여 있다. 매물에는 역까지 도보 분이 붙는다. 같은 안내가 여러 역에 붙으면 `notes` 한 줄에 역을 모아 알린다 (모든 역이면 `찾아본 10곳 모두`).
+바깥 페이지 칸은 역을 센다: `total`(시간 상한 안에서 조건에 맞는 매물이 있는 역 수, 회사 역은 빼고 센다. 당근은 그런 역만 준다. 당근이 역 목록에 빈 항목을 섞어 보내 빼고 읽었으면 `null`), `returned`(찾아본 역 수), `limit` 은 `null`(`--limit` 은 역마다 걸린다), `has_more`(갈 수 있는 역이 찾아본 역보다 많으면 `true`, `[일부]` 안내와 같은 판정), `next`(늘 `null`). 그 뒤에 `workplace_station`, `max_minutes`, `listing_count`(역마다 돌려준 매물 수의 합), `unique_returned`가 오고 마지막 `items[]` 가 역별 결과다. 찾아본 역은 지하철 시간 짧은 순으로 모두 `items[]` 에 있고(매물이 없는 역도), 역마다 지하철 시간·환승·편도 시간(`one_way_minutes`, 당근 웹의 "편도 N분" = 지하철 + 회사 역에서 회사까지 도보), 타는 역에서 회사 역까지 출근 방향 구간 `route[]`(`from_station_name`·`to_station_name`·`line`, 당근 출퇴근 지도의 역 상세 경로와 역·노선이 같다)와 그 역 주변 매물이 묶여 있다. 역 하나도 같은 작은 틀이라 `total`(당근이 전체 수를 주지 않아 끝까지 받았을 때만 그 역에서 받은 서로 다른 매물 수. 거래 불가·거래 조건이 없는 매물도 센다. 더 있거나 멈췄거나 빈 항목을 뺐으면, 그 역의 매물 목록을 주지 않았으면 `null`)·`returned`(그 역에서 돌려준 매물 수)·`limit`(`--limit`)·`has_more`(그 역에 조건에 맞는 매물이 더 있는지. 당근이 그 역의 매물 목록을 주지 않았으면 `null`)·`next`(`null`)와 `items`(매물)를 가진다. 매물에는 역까지 도보 분이 붙는다. 같은 안내가 여러 역에 붙으면 `notes` 한 줄에 역을 모아 알린다 (모든 역이면 `찾아본 10곳 모두`).
 
 **오류와 대응**
 
@@ -547,7 +559,7 @@ jibsa daangn search commute --address '테헤란로 152' --max-minutes 20 -t 원
 
 **주의사항**
 
-회사에서 가까운 역을 찾고 그 역까지 지하철로 갈 수 있고 조건에 맞는 매물이 있는 역 전부를 요청 1회로 받아(당근 웹 출퇴근 지도의 역 핀과 같다), 지하철 시간 짧은 역부터(같으면 당근 순서) 주변 매물을 보여 준다. 회사 역 자체의 주변 매물은 웹처럼 넣지 않으니 `search listings --station <회사 역>` 으로 따로 본다. `--max-minutes`는 총 통근 시간이 아니라 역 사이 지하철 시간의 상한이다. 당근은 지하철 60분 안 역까지만 주어 60을 넘게 주면 60분까지의 역만 찾고 `notes`로 알린다. `reachable_station_count` 는 상한 안 역 전부를 센 수다. 상한 안에 역이 없으면 에러가 아니라 빈 결과에 회사 역 주변을 볼 명령을 `notes`로 알린다 (이름이 같은 다른 역으로 가지 않게 노선을 붙인 역 이름, 예: `--station '서울5호선 양평역'`). 당근이 지하철 시간을 알려 준 역이 있을 때만 `--max-minutes` 를 늘리라고 한다. 당근이 준 역이 모두 지하철 시간을 모르면 '역이 없다' 는 안내 대신 `[범위] 당근이 준 역 N곳 모두 지하철 시간을 몰라 --max-minutes 안인지 확인할 수 없습니다` 와 회사 역 주변을 볼 명령 한 줄만 알린다 (일부만 모르면 모르는 역을 제외했다는 안내가 따로 붙는다). 당근이 역을 하나도 주지 않으면 대신 `조건을 넓히라` 고 알린다 (조건을 하나도 주지 않았으면 이 말도 없다). 가까운 역부터 최대 10곳을 조회하며 `--limit`은 전체가 아닌 역당 개수다. 기본 5건(10역이면 50건)·최대 120건을 받은 수로 세어 100건씩 다음 페이지를 이어 받고, 같은 역 안의 중복·거래 불가·거래 조건이 없는 매물은 제외해도 추가로 채우지 않는다. 여러 역에 걸친 같은 매물은 각 역에 유지한다. 결과는 `stations[]`로 묶이며 역 안의 매물은 당근이 준 순서 그대로다 (통근 시간으로 다시 세우지 않는다). `returned`는 역별 합계, `unique_returned`는 전체 서로 다른 매물 수다. 역 묶음의 `one_way_minutes` 는 당근 웹이 보여 주는 편도 시간(지하철 + 회사 역→회사 도보)이고 회사 도보를 모르면 `null` 이다. 문 앞까지 보려면 매물의 `walk_minutes` 를 더한다 (대기 시간은 없다. 예전의 합산 `commute_minutes` 는 웹에 없는 계산이라 뺐다). 지하철 시간을 모르는 역은 시간 상한을 확인할 수 없어 제외하고 안내한다. 환승 횟수를 모르면 `transfers`는 `null`이다.
+회사에서 가까운 역을 찾고 그 역까지 지하철로 갈 수 있고 조건에 맞는 매물이 있는 역 전부를 요청 1회로 받아(당근 웹 출퇴근 지도의 역 핀과 같다), 지하철 시간 짧은 역부터(같으면 당근 순서) 주변 매물을 보여 준다. 회사 역 자체의 주변 매물은 웹처럼 넣지 않으니 `search listings --station <회사 역>` 으로 따로 본다. `--max-minutes`는 총 통근 시간이 아니라 역 사이 지하철 시간의 상한이다. 당근은 지하철 60분 안 역까지만 주어 60을 넘게 주면 60분까지의 역만 찾고 `notes`로 알린다. `total` 은 상한 안 역 전부를 센 수다. 상한 안에 역이 없으면 에러가 아니라 빈 결과에 회사 역 주변을 볼 명령을 `notes`로 알린다 (이름이 같은 다른 역으로 가지 않게 노선을 붙인 역 이름, 예: `--station '서울5호선 양평역'`). 당근이 지하철 시간을 알려 준 역이 있을 때만 `--max-minutes` 를 늘리라고 한다. 당근이 준 역이 모두 지하철 시간을 모르면 '역이 없다' 는 안내 대신 `[범위] 당근이 준 역 N곳 모두 지하철 시간을 몰라 --max-minutes 안인지 확인할 수 없습니다` 와 회사 역 주변을 볼 명령 한 줄만 알린다 (일부만 모르면 모르는 역을 제외했다는 안내가 따로 붙는다). 당근이 역을 하나도 주지 않으면 대신 `조건을 넓히라` 고 알린다 (조건을 하나도 주지 않았으면 이 말도 없다). 가까운 역부터 최대 10곳을 조회하며(갈 수 있는 역이 더 많으면 `[일부]` 안내와 함께 바깥 `has_more` 가 `true`) `--limit`은 전체가 아닌 역당 개수다. 기본 5건(10역이면 50건)·최대 120건을 받은 수로 세어 100건씩 다음 페이지를 이어 받고, 같은 역 안의 중복·거래 불가·거래 조건이 없는 매물은 제외해도 추가로 채우지 않는다. 여러 역에 걸친 같은 매물은 각 역에 유지한다. 결과는 `items[]`(역)로 묶이며 역 안의 매물은 당근이 준 순서 그대로다 (통근 시간으로 다시 세우지 않는다). 바깥 `returned` 는 역 수이고, 매물 수의 합은 `listing_count`(역 사이 중복 포함), 서로 다른 매물 수는 `unique_returned` 다. 역 묶음의 `one_way_minutes` 는 당근 웹이 보여 주는 편도 시간(지하철 + 회사 역→회사 도보)이고 회사 도보를 모르면 `null` 이다. 문 앞까지 보려면 매물의 `walk_minutes` 를 더한다 (대기 시간은 없다. 예전의 합산 `commute_minutes` 는 웹에 없는 계산이라 뺐다). 지하철 시간을 모르는 역은 시간 상한을 확인할 수 없어 제외하고 안내한다. 환승 횟수를 모르면 `transfers`는 `null`이다.
 
 당근 웹 출퇴근 지도는 회사 위치를 카카오 장소 검색으로 찾는다. 당근 API 가 아니라 jibsa 는 쓰지 않고, 당근 웹 검색창이 찾는 역·대학·도로명 주소(`--address`)의 좌표나 동·구의 중심을 회사 위치로 쓴다. 다른 곳이면 `--lat/--lng` 로 준다. 매물의 `distance_km`는 회사까지 직선거리다. 주소를 숨긴 매물은 `null` 이다. [통근 매물 필드](#통근-매물-search-commute)를 함께 확인한다.
 
@@ -607,7 +619,7 @@ jibsa daangn preschool 37033
 
 **반환값**
 
-`preschools` 는 `complex_id`, `returned`, `preschools[]`(`preschool_id`, `name`, `distance_m` 단지에서 직선거리(m, 웹과 같은 정수), `resident_count` 이 단지 주민 중 다니는 수, `review_count` 당근 설문 후기 수. 당근이 근처 시설 정보를 주지 않으면 `null`), `url`(당근 단지 페이지). `preschool` 은 어린이집·유치원 구분(`type`, 당근이 주지 않으면 `null`, 표에 없는 코드는 원래 코드), 주소, 구·동, 운영 시간(`operating_hours`), 설립 유형(국공립·민간·직장 등), 설립·개원일(`established_date`·`opened_date`, `YYYY-MM-DD`, 날짜로 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 원래 글자를 알린다, 당근이 `-` 로 주면 안내 없는 `null`), 관할 기관, 정원(`capacity`, 지금 다니는 원아 수가 아니다)·학급(`classes`)·교사(`teachers`) 수, 통학버스(`has_school_bus`), 당근 학부모 설문 응답 수(`survey_responses`, 웹 '후기 N'. 설문이 없으면 0)다. 설문 내용은 `url` 이 없어 당근 앱에서 본다.
+`preschools` 는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `complex_id`, `items[]`(`preschool_id`, `name`, `distance_m` 단지에서 직선거리(m, 웹과 같은 정수), `resident_count` 이 단지 주민 중 다니는 수, `review_count` 당근 설문 후기 수. 당근이 근처 시설 정보를 주지 않으면 `items` 와 `total`·`has_more` 가 `null`), `url`(당근 단지 페이지). 당근은 단지에서 1km 안을 가까운 순으로 20곳까지만 주고 더 받을 인자가 없어, `total` 은 받은 시설 수(20곳이 다 오면 20)이고 `has_more` 는 `false`, `limit` 은 `null` 이며 20곳이 오면 `[참고]` 가 더 먼 시설은 당근에 목록이 없다고 알린다. 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `total` 은 `null` 이다. `preschool` 은 어린이집·유치원 구분(`type`, 당근이 주지 않으면 `null`, 표에 없는 코드는 원래 코드), 주소, 구·동, 운영 시간(`operating_hours`), 설립 유형(국공립·민간·직장 등), 설립·개원일(`established_date`·`opened_date`, `YYYY-MM-DD`, 날짜로 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 원래 글자를 알린다, 당근이 `-` 로 주면 안내 없는 `null`), 관할 기관, 정원(`capacity`, 지금 다니는 원아 수가 아니다)·학급(`classes`)·교사(`teachers`) 수, 통학버스(`has_school_bus`), 당근 학부모 설문 응답 수(`survey_responses`, 웹 '후기 N'. 설문이 없으면 0)다. 설문 내용은 `url` 이 없어 당근 앱에서 본다.
 
 **오류와 대응**
 
@@ -635,7 +647,7 @@ jibsa daangn compare 10697092 10667600 --area 84
 
 **반환값**
 
-`returned`, `complexes[]`. 단지마다 이름·유형(`complex_type`)·주소(`address` 지번, `road_address` 도로명), 사용승인일, 동 수(`dong_count`)·세대수(`household_count`), 세대당 주차, 동 최고층의 최저·최고(`building_floor_range`: `lowest`·`highest`), 현재 매물 수, `asking_averages`(현재 평균 호가: `sale`·`jeonse`·`wolse` 키마다 금액 하나(`price_manwon`·`deposit_manwon`)와 평균을 낸 조건 수 `count`. 매물이 없는 거래는 키가 없고 모두 없으면 `{}`), 관리비(`manage_cost_manwon` 비교한 평형의 월 관리비 추정, `manage_cost_per_m2_manwon`, `manage_cost_period`), 후기 수, 배정 학교(거리·도보), 주변 역(거리·도보), `pyeong`(비교한 평형: `pyeong`(아파트형)·`area_group`·`representative`·`type_name`·`household_count`·전용·공급면적, KB 시세 `estimated_prices`(출처 `provider`, 기준일 `base_date`, `sale`·`jeonse` 키 안 `low_manwon`·`mid_manwon`·`high_manwon`, `wolse` 키 안 `deposit_manwon`·`rent_low_manwon`·`rent_high_manwon`), 최근 실거래 `latest_trades`(최근 실거래가 없는 거래는 키가 없고 모두 없으면 `{}`. 당근이 매매 또는 전월세 실거래 칸이나 그 목록을 주지 않거나(`null`) 목록에 빈 항목이 섞이면 있는지 몰라 그 거래 키가 `null` 이고(전월세는 빈 항목이 하나라도 있으면 `jeonse`·`wolse` 모두 `null`, `[제외]` 로 알린다), 빈 목록이면 키가 없다. `sale`·`jeonse`·`wolse` 키마다 계약일 `trade_date`, 층 `floor`+`floor_number`와 금액). 거래 유형에 없는 금액 키는 빠져 전세는 `rent_manwon` 이 없다), `url`. 단지 공공 정보가 없으면 배정 학교·주변 역·`pyeong` 은 `null`(모름)이다.
+페이지 칸(`total`·`total_approximate`(`false`)·`returned` 는 비교한 단지 수, `limit` 은 `null`(`--limit` 이 없다), `has_more` 는 `false`, `next` 는 `null`), `items[]`. 단지마다 이름·유형(`complex_type`)·주소(`address` 지번, `road_address` 도로명), 사용승인일, 동 수(`dong_count`)·세대수(`household_count`), 세대당 주차, 동 최고층의 최저·최고(`building_floor_range`: `lowest`·`highest`), 현재 매물 수, `asking_averages`(현재 평균 호가: `sale`·`jeonse`·`wolse` 키마다 금액 하나(`price_manwon`·`deposit_manwon`)와 평균을 낸 조건 수 `count`. 매물이 없는 거래는 키가 없고 모두 없으면 `{}`), 관리비(`manage_cost_manwon` 비교한 평형의 월 관리비 추정, `manage_cost_per_m2_manwon`, `manage_cost_period`), 후기 수, 배정 학교(거리·도보), 주변 역(거리·도보), `pyeong`(비교한 평형: `pyeong`(아파트형)·`area_group`·`representative`·`type_name`·`household_count`·전용·공급면적, KB 시세 `estimated_prices`(출처 `provider`, 기준일 `base_date`, `sale`·`jeonse` 키 안 `low_manwon`·`mid_manwon`·`high_manwon`, `wolse` 키 안 `deposit_manwon`·`rent_low_manwon`·`rent_high_manwon`), 최근 실거래 `latest_trades`(최근 실거래가 없는 거래는 키가 없고 모두 없으면 `{}`. 당근이 매매 또는 전월세 실거래 칸이나 그 목록을 주지 않거나(`null`) 목록에 빈 항목이 섞이면 있는지 몰라 그 거래 키가 `null` 이고(전월세는 빈 항목이 하나라도 있으면 `jeonse`·`wolse` 모두 `null`, `[제외]` 로 알린다), 빈 목록이면 키가 없다. `sale`·`jeonse`·`wolse` 키마다 계약일 `trade_date`, 층 `floor`+`floor_number`와 금액). 거래 유형에 없는 금액 키는 빠져 전세는 `rent_manwon` 이 없다), `url`. 단지 공공 정보가 없으면 배정 학교·주변 역·`pyeong` 은 `null`(모름)이다.
 
 **오류와 대응**
 
@@ -662,7 +674,7 @@ jibsa daangn nearby-complexes 10697092 --limit 20
 
 **반환값**
 
-`complex_id`, `region`(동), `total`(당근이 단지 카드 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `null`, `[제외]` 로 알린다), `returned`, `sort`(늘 `세대수`), `complexes[]`(`complex_id`, `name`, `complex_type`, `household_count`, `listing_counts`: `sale`·`jeonse`·`wolse` 별 현재 매물 수).
+페이지 칸(`total`(같은 동 단지 수. `total_approximate` 는 `false`. 당근이 단지 카드나 같은 동 단지 목록에 빈 항목을 섞어 보내 빼고 읽었거나 같은 동 단지가 기준 단지·기타 유형 단지를 뺀 뒤 jibsa 가 받는 1200곳보다 많거나 2401자리가 꽉 차 더 있는지 몰라 셀 수 없으면 `null`, 빼면 `[제외]` 로 알린다)·`returned`·`limit`(`--limit`)·`has_more`(`--limit` 으로 자르거나 기준 단지·기타 유형 단지를 뺀 같은 동 단지가 1200곳보다 많아 앞 1200곳만 받았으면 `true`, 빈 항목까지 세어야 1200곳을 넘거나 2401자리가 꽉 찼는데 빼고 나니 1200곳 이하라 더 있는지 몰라 `null`, 그 밖은 `false`)·`next`(늘 `null`)), `complex_id`, `region`(동), `sort`(늘 `세대수`), `items[]`(`complex_id`, `name`, `complex_type`, `household_count`, `listing_counts`: `sale`·`jeonse`·`wolse` 별 현재 매물 수).
 
 **오류와 대응**
 
@@ -670,7 +682,7 @@ jibsa daangn nearby-complexes 10697092 --limit 20
 
 **주의사항**
 
-요청 3회다 (단지의 동 → 동의 단지 → 단지 카드). 당근 웹 단지 화면의 이 칸은 '함께 본 단지' 추천으로 바뀌어 같은 동 단지 목록은 웹 화면에 보이지 않고 검색 엔진용 본문에 단지 ID 순 10곳 링크로만 남았다. jibsa 는 그 쿼리와 지도 단지 카드 쿼리로 같은 동 단지를 모두 받아 세대수 순(`sort`)으로 준다 (웹처럼 기타 유형 단지는 뺀다). 같은 동 단지는 1200곳까지 한 번에 받고, 1200곳을 채우면 더 있을 수 있다고 `[일부]` `notes` 로 알리며 `search complexes '<시·구·동 전체 이름>'` 에 조건(`--type`·`--trade`·가격·`--area-min/--area-max`·세대수 등)을 줘 좁혀 찾으라고 한다. 가격 조건으로 단지를 고르려면 `search complexes` 를 쓴다.
+요청 3회다 (단지의 동 → 동의 단지 → 단지 카드). 당근 웹 단지 화면의 이 칸은 '함께 본 단지' 추천으로 바뀌어 같은 동 단지 목록은 웹 화면에 보이지 않고 검색 엔진용 본문에 단지 ID 순 10곳 링크로만 남았다. jibsa 는 그 쿼리와 지도 단지 카드 쿼리로 같은 동 단지를 모두 받아 세대수 순(`sort`)으로 준다 (웹처럼 기타 유형 단지는 뺀다). 같은 동 단지는 페이지 정보가 없어 한 번에 받는데, 1200곳은 당근의 한도가 아니라 jibsa 가 정한 수라 2401자리(1200×2+1)까지 받아 이 단지와 기타 유형 단지를 뺀 뒤 1200곳을 넘는지 본다 (빼기 전 수로 세면 넘친 자리가 기준 단지일 때 다 냈는데도 `[일부]` 가 되고, 앞 1200곳 안에 기준 단지가 있으면 받은 단지를 하나 버린다). 2401자리가 꽉 찼는데 빼고 나니 1200곳 이하면 당근에 더 있는지 몰라 `has_more`·`total` 이 `null` 이고 `[참고]` 로 알린다. 1200곳보다 많으면 당근이 준 순서로 앞 1200곳만 받아 그 안에서 세대수 순으로 세우고(세대수 순은 받은 1200곳 안에서만이다) 더 있다고 `[일부]` `notes` 로 알리며 `search complexes '<시·구·동 전체 이름>'` 에 조건(`--type`·`--trade`·가격·`--area-min/--area-max`·세대수 등)을 줘 좁혀 찾으라고 한다. 가격 조건으로 단지를 고르려면 `search complexes` 를 쓴다.
 
 ## 16. `good-neighborhoods` — 살기 좋은 동 추천
 
@@ -689,7 +701,7 @@ jibsa daangn good-neighborhoods --lifestyle 직장인자취 --region 서울
 
 **반환값**
 
-`lifestyle`, `indicators`(쓴 지표 3개), `regions`, `returned`, `neighborhoods[]`(`rank`, `sigungu`, `dong`, `region_id`, `description` 한 줄 설명).
+페이지 칸(`total`·`total_approximate`(`false`)·`returned` 는 받은 동 수, `limit` 은 `null`, `has_more` 는 `false`(웹 순위의 끝까지 받는다), `next` 는 `null`. 당근이 동을 하나도 주지 않으면 `total`·`has_more` 가 `null`(모름)이고 `[실패]` 로 알린다. 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `total` 만 `null` 이고 `[제외]` 로 알린다), `lifestyle`, `indicators`(쓴 지표 3개), `regions`, `items[]`(`rank`, `sigungu`, `dong`, `region_id`, `description` 한 줄 설명).
 
 **오류와 대응**
 
@@ -717,7 +729,7 @@ jibsa daangn trending-complexes 강남구
 
 **반환값**
 
-`region`(`name` 가장 작은 단위 이름, `sido`·`sigungu`, `region_id`(전국은 `null`), `level`: `전국`·`시도`·`구`. 전국은 `{"name": "전국", "region_id": null, "level": "전국"}`, 시·도는 `{"name": "서울특별시", "sido": "서울특별시", "region_id": 1, "level": "시도"}`, 구는 `{"name": "강남구", "sido": "서울특별시", "sigungu": "강남구", "region_id": 381, "level": "구"}`), `returned`, `complexes[]`(`rank`, `complex_id`, `name`, `complex_type`, `address`, `household_count`, `approved_date`, 대표 평형 전용면적(`representative_area_m2`), 대표 평형 최근 매매가(`latest_trades` 의 `sale` 키 안 `price_manwon`)). 최근 매매가 없으면 매매가가 0 이어도(당근 웹도 가격을 비운다) `latest_trades` 에 키가 없어 `{}`(해당 없음)이고, 대표 평형을 모르거나 당근이 실거래 칸이나 그 목록을 주지 않거나(`null`, `compare` 와 같다) 목록에 빈 항목이 섞이거나 매매가를 모르면 `{"sale": null}`(모름)이다. 당근이 목록에 빈 항목을 섞어 보내 빼고 읽었으면 순위를 셀 수 없어 모든 `rank` 가 `null` 이고, 대표 묶음·평형 목록에서 뺐으면 그 단지의 대표 평형 전용면적이 `null`, 최근 매매가는 `{"sale": null}` 이다 (`[제외]` 로 알린다).
+페이지 칸(`total`·`total_approximate`(`false`)·`returned` 는 받은 단지 수, `limit` 은 `null`, `has_more` 는 `false`(웹 순위의 끝까지 받는다), `next` 는 `null`. 당근이 단지를 하나도 주지 않으면 `total`·`has_more` 가 `null`(모름), 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `total` 이 `null`), `region`(`name` 가장 작은 단위 이름, `sido`·`sigungu`, `region_id`(전국은 `null`), `level`: `전국`·`시도`·`구`. 전국은 `{"name": "전국", "region_id": null, "level": "전국"}`, 시·도는 `{"name": "서울특별시", "sido": "서울특별시", "region_id": 1, "level": "시도"}`, 구는 `{"name": "강남구", "sido": "서울특별시", "sigungu": "강남구", "region_id": 381, "level": "구"}`), `items[]`(`rank`, `complex_id`, `name`, `complex_type`, `address`, `household_count`, `approved_date`, 대표 평형 전용면적(`representative_area_m2`), 대표 평형 최근 매매가(`latest_trades` 의 `sale` 키 안 `price_manwon`)). 최근 매매가 없으면 매매가가 0 이어도(당근 웹도 가격을 비운다) `latest_trades` 에 키가 없어 `{}`(해당 없음)이고, 대표 평형을 모르거나 당근이 실거래 칸이나 그 목록을 주지 않거나(`null`, `compare` 와 같다) 목록에 빈 항목이 섞이거나 매매가를 모르면 `{"sale": null}`(모름)이다. 당근이 목록에 빈 항목을 섞어 보내 빼고 읽었으면 순위를 셀 수 없어 모든 `rank` 가 `null` 이고, 대표 묶음·평형 목록에서 뺐으면 그 단지의 대표 평형 전용면적이 `null`, 최근 매매가는 `{"sale": null}` 이다 (`[제외]` 로 알린다).
 
 **오류와 대응**
 
@@ -745,7 +757,7 @@ jibsa daangn popular-listings 역삼동 -t 원룸
 
 **반환값**
 
-`region`, `returned`, `listings[]`(공통 매물 필드 + 조회수 순위 `rank`. 당근이 목록에 빈 항목을 섞어 보내 빼고 읽었으면 순위를 셀 수 없어 모든 `rank` 가 `null` 이고 `[제외]` 로 알린다).
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `region`, `items[]`(공통 매물 필드 + 조회수 순위 `rank`. 당근이 목록에 빈 항목을 섞어 보내 빼고 읽었으면 순위를 셀 수 없어 모든 `rank` 가 `null` 이고 `[제외]` 로 알린다)를 준다. 서버가 순위를 `--limit` 건에서 잘라 주므로 `--limit` 건을 다 받았으면(웹 순위 끝 30위 전까지) 뒤 순위가 남았을 수 있어 `has_more` 가 `true` 이고 `[일부]` 가 `--limit` 을 늘리라고 알린다. 이때와 빈 항목을 빼고 읽었을 때는 순위 수를 알 수 없어 `total` 이 `null` 이고, 순위를 다 받았으면(`--limit` 30 이거나 순위가 `--limit` 보다 적을 때) `total` 은 받은 순위 수(거래 불가로 뺀 매물 포함), `has_more` 는 `false` 다.
 
 **주의사항**
 
@@ -763,7 +775,7 @@ jibsa daangn popular-listings 역삼동 -t 원룸
 | `nearby-complexes` | 50 / 1200단지 |
 | `region-reviews --top` | 20 / 500 (구의 단지는 당근 구 후기 페이지가 20곳까지) |
 | `price-trend --period` | 1년 / 1년·3년·전체 |
-| `search locations` | 20 / 1200단지 후보 (`--limit` 은 단지 후보에만 걸린다. 지역 후보는 100곳, 역 후보는 당근이 한 번에 주는 만큼, 대학·학교 후보는 50곳까지) |
+| `search locations` | 20 / 1200단지 후보 (`--limit` 은 단지 후보에만 걸린다. 지역 후보는 100곳, 역 후보는 50곳, 대학 후보는 100곳, 학교 후보는 50곳까지) |
 | 역·대학 주변 `search listings` | 20 / 120건 (요청당 100건) |
 | 지도 범위 `search listings` (구·좌표·주소) | 20 / 120건 (요청당 20건. 주소는 후보 20곳 안에서 하나) |
 | `compare` | 단지 최대 10곳 |
@@ -773,7 +785,7 @@ jibsa daangn popular-listings 역삼동 -t 원룸
 
 여기의 최대값은 CLI 정책이다. 서버가 요청 한 번에 반환할 수 있는 최대 개수와 같다는 뜻은 아니다. 검색 경로마다 페이지·후처리·조회 범위가 달라 결과가 요청한 개수보다 적을 수 있다. 동·단지 매물은 요청당 20건씩 최대 6페이지를 조회한다.
 
-당근 목록 응답을 조회 한도 때문에 잘라내면 `notes`에 실제 조회된 개수와 표시 개수를 따로 안내한다. 예: “조회된 단지 75곳 중 --limit 50 에 맞춰 50곳만 보여 줍니다. --limit 을 최대 1200까지 늘리세요.” (`nearby-complexes`) 서버의 다음 페이지 표시가 없어도 초과 결과를 잘랐다면 안내하며, 중복·거래 불가·거래 조건이 없는 매물 제외 안내와 구분한다. 단지 후보·지역 단지·단지 매물은 남은 한도만큼만 요청해 서버가 더 주지 않으므로 이 안내 없이 `has_more`와 `--limit` 안내로만 알린다. 단지 후보·지역 단지·단지 매물이 다음 페이지가 있다면서 빈 페이지나 페이지 정보가 없는 응답을 주거나 커서가 없거나 되풀이되면 그때까지 받은 것만 주고 `[일부] 당근이 … 멈췄습니다` 로 알린다. 응답이 바뀐 것일 수 있어 jibsa 업데이트가 필요할 수 있다는 말이 붙는다 (`--limit` 을 늘려도 더 받지 못해 `--limit` 안내는 붙이지 않는다). 매물 목록(`search listings`, `search commute` 의 역별 매물)도 다음 쪽이 있다면서 빈 쪽(매물이 모두 비어 있는 쪽 포함)을 주거나 커서가 없거나 되풀이되면 그때까지 받은 매물만 주고 같은 `[일부]` 안내로 알린다 (이 경우 `next` 는 없다. `--next` 로 이어 받은 결과의 안내는 앞 결과를 뺀 `앞 결과에 이어 받은 이번 쪽 N건` 의 수로 알린다). 둘째 쪽 이후에 페이지 정보가 없으면(`--next` 로 받은 첫 쪽 포함) 그 쪽을 세지 않고 멈춰 `has_more: true` 와 같은 안내를 낸다. 단지 매물이 쪽 수 상한(6쪽)에 닿아 멈출 때도 같은 `[일부]` 안내로 알린다 (`--limit` 을 늘려도 더 받지 못하고, 나머지는 `url` 의 단지 페이지에서 본다). 실거래가 멈출 때는 그 명령 절에 적었다.
+당근 목록 응답을 조회 한도 때문에 잘라내면 `notes`에 실제 조회된 개수와 표시 개수를 따로 안내한다. 예: “조회된 단지 75곳 중 --limit 50 에 맞춰 50곳만 보여 줍니다. --limit 을 최대 1200까지 늘리세요.” (`nearby-complexes`) 서버의 다음 페이지 표시가 없어도 초과 결과를 잘랐다면 안내하며, 중복·거래 불가·거래 조건이 없는 매물 제외 안내와 구분한다. 단지 후보·지역 단지·단지 매물은 남은 한도만큼만 요청해 서버가 더 주지 않으므로 이 안내 없이 `has_more`와 `--limit` 안내로만 알린다. 단지 후보·지역 단지·단지 매물이 다음 페이지가 있다면서 빈 페이지나 페이지 정보가 없는 응답을 주거나 커서가 없거나 되풀이되면 그때까지 받은 것만 주고 `[일부] 당근이 … 멈췄습니다` 로 알린다. 응답이 바뀐 것일 수 있어 jibsa 업데이트가 필요할 수 있다는 말이 붙는다 (`--limit` 을 늘려도 더 받지 못해 `--limit` 안내는 붙이지 않는다). 매물 목록(`search listings`, `search commute` 의 역별 매물)도 다음 쪽이 있다면서 빈 쪽(매물이 모두 비어 있는 쪽 포함)을 주거나 커서가 없거나 되풀이되면 그때까지 받은 매물만 주고 같은 `[일부]` 안내로 알린다 (이 경우 `next` 는 없다. `--next` 로 이어 받은 결과의 안내는 앞 결과를 뺀 `앞 결과에 이어 받은 이번 쪽 N건` 의 수로 알린다). 둘째 쪽 이후에 페이지 정보가 없으면(`--next` 로 받은 첫 쪽 포함) 그 쪽을 세지 않고 멈춰 `has_more: true` 와 같은 안내를 낸다. 첫 쪽부터 페이지 정보가 없으면(매물 목록·단지 후보·지역 단지·단지 매물·실거래, `search locations` 의 지역·학교 칸) 더 있는지 몰라 `has_more`·`total` 이 `null` 이고 (동 매물 검색은 쪽이 꽉 차 있어도 마찬가지다. 실거래는 기간 앞 거래에 닿아 멈췄으면 남은 거래가 모두 기간 밖이라 페이지 정보가 없어도 `total` 이 받은 수다) `[참고] 당근이 … 다음 페이지가 있는지 알려 주지 않아 받은 N건까지입니다 (더 있는지 모름)` 와 업데이트 안내를 낸다 (단지 매물은 페이지 정보가 아니라 단지의 매물 목록 자체를 주지 않으면 `[참고]` 대신 `items` 도 `null` 이고 `[실패]` 한 줄만 낸다). 이때와 빈 항목을 빼고 읽었을 때는 '이 N건이 전부입니다'·'실거래가 없습니다' 라고 단정하지 않는다 (빈 항목만 뺐으면 '빈 항목을 빼고 받은 매물은 N건이고, 더 받을 매물은 없습니다'). 단지 매물이 쪽 수 상한(6쪽)에 닿아 멈출 때도 같은 `[일부]` 안내로 알린다 (`--limit` 을 늘려도 더 받지 못하고, 나머지는 `url` 의 단지 페이지에서 본다). 실거래가 멈출 때는 그 명령 절에 적었다.
 
 ## 출력 읽기
 
@@ -782,17 +794,18 @@ jibsa daangn popular-listings 역삼동 -t 원룸
 | 매물 `id` | `listing`에 전달 |
 | `complex_id` | `complex`·`search listings --complex`·`real-price`·`price-trend`에 전달 |
 | `pyeongs[].area_group` | 아파트형이 아닌 단지만 `real-price --area`·`price-trend --area`에 전달 (아파트형은 `pyeongs[].pyeong` 을 `--pyeong` 에) |
-| `returned` | 실제 반환 개수. 통근은 역 사이 중복을 포함한 역별 합계 |
-| 통근 `unique_returned` | 역 사이 중복을 제거한 서로 다른 매물 수 |
-| 통근 `stations[]` | `station_name`, `subway_minutes`, `transfers`, `route`, `one_way_minutes`, `inspected`, `returned`, `listings`로 구성한 역별 결과. 당근이 그 역의 매물 목록을 주지 않으면 그 역만 `listings` 가 `null`(모름, 빈 목록 `[]` 과 다르다)·`inspected`·`returned` 0 이고 `[실패] 당근이 <역> 주변 매물 목록을 주지 않았습니다 …` 로 알린다. 다른 역 결과는 그대로다 |
-| `total` | 동 검색은 그 동의 거품 수(잘리지 않음), 지도 범위 검색은 화면 범위 안의 집계 (1000 에서 잘림). 거래 불가로 뺀 매물 때문에 받은 수와 다를 수 있음 |
+| `returned` | `items` 의 실제 반환 개수. 통근은 바깥이 역 수이고 역마다 그 역의 매물 수 |
+| 통근 `listing_count`·`unique_returned` | 역마다 돌려준 매물 수의 합(역 사이 중복 포함)·중복을 제거한 서로 다른 매물 수 |
+| 통근 `items[]`(역) | `station_name`, `subway_minutes`, `transfers`, `route`, `one_way_minutes`, `inspected`, 페이지 칸(`returned`·`limit`·`has_more` 등), `items`(매물)로 구성한 역별 결과. 당근이 그 역의 매물 목록을 주지 않으면 그 역만 `items` 가 `null`(모름, 빈 목록 `[]` 과 다르다)·`has_more` 가 `null`·`inspected`·`returned` 0 이고 `[실패] 당근이 <역> 주변 매물 목록을 주지 않았습니다 …` 로 알린다. 다른 역 결과는 그대로다 |
+| `total` | 동 검색은 그 동의 거품 수(잘리지 않음), 지도 범위 검색은 화면 범위 안의 집계 (1000 에서 잘림). 거래 불가로 뺀 매물 때문에 받은 수와 다를 수 있음. 역·대학은 끝까지 받았을 때만 받은 수이고 아니면 `null` |
+| `total_approximate` | `true` 면 `total` 이 대략의 수다. 지도 범위 검색(구·좌표·주소)에서 `total` 이 1000 이상일 때만 `true` 고, 동 검색·역·대학과 그 밖의 모든 목록은 `false` 다 (당근이 목록을 20곳·50곳·100곳까지만 주는 어린이집·유치원·역·대학 후보도 그 수가 당근이 준 전부라 `false`) |
 | `zoom`, `width_km`, `height_km` | 지도 범위 검색(구·좌표·주소 매물, 좌표 단지 목록)의 웹 지도 줌과 화면 범위 크기 |
 | `address` | `--address` 로 찾은 도로명 주소·지번 주소·그 자리의 단지·건물 이름·좌표. 단지면 `complex_id` 를 `search listings --complex`·`complex` 에 전달 |
 | `trade_type`, `other_trades` | 표시한 거래 유형과 같은 매물의 다른 거래 조건 |
-| `has_more` | 해당 목록에 더 조회할 결과가 있는지 |
+| `has_more` | 같은 조건으로 당근이 더 줄 수 있는 결과를 받지 않았는지 (`true` 이면 `[일부]` 안내가 있다). 당근이 더 주지 않는 한도는 `false` 이고 `[참고]` 가 알린다 (유치원 20곳·대학 후보 100곳·역 후보 50곳). `null` 은 모름이다 |
 | `notes` | 조회 범위·제한·중복 이름·부족한 결과·정렬 안내 |
 | 역 주변 `walk_minutes` | 매물에서 검색한 역까지 도보 분 (`search listings --station`) |
-| `search locations` 의 `stations[].name`·`universities[].name` | `--station`·`--university` 에 그대로 전달 |
+| `search locations` 의 `stations.items[].name`·`universities.items[].name` | `--station`·`--university` 에 그대로 전달 |
 | 인기 매물·단지 `rank` | `popular-listings`·`trending-complexes` 의 순위 |
 | 어린이집·유치원 `preschool_id` (`preschools`) | `preschool` 에 전달 |
 | `pyeongs[].pyeong` (`complex`), `pyeong.pyeong` (`compare`) | 아파트형 단지의 공급 평형. `real-price --pyeong`·`price-trend --pyeong`에 전달 |
@@ -871,11 +884,11 @@ jibsa daangn real-price --help
 | `contract_type` | 계약 종류 `신규`·`재계약` (전월세만. 당근 웹 카드의 `갱신` 배지가 재계약이다). 당근이 계약 종류를 주지 않으면 `null` (지역 실거래 전월세의 2%쯤), 표에 없는 코드는 원래 코드. 갱신요구권 사용 여부는 지역 피드에 없어 키가 없다 |
 | `new_high` | 이 단지·평형의 신고가인지 (매매만, 당근 웹 카드의 `신고가` 배지. 해제된 거래는 `false` 이고 `--new-high` 결과도 같다) |
 | `prev_high_manwon`, `prev_high_date`, `prev_high_diff_percent` | 직전 최고가와 그 계약일, 직전 최고가 대비 변화율 (%, 매매만. 당근 웹 카드의 '직전 최고가 대비 ±N%' 와 같은 비율을 소수 둘째 자리까지 준다. 웹은 정수로 보여 준다. 값이 바뀌었는데 0.00 이 되면 ±0.01). 당근이 비교 자료를 주지 않으면 `null`, 해제된 거래는 변화율이 `null` |
-| `summary` | 결과 맨 위: 가장 최근 공개일(`latest_published_date`)과 그날의 매매 수(`sale_count`)·신고가 수(`new_high_count`). 당근 웹 실거래 화면 머리와 같다 |
+| `summary` | `result` 안, 페이지 칸 뒤: 가장 최근 공개일(`latest_published_date`)과 그날의 매매 수(`sale_count`)·신고가 수(`new_high_count`). 당근 웹 실거래 화면 머리와 같다 |
 
 ### 통근 매물 (`search commute`)
 
-타는 역과 그 역에서 회사 역까지 지하철 시간(분)·환승 횟수·편도 시간·경로는 매물마다 붙지 않고 매물이 들어 있는 역 묶음(`stations[]` 의 `station_name`·`subway_minutes`·`transfers`·`one_way_minutes`·`route`)에 있다. `route[]` 는 출근 방향 구간 목록이다. 구간마다 타는 역(`from_station_name`)에서 내리는 역(`to_station_name`)까지 한 노선(`line`)으로 가고, 첫 구간은 묶음의 `station_name` 에서 시작해 마지막 구간은 회사 역(`workplace_station`)에서 끝난다. 구간 수는 환승 + 1 이다 (예: 남부터미널역 → 교대역 서울3호선, 교대역 → 강남역 서울2호선). 당근 웹 역 상세는 같은 역·노선을 회사 역부터 그린다. 당근이 경로를 주지 않았거나 경로 모양이 달라 읽을 수 없거나, 경유역 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` 이다.
+타는 역과 그 역에서 회사 역까지 지하철 시간(분)·환승 횟수·편도 시간·경로는 매물마다 붙지 않고 매물이 들어 있는 역 묶음(`items[]` 의 `station_name`·`subway_minutes`·`transfers`·`one_way_minutes`·`route`)에 있다. `route[]` 는 출근 방향 구간 목록이다. 구간마다 타는 역(`from_station_name`)에서 내리는 역(`to_station_name`)까지 한 노선(`line`)으로 가고, 첫 구간은 묶음의 `station_name` 에서 시작해 마지막 구간은 회사 역(`workplace_station`)에서 끝난다. 구간 수는 환승 + 1 이다 (예: 남부터미널역 → 교대역 서울3호선, 교대역 → 강남역 서울2호선). 당근 웹 역 상세는 같은 역·노선을 회사 역부터 그린다. 당근이 경로를 주지 않았거나 경로 모양이 달라 읽을 수 없거나, 경유역 목록에 빈 항목이 섞여 와서 빼고 읽었으면 `null` 이다.
 
 | 필드 | 뜻 |
 |---|---|

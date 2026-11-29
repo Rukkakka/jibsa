@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Result,
+    Page,
     TradeType,
     with_floor_number,
 )
@@ -112,8 +112,10 @@ class DabangRealPrice(BaseModel):
         return with_floor_number(data)
 
 
-class DabangRealPriceResult(Result):
+class DabangRealPriceResult(Page[DabangRealPrice]):
     """실거래 내역.
+
+    `total` 은 기간 안 거래 수다. `has_more` 는 기간 안에 더 오래된 거래가 더 있는지다.
 
     `notes`: 평형·범위 안내
     """
@@ -153,22 +155,6 @@ class DabangRealPriceResult(Result):
             '그 동의 같은 건물 유형. 다방이 범위를 알려 주지 않으면 null'
         ))
     ] = None
-    total: Annotated[
-        int | None,
-        Field(description='기간 안 거래 수')
-    ] = None
-    returned: Annotated[
-        int,
-        Field(description='반환한 거래 수')
-    ]
-    has_more: Annotated[
-        bool,
-        Field(description='기간 안에 더 오래된 거래가 더 있는지')
-    ]
-    trades: Annotated[
-        list[DabangRealPrice],
-        Field(description='최근 계약 순 실거래')
-    ]
     url: Annotated[
         str,
         Field(description='단지·매물 페이지 URL')
