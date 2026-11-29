@@ -43,7 +43,7 @@
    사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/listing.py` `PageFields`). '전부' 안내는
    `has_more` 가 `false` 이고 빈 항목을 빼지 않았을 때만 낸다. 예: 당근 `listing_budget_notes`·네이버 `pagination_notes` 가 빈 항목을 빼 `total` 을 모르거나
    `has_more: true` 인데 '이 N건이 전부입니다' 를 냈고, 직방 `real-price` 는 `hasNext` 가 없으면 false 로 읽어 '끝까지 받았습니다' 라고 했다 (2026-11-28 diff 리뷰). 직방 `apt_pagination_notes` 는 당근·네이버만 빈 항목을 제외 사유에서 빼고 직방 아파트가 남아, 빈 항목만 빠졌는데 `[제외] … 중복·거래 불가·조건 불일치를 빼고` 나 '이 N건이 전부입니다' 를 냈다 (2026-11-29). `has_more` 를 `null` 로 낼 때는 업데이트 문구가 든 `[참고]` 도 함께 내야 매일 감시가 잡는다. 예: 네이버 `real-price` 가 `hasNextPage` 없음을 안내 없이 `null` 로 냈다 (`providers/naver/service/real_price/real_price.py:403` `_unknown_more_note`, 2026-11-29 diff 리뷰).
-   모름 판정은 `has_more` 를 true 로 만드는 다른 짐작(쪽이 꽉 참·거품 수)보다 먼저 본다. 뒤에 두면 짐작이 모름 갈래를 건너뛰어, 다음 커서가 없어 false 로 끝난다. 같은 응답을 받는 이름 고르기(`resolve_school`·`resolve_area`)도 같은 규칙이다. 예: 당근 역삼동 첫 쪽 pageInfo 를 null 로 바꾸니 6151건 동에 '이 20건이 전부' 였다 (2026-11-29 리뷰·재현. search locations 만 고치고 고르기 경로가 남았다).
+   모름 판정은 `has_more` 를 true 로 만드는 다른 짐작(쪽이 꽉 참·거품 수)보다 먼저 본다. 뒤에 두면 짐작이 모름 갈래를 건너뛰어, 다음 커서가 없어 false 로 끝난다. 같은 응답을 받는 이름 고르기(`resolve_school`·`resolve_area`)와 당근 주소 해석(`search_addresses`·`find_address`)도 같은 규칙이다. 예: 당근 역삼동 첫 쪽 pageInfo 를 null 로 바꾸니 6151건 동에 '이 20건이 전부' 였다 (2026-11-29 리뷰·재현. search locations 만 고치고 고르기 경로가 남았다). 당근 주소 검색만 pageInfo null 을 끝으로 읽어 첫 쪽 20곳을 '20곳입니다' 로 냈다 (2026-11-29 diff 리뷰·재현).
    언제: 수를 담은 안내('곳'·'건'·'없'·'전부')나 `total` 을 쓰는 `+` 줄, `result` 가 없을 수 있는 응답에서 `total`·`has_more` 를 `len(...)`·`False` 로 정하는 줄, `limit_notes` 에 `total` 을 넘기는 줄.
 4. **후보를 다 모은 뒤 판정하나.** "하나뿐"·"없음"·"이름이 같은 것이 여럿" 을 판정하는 목록이 그 시점에 완전한가.
    - 좌표 없음 같은 이유로 **거른 뒤** 개수를 세지 않는가 (웹에는 후보가 둘인데 남은 하나를 고름).

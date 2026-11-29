@@ -421,7 +421,7 @@
 | school | `complexes` | `items` | `has_more` 새로 |
 | preschools | `preschools` | `items` | `total`(20곳이면 20)·`limit`(`null`)·`has_more`(`false`) 새로. 20곳 안내는 `[일부]` 에서 `[참고]` |
 | compare | `complexes` | `items` | `total`·`has_more`(`false`)·`limit`(`null`) 새로 |
-| nearby-complexes | `complexes` | `items` | `has_more` 새로. 빈 항목을 빼고 읽었거나 기준 단지·기타 유형 단지를 뺀 같은 동 단지가 1200곳보다 많거나 2401자리가 꽉 찼는데 빼고 나니 1200곳 이하면 `total` 이 `null`, 1200곳보다 많으면 `has_more` 는 `true`, 꽉 찼는데 1200곳 이하면 `null` |
+| nearby-complexes | `complexes` | `items` | `has_more` 새로. 같은 동 단지를 끝까지 받았으면 1200곳보다 많아도 `total` 은 기준 단지·기타 유형 단지를 뺀 그 수이고, 빈 항목을 빼고 읽었거나 2401자리가 꽉 찼으면 `total` 이 `null`, 1200곳보다 많으면 `has_more` 는 `true`, 꽉 찼는데 1200곳 이하면 `null` |
 | good-neighborhoods | `neighborhoods` | `items` | `total`·`has_more`·`limit` 새로. 빈 항목을 빼고 읽었으면 `total` 이 `null` |
 | trending-complexes | `complexes` | `items` | `total`·`has_more`·`limit` 새로. 빈 항목이면 `total` 이 `null` |
 | search commute | `stations` | `items` | 바깥 `items` 가 역이고 역마다 `items` 가 매물 |

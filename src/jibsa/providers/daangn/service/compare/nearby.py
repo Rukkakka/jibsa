@@ -48,8 +48,10 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
     기타 유형 제외는 웹과 같다). 동 ID 는 단지 페이지 쿼리(`ComplexIdSeoQuery`)에서 받고, 카드는 지도 단지 목록 카드
     (`ComplexListPanelMapPinsQuery`)다. 예전에는 동을 이름으로 다시 찾고(요청 1회 더, 다른 동으로 바뀔 수 있었다) 웹에서 사라진
     카드 쿼리를 썼다 (#215). 동 단지는 페이지 정보가 없어 한 번에 받는데, `NEARBY_COMPLEXES_FETCH` 곳까지 받아 기준 단지·기타 유형을 뺀 뒤 `NEARBY_COMPLEXES_MAX` 곳을
-    넘는지 본다. 넘으면 확실히 더 있는 것이라 앞 `NEARBY_COMPLEXES_MAX` 곳만 쓰고 `has_more` 를 true 로, 더 있다고 `notes` 로 알린다. 요청한 수만큼
-    꽉 찼는데 넘지 않으면 서버에 더 있을 수 있어 더 있는지 모른다 (`has_more` null, `total` null). 단지 카드도 ID 를 한 번에 보낸다.
+    넘는지 본다. 넘으면 앞 `NEARBY_COMPLEXES_MAX` 곳만 쓰고 `has_more` 를 true 로, 더 있다고 `notes` 로 알린다. 끝까지 받았으면
+    (빈 항목을 빼지 않았고 요청한 수만큼 꽉 차지 않았으면) 넘어도 `total` 은 기준 단지·기타 유형을 뺀 같은 동 단지 수다 (돌려주는 `items`
+    는 앞 `NEARBY_COMPLEXES_MAX` 곳뿐). 요청한 수만큼 꽉 찼는데 넘지 않으면 서버에 더 있을 수 있어 더 있는지 모른다 (`has_more` null, `total` null).
+    단지 카드도 ID 를 한 번에 보낸다.
 
     Raises:
         JibsaError: 없는 단지 (NOT_FOUND), 동을 모르는 단지 (REGION_NOT_FOUND), 기타 유형 단지 (INVALID_ARGUMENT), 그 밖의 GraphQL 에러.
@@ -91,27 +93,13 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
     usable = [node for node in filled if node.original_id != str(complex_id) and node.type != 'ETC']
     # 서버가 준 자리 수 (빈 edge 도 한 자리)
     served = len(nodes.edges) + null_edges
-    # 쓸 수 있는 단지만으로 상한을 넘었다 = 확실히 더 있다. 앞 `NEARBY_COMPLEXES_MAX` 곳만 쓰고 `total` 은 모른다 (null), `has_more` 는 true
+    # 쓸 수 있는 단지만으로 상한을 넘었다 = 확실히 더 있다. 앞 `NEARBY_COMPLEXES_MAX` 곳만 쓰고 `has_more` 는 true. `total` 은 끝까지 받았으면 `len(usable)`, 아니면 모른다 (null)
     capped = len(usable) > NEARBY_COMPLEXES_MAX
     # 요청한 수만큼 꽉 차 서버에 더 있을 수 있는데 상한은 못 넘었다 = 더 있는지 모른다 (`has_more` null). 기타 유형 단지가 1200곳 넘게 섞여야 생기는 드문 경우다
     full = served >= NEARBY_COMPLEXES_FETCH
     # 빈 자리까지 세어야 상한을 넘으면 그 빈 자리가 실제 단지였는지 몰라 더 있는지 모른다 (`has_more` null). 빈 항목 안내(`null_items_note`)가
     # 이미 나가므로 [일부] 는 붙이지 않는다
     maybe_capped = not capped and len(usable) + null_edges + empty_nodes > NEARBY_COMPLEXES_MAX
-    # 리뷰 오탐 (2026-11-28): 유치원(서버가 늘 20곳까지 준다)·대학 후보(서버가 100곳까지 준다)는 당근이 더 주지 않는 한도라 has_more false·[참고] 지만,
-    # 이 상한은 jibsa 가 정한 수라(서버는 20000 을 보내도 다 준다) 넘으면 has_more true·[일부] 다
-    # 더 있다는 안내라 [일부] 다 (2026-11-10 리뷰: 태그가 없어 [참고] 로 나갈 뻔했다). 동 이름은 같은 이름의 동이 REGION_AMBIGUOUS 가 되지 않게
-    # 시·구·동 전체 이름을 작은따옴표로 감싸고 조사는 '명령에' 로 고정한다. `search complexes` 도 `--limit` 최대가 같은 1200 이라
-    # 나머지를 받으려면 조건으로 좁혀야 한다
-    capped_notes = (
-        [note(
-            '일부',
-            f'당근에 같은 동 단지가 {NEARBY_COMPLEXES_MAX}곳보다 많아 당근이 준 순서로 앞 {NEARBY_COMPLEXES_MAX}곳만 받아 그 안에서 세대수 순으로 세웠습니다. '
-            f"나머지는 jibsa daangn search complexes '{join_address(region.sido, region.sigungu, region.dong)}' 명령에 조건"
-            '(--type·--trade·가격·--area-min/--area-max·세대수 등)을 줘 좁혀 찾으세요',
-        )]
-        if capped else []
-    )
     full_notes = (
         [note(
             '참고',
@@ -138,6 +126,26 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
         )
         # 단지 카드 목록에서 빈 항목을 뺐으면 같은 동 단지 수를 알 수 없다 (null)
         null_cards = cards_response.data.null_items('complexes_by_original_complex_ids') if cards_response.data else 0
+    # 같은 동 단지 수를 안다 = 끝까지 받았고(`full` 아님) 빈 항목을 빼지 않았다. 안내의 수와 `total` 이 늘 같도록 카드를 받은 뒤 한 번에 정한다
+    total_known = not (null_cards or null_edges or empty_nodes or full)
+    # 리뷰 오탐 (2026-11-28): 유치원(서버가 늘 20곳까지 준다)·대학 후보(서버가 100곳까지 준다)는 당근이 더 주지 않는 한도라 has_more false·[참고] 지만,
+    # 이 상한은 jibsa 가 정한 수라(서버는 20000 을 보내도 다 준다) 넘으면 has_more true·[일부] 다
+    # 더 있다는 안내라 [일부] 다 (2026-11-10 리뷰: 태그가 없어 [참고] 로 나갈 뻔했다). 동 이름은 같은 이름의 동이 REGION_AMBIGUOUS 가 되지 않게
+    # 시·구·동 전체 이름을 작은따옴표로 감싸고 조사는 '명령에' 로 고정한다. `search complexes` 도 `--limit` 최대가 같은 1200 이라
+    # 나머지를 받으려면 조건으로 좁혀야 한다
+    capped_notes = (
+        [note(
+            '일부',
+            (
+                f'당근에 같은 동 단지가 {len(usable)}곳이라 당근이 준 순서로 앞 {NEARBY_COMPLEXES_MAX}곳만 받아 그 안에서 세대수 순으로 세웠습니다. '
+                if total_known
+                else f'당근에 같은 동 단지가 {NEARBY_COMPLEXES_MAX}곳보다 많아 당근이 준 순서로 앞 {NEARBY_COMPLEXES_MAX}곳만 받아 그 안에서 세대수 순으로 세웠습니다. '
+            )
+            + f"나머지는 jibsa daangn search complexes '{join_address(region.sido, region.sigungu, region.dong)}' 명령에 조건"
+            '(--type·--trade·가격·--area-min/--area-max·세대수 등)을 줘 좁혀 찾으세요',
+        )]
+        if capped else []
+    )
     nearby = [
         DaangnNearbyComplex(
             complex_id=card.original_id,
@@ -161,8 +169,9 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
     return DaangnNearbyComplexesResult(
         complex_id=str(complex_id),
         region=region,
-        # 빈 항목을 빼고 읽었거나(빈 자리까지 세어야 상한을 넘는 경우 포함) 1200곳 상한을 넘었거나 요청한 수만큼 꽉 찼으면 같은 동 단지 수를 알 수 없다
-        total=None if null_cards or null_edges or empty_nodes or capped or full else len(nearby),
+        # 빈 항목을 빼고 읽었거나(빈 자리까지 세어야 상한을 넘는 경우 포함) 요청한 수만큼 꽉 찼으면 같은 동 단지 수를 알 수 없다. 1200곳 상한을 넘었어도
+        # 끝까지 받았으면 기준 단지·기타 유형을 뺀 `usable` 이 같은 동 단지 수다 (카드는 앞 1200곳만 받았다)
+        total=None if not total_known else (len(usable) if capped else len(nearby)),
         total_approximate=False,
         returned=min(len(nearby), limit),
         limit=limit,
