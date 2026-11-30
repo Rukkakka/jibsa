@@ -47,7 +47,9 @@ from jibsa.cli.output import (
     check_choice,
     emit,
     emit_error,
+    forget_spaced_value,
     handle_errors,
+    remember_spaced_value,
     split_csv,
 )
 from jibsa.core.browser import install_chromium
@@ -459,6 +461,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         return 2
     args = joined_name_args(args, cli)
     if (repeated := repeated_option(args, cli)) is not None:
+        forget_spaced_value()
         command, option = repeated
         emit_error(
             'INVALID_ARGUMENT',
@@ -481,6 +484,7 @@ def run(argv: Sequence[str] | None = None) -> int:
             or misplaced_option_hint(exc, command, args, cli)
             or changed_usage_hint(exc, command)
             or foreign_usage_hint(exc, command, args, cli)
+            or extra_argument_hint(exc, command, cli)
             or subcommand_hint(exc)
             or f"'{command} --help' 로 사용법을 확인하세요",
             command=command,
@@ -493,6 +497,8 @@ def run(argv: Sequence[str] | None = None) -> int:
         # 프롬프트 입력 중 EOF. jibsa 에는 프롬프트가 없지만 중단은 모두 같은 코드로 알린다
         emit_error('INTERRUPTED', '중단되었습니다', INTERRUPTED_HINT)
         return 1
+    finally:
+        forget_spaced_value()
     if result == INTERRUPTED_EXIT_CODE:
         # Typer 는 KeyboardInterrupt 를 아무것도 쓰지 않고 Exit(130) 으로 바꿔 돌려준다.
         # handle_errors 도 BaseException 인 KeyboardInterrupt 는 잡지 않으므로 여기서 에러 JSON 을 쓴다
@@ -524,7 +530,13 @@ def joined_name_args(args: Sequence[str], cli: Command) -> list[str]:
     바로 뒤에 붙은 낱말은 위치 인자가 아니라 그 값으로 잇는다 (`--address 테헤란로 152`). 뒤 낱말을 이을 앞 낱말의 모양을 아는
     옵션은 마지막 낱말이 그 모양일 때만 잇는다 (`NAME_OPTION_PREFIX_WORDS`: `--station 서울5호선 양평역` 은 노선 뒤라 잇고
     `--station 강남 역삼동`·`--station 강남역 역삼동` 의 역삼동은 위치 인자).
+    위치 낱말은 처음 이어진 한 묶음만 잇는다. 옵션을 건너 떨어진 낱말(`역삼동 -t 원룸 오피스텔`, `역삼동 --limit 5 719-28`)은
+    잇지 않고 Click 이 남은 인자로 막게 둔다 (목록 옵션에 값을 띄어 쓴 실수를 지역 이름으로 읽지 않게, 2026-11-30).
+    목록 옵션(`multiple`)의 값 바로 뒤에서 시작한 위치 낱말(`-t 원룸 오피스텔 역삼동`)은 옵션 값을 띄어 쓴 것일 수 있어 기록해 둔다
+    (`remember_spaced_value`). 허용값인지는 명령 본문의 `split_csv` 가 가려 막고, 여기서는 잇는 동작을 바꾸지 않는다.
     """
+    # 띄어 쓴 낱말 기록(`remember_spaced_value`)은 이 명령 하나의 것이다. 앞 호출(테스트·라이브러리)의 것이 남지 않게 지운다
+    forget_spaced_value()
     command, index = cli, 0
     while isinstance(command, TyperGroup) and index < len(args):
         arg = args[index]
@@ -535,12 +547,16 @@ def joined_name_args(args: Sequence[str], cli: Command) -> list[str]:
             index += width
         else:
             return list(args)
-    arguments = [param for param in command.params if param.param_type_name == 'argument']
-    if isinstance(command, TyperGroup) or len(arguments) != 1 or arguments[0].name not in NAME_ARGUMENTS:
+    if not _takes_name(command):
         return list(args)
     # 같은 이름으로 이을 인자 묶음. 첫 자리에 이어 붙인 값을 두고 나머지 자리는 뺀다
     groups: list[list[int]] = []
     positions: list[int] = []
+    # 위치 낱말을 모은 뒤 옵션이 나왔는지. 그 뒤의 위치 낱말은 잇지 않고 Click 이 남은 인자로 막게 둔다
+    positions_closed = False
+    # 바로 앞이 목록 옵션(`multiple`)의 값이면 그 옵션의 (긴 이름, 값). 위치 낱말 묶음이 그 자리에서 시작했는지 가르는 데 쓴다
+    list_option: tuple[str, str] | None = None
+    spaced_after: tuple[str, str] | None = None
     # 바로 앞이 이름 옵션 값이면 그 값의 묶음 (뒤 낱말을 잇는다)과 뒤 낱말을 이을 앞 낱말의 모양
     option_group: list[int] | None = None
     prefix: re.Pattern[str] | None = None
@@ -551,6 +567,20 @@ def joined_name_args(args: Sequence[str], cli: Command) -> list[str]:
             if width is None:
                 return list(args)
             option_group = None
+            positions_closed = positions_closed or bool(positions)
+            list_option = None
+            param = _option_param(command, arg)
+            if param is not None and param.multiple and not param.is_flag:
+                # 값 읽기: `--type 원룸` 은 다음 인자, `--type=원룸` 은 `=` 뒤, 붙여 쓴 짧은 옵션 `-t원룸` 은 `-t` 뒤
+                flag, equals, tail = arg.partition('=')
+                if equals:
+                    given: str | None = tail
+                elif flag in (*param.opts, *param.secondary_opts):
+                    given = args[index + 1] if index + 1 < len(args) else None
+                else:
+                    given = arg[2:]
+                if given:
+                    list_option = (next((opt for opt in param.opts if opt.startswith('--')), param.opts[0]), given)
             name = _option_name(command, arg)
             if name in NAME_OPTIONS and index + width - 1 < len(args):
                 option_group = [index + width - 1]
@@ -558,12 +588,19 @@ def joined_name_args(args: Sequence[str], cli: Command) -> list[str]:
                 prefix = NAME_OPTION_PREFIX_WORDS.get(name)
             index += width
         else:
-            (option_group if option_group is not None else positions).append(index)
+            if option_group is not None:
+                option_group.append(index)
+            elif not positions_closed:
+                if not positions:
+                    spaced_after = list_option
+                positions.append(index)
             index += 1
         if option_group is not None and prefix is not None and not all(
             prefix.fullmatch(part) for part in args[option_group[-1]].split('·')
         ):
             option_group = None
+    if positions and spaced_after is not None:
+        remember_spaced_value(*spaced_after, [args[position] for position in positions])
     groups.append(positions)
     groups = [group for group in groups if len(group) > 1]
     if not groups:
@@ -610,31 +647,35 @@ def repeated_option(args: Sequence[str], cli: Command) -> tuple[str, str] | None
     return None
 
 
-def _option_name(command: Command, arg: str) -> str | None:
-    """옵션 인자 `arg`(`--address`, `--address=테헤란로`, 값을 붙여 쓴 짧은 옵션 `-t원룸`)의 명령 함수 인자 이름. 모르는 옵션이면 None.
+def _option_param(command: Command, arg: str) -> TyperOption | None:
+    """옵션 인자 `arg`(`--address`, `--address=테헤란로`, 값을 붙여 쓴 짧은 옵션 `-t원룸`)의 옵션 정의. 모르는 옵션이면 None.
 
-    정확히 맞는 옵션을 먼저 찾고, 없을 때만 붙여 쓴 짧은 옵션으로 읽는다 (`_option_width` 와 같은 판정).
+    정확히 맞는 옵션을 먼저 찾고, 없을 때만 붙여 쓴 짧은 옵션으로 읽는다 (`_option_name`·`_option_width` 가 이 판정을 쓴다).
     """
     name = arg.partition('=')[0]
     params = [param for param in command.params if isinstance(param, TyperOption)]
-    exact = next((param.name for param in params if name in (*param.opts, *param.secondary_opts)), None)
+    exact = next((param for param in params if name in (*param.opts, *param.secondary_opts)), None)
     if exact is not None:
         return exact
-    return next((param.name for param in params if not name.startswith('--') and name[:2] in param.opts), None)
+    return next((param for param in params if not name.startswith('--') and name[:2] in param.opts), None)
+
+
+def _option_name(command: Command, arg: str) -> str | None:
+    """옵션 인자 `arg`(`--address`, `--address=테헤란로`, 값을 붙여 쓴 짧은 옵션 `-t원룸`)의 명령 함수 인자 이름. 모르는 옵션이면 None."""
+    param = _option_param(command, arg)
+    return param.name if param is not None else None
 
 
 def _option_width(command: Command, arg: str) -> int | None:
     """옵션 인자 `arg` 가 값까지 차지하는 인자 수. 모르는 옵션이나 `--` 면 None."""
     name, equals, _ = arg.partition('=')
-    for param in command.params:
-        if not isinstance(param, TyperOption):
-            continue
-        if name in (*param.opts, *param.secondary_opts):
-            return 1 if param.is_flag or param.count or equals else 1 + param.nargs
+    param = _option_param(command, arg)
+    if param is None:
+        return 1 if name in HELP_OPTIONS else None
+    if name not in (*param.opts, *param.secondary_opts):
         # 값을 붙여 쓴 짧은 옵션 (`-t원룸`)
-        if not name.startswith('--') and name[:2] in param.opts:
-            return 1
-    return 1 if name in HELP_OPTIONS else None
+        return 1
+    return 1 if param.is_flag or param.count or equals else 1 + param.nargs
 
 
 def _command_path_of(cli: Command, args: Sequence[str]) -> str:
@@ -789,6 +830,29 @@ def subcommand_hint(exc: UsageError) -> str | None:
         hint += f' (지역 이름이면 하위 명령 뒤에 준다. 예: {context.command_path} {example} {shown})'
     # 다른 사용법 오류처럼 --help 안내로 끝낸다 (test_usage_errors_are_json_with_exit_2)
     return f"{hint}. '{context.command_path} --help' 로 사용법을 확인하세요"
+
+
+def extra_argument_hint(exc: UsageError, command: str, cli: Command) -> str | None:
+    """이름 인자 하나를 받는 명령에 남는 낱말이 있다는 사용법 오류(`Got unexpected extra argument`)의 힌트. 아니면 None.
+
+    이름은 붙여 쓰거나 따옴표로 묶고, 목록 옵션에 여러 값을 줄 때는 쉼표로 이어야 한다. 이름 잇기(`joined_name_args`)가 잇지
+    못한 낱말(`역삼동 --limit 5 719-28`)이나 옵션 값을 띄어 쓴 낱말이 이 오류가 된다. 잇는 명령과 같은 판정(`_takes_name`)이다.
+    """
+    target = _find_command(cli, command)
+    if target is None or not exc.format_message().startswith('Got unexpected extra argument') or not _takes_name(target):
+        return None
+    return (
+        "이름은 붙여 쓰거나 따옴표로 묶고(예: '역삼동 719-28'), 목록 옵션에 여러 값을 줄 때는 쉼표로 잇습니다(예: 전세,월세). "
+        f"'{command} --help' 로 사용법을 확인하세요"
+    )
+
+
+def _takes_name(command: Command) -> bool:
+    """이름 하나를 인자로 받는 명령인지 (하위 명령 그룹이 아니고, 인자가 정확히 하나이며 그 이름이 `NAME_ARGUMENTS` 에 있다)."""
+    if isinstance(command, TyperGroup):
+        return False
+    arguments = [param for param in command.params if param.param_type_name == 'argument']
+    return len(arguments) == 1 and arguments[0].name in NAME_ARGUMENTS
 
 
 def _find_command(cli: Command, path: str) -> Command | None:

@@ -28,6 +28,7 @@ from typer._click.globals import get_current_context
 
 from jibsa.cli.output import (
     HintedBadParameter,
+    csv_parts,
     number_text,
 )
 from jibsa.core.state import (
@@ -79,8 +80,8 @@ def _search() -> tuple[str, dict[str, Any]]:
         # 고른 값의 집합이라 순서만 바꿔 적은 `-t 오피스텔,원룸` 도 같은 검색으로 본다
         parts: list[Any] = []
         for item in value:
-            parts += [part.strip() for part in item.split(',')] if isinstance(item, str) else [item]
-        params[key] = sorted({part for part in parts if part != ''}, key=str)
+            parts += csv_parts(item) if isinstance(item, str) else [item]
+        params[key] = sorted(set(parts), key=str)
     return context.command_path, json.loads(json.dumps(params, ensure_ascii=False, default=str))
 
 

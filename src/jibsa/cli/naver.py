@@ -16,6 +16,7 @@ from jibsa.cli.output import (
     HintedBadParameter,
     UsageHints,
     check_choice,
+    csv_parts,
     emit,
     handle_errors,
     infer_trade_types,
@@ -273,8 +274,17 @@ def _redevelopment_number(client: NaverClient, area: str, param_hint: str) -> tu
 
 
 def _split_dongs(values: list[str] | None) -> list[str]:
-    """`--dong 101 --dong 102동` 과 `--dong 101,102동` 을 모두 받는다 (이름 확인은 동 목록 조회 뒤)."""
-    return list(dict.fromkeys(part.strip() for value in values or [] for part in value.split(',') if part.strip()))
+    """`--dong 101 --dong 102동` 과 `--dong 101,102동` 을 모두 받는다 (이름 확인은 동 목록 조회 뒤).
+
+    값 하나가 통째로 비면(`--dong ''`) 막는다. 끝에 쉼표가 붙은 값(`101동,`)은 빈 조각만 건너뛴다.
+    """
+    dongs: list[str] = []
+    for value in values or []:
+        parts = csv_parts(value)
+        if not parts:
+            raise typer.BadParameter(f"동 이름이 비었습니다: '{value.strip()}'", param_hint='--dong')
+        dongs += parts
+    return list(dict.fromkeys(dongs))
 
 
 def _price_trade_types(
