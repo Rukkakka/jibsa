@@ -703,6 +703,15 @@ def misplaced_option_hint(exc: UsageError, command: str, args: Sequence[str], cl
     if not isinstance(exc, NoSuchOption):
         return None
     option = exc.option_name
+    global_option = next(
+        (param for param in cli.params if param.name in ('verbose', 'version') and option in (*param.opts, *param.secondary_opts)),
+        None,
+    )
+    if global_option is not None and command != 'jibsa':
+        # 전역 옵션(--verbose·--version)을 명령 뒤에 준 호출. --version 은 버전만 찍고 끝나 예에 명령을 붙이지 않는다.
+        # 옵션 이름 뒤에 조사를 붙이지 않는다 (code-style 1절)
+        example = f'jibsa {option}' if global_option.name == 'version' else f"jibsa {option} {command.removeprefix('jibsa ')} …"
+        return f"{option} 옵션은 jibsa 바로 뒤에 준다 (예: {example}). 'jibsa --help' 로 전역 옵션을 확인하세요"
     index = args.index(option) if option in args else -1
     for skip in (1, 2):
         rest = [*args[:index], *args[index + skip:]] if index >= 0 else list(args)
