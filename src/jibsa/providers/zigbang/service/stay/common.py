@@ -1,9 +1,9 @@
 """직방 service 공통(단기임대 목록): 방 종류·옵션 표시 이름, 할인 조건 글, 요약 → 매물 변환. 목록 줄 모델은 stay.models 에 있다."""
 
+from jibsa.core.address import join_address
 from jibsa.core.dates import read_date
-from jibsa.core.listing import (
+from jibsa.core.numbers import (
     format_manwon,
-    join_address,
     m2_to_pyeong,
     won_to_manwon,
 )

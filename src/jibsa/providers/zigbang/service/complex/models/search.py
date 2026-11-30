@@ -8,9 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Page,
-)
+from jibsa.core.result import Page
 from jibsa.providers.zigbang.service.complex.constants import (
     ZigbangComplexPlaceType,
 )

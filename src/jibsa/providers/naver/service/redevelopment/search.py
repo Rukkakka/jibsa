@@ -1,11 +1,9 @@
 """재개발 구역 목록 (search redevelopment)."""
 
+from jibsa.core.address import normalize_address
 from jibsa.core.geo import haversine_km
-from jibsa.core.listing import (
-    TRADE_KEY_BY_NAME,
-    normalize_address,
-)
 from jibsa.core.notes import note
+from jibsa.core.numbers import TRADE_KEY_BY_NAME
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.common import (
     NaverArticleFilterModel,

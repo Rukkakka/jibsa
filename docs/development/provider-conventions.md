@@ -51,7 +51,7 @@ providers/<source>/
   감시가 그런 응답을 고장으로 알린다. 목록을 그대로 보여 주기만 하면 뺀 것만으로 값이 틀리지 않아 `null_items` 를 보지 않아도 되고 자리별 안내도 만들지 않아도 된다: 명령 하나 동안 뺀 수는 `core.schema` 가 합으로 모으고(`reset_null_item_tally`·`add_null_item_tally`·`null_item_tally`, 기반 모델의 검증기와 루트 목록 모델 `DabangRootListModel` 이 더한다. 집계는 `handle_errors` 가 명령 시작에, 정문 함수는 `with_notes` 가 부를 때마다 0 으로 돌린다), `emit`(정문 함수는 `with_notes` 가 결과 `notes` 에)이 그 합이 0 보다 큰데 결과 `notes` 에 빈 항목 안내가 없으면 어느 목록인지 말하지 않는 공통 안내(`null_items_total_note`) 한 줄을 붙인다. 소스가 `null_items_note` 로 자리별 안내를 이미 붙였으면 공통 안내는 붙지 않는다.
 - service 결과 모델(`ZigbangSearchResult`, `NaverComplexSummary`, `<Source>ListingDetail` 등)은
   CLI 출력용이므로 그 기능의 service 모듈에 두고 `extra='forbid'` 로 만든다. 명령이 돌려주는 결과 모델은 `BaseModel` 이 아니라
-  `core.listing.Result`(목록 결과는 그 자식 `Page`·`OptionalPage`)를 물려받는다 ([Service 함수](#service-함수)). `Result` 에는 `extra='forbid'` 가 없어 모델마다 `model_config` 에 둔다.
+  `core.result.Result`(목록 결과는 그 자식 `Page`·`OptionalPage`)를 물려받는다 ([Service 함수](#service-함수)). `Result` 에는 `extra='forbid'` 가 없어 모델마다 `model_config` 에 둔다.
 - HTML 파싱처럼 소스 고유의 응답 처리 단계가 있으면 `api/` 안의 별도 모듈로 뺀다 (당근의 `api/relay.py`, `api/parser.py`).
 - import 는 `service` → `api` 한 방향이다. `api/` 는 소스 API 를 그대로 옮긴 아래층이라 service·CLI 를 모른다.
 
@@ -202,7 +202,7 @@ def run_request_items_onerooms_v1(
   네이버는 예외다 ([네이버 개발 가이드](providers/naver.md)).
 - **상태 코드에 뜻을 붙일 때.** 재시도 술어나 service 가 특정 상태를 소스 고유 뜻으로 읽으면(다방 학교 상세의 500)
   첫 화면 5xx(`EntryStatusError`)를 먼저 거른다 ([브라우저 요청](architecture.md#브라우저-요청)).
-- **`raise_for_status`** 는 httpx 메서드가 아니라 `core.http.raise_for_status` 를 쓴다. 비공식 API 는
+- **`raise_for_status`** 는 httpx 메서드가 아니라 `core.http.errors.raise_for_status` 를 쓴다. 비공식 API 는
   거절 사유를 본문에만 담으므로 본문을 잘라(민감 키는 가림) 예외 메시지에 붙인다.
 - **직렬화.** 쿼리는 `model_dump(by_alias=True, exclude_none=True)`, 본문은 `json=` 으로 같은 값을 넘긴다.
 - **해석하지 않는다.** 메서드는 검증된 응답 모델을 그대로 돌려준다. 네이버의 `isSuccess: false` 처럼
@@ -236,7 +236,7 @@ def run_request_items_onerooms_v1(
 - 소스 응답을 `Listing` / `ListingDetail` (또는 그 서브클래스 `<Source>ListingDetail`) 로 바꾼다.
   금액은 만원(`won_to_manwon`), 날짜는 `read_date`(못 읽으면 `null` + `[참고]`, `output-contract.md` 의 금액·단위 날짜 규칙), 면적 평은 `m2_to_pyeong`,
   주소는 `join_address`. 본문(매물 설명)은 옮기지 않는다 (`output-contract.md` 의 내보내지 않는 정보).
-- 명령이 돌려주는 결과 모델은 `core.listing.Result` 를 물려받고(`ListingDetail` 도 `Result` 다) `notes` 를 따로 정의하지 않는다. **목록을 돌려주는 결과 모델은 `Result` 대신 `Page[원소]`(소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`)를 물려받고** `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`·`items` 를 자기 클래스에서 다시 선언하지 않는다. 원소가 `SerializeAsAny[...]` 면 그대로 타입 인자로 준다. 칸 순서(페이지 칸 여섯 → 그 명령의 다른 칸 → `items`)는 모델이 아니라 `emit` 이 맞춘다 ([결과 틀](output-contract.md#결과-틀)). 서비스는 결과를 만들 때 `total_approximate=`(`total` 이 대략의 수일 때만 `True`, 기본값이 없다)·`limit=`(`--limit` 이 없으면 `None`)과 `items=` 를 넘기고, `has_more` 는 `[일부]` 안내와 같은 값을 한 곳에서 구해 둘이 같이 쓴다.
+- 명령이 돌려주는 결과 모델은 `core.result.Result` 를 물려받고(`ListingDetail` 도 `Result` 다) `notes` 를 따로 정의하지 않는다. **목록을 돌려주는 결과 모델은 `Result` 대신 `Page[원소]`(소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`)를 물려받고** `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`·`items` 를 자기 클래스에서 다시 선언하지 않는다. 원소가 `SerializeAsAny[...]` 면 그대로 타입 인자로 준다. 칸 순서(페이지 칸 여섯 → 그 명령의 다른 칸 → `items`)는 모델이 아니라 `emit` 이 맞춘다 ([결과 틀](output-contract.md#결과-틀)). 서비스는 결과를 만들 때 `total_approximate=`(`total` 이 대략의 수일 때만 `True`, 기본값이 없다)·`limit=`(`--limit` 이 없으면 `None`)과 `items=` 를 넘기고, `has_more` 는 `[일부]` 안내와 같은 값을 한 곳에서 구해 둘이 같이 쓴다.
   `notes` 는 결과(`result`)의 칸이 아니라 `emit` 이 맨 위 `notes` 로 붙이는 안내다. 어떤 안내가 들어가는지는 모델 docstring 끝의 `` `notes`: `` 문단에 적는다.
   `emit` 은 결과의 `notes` 를 명령이 넘긴 `notes`(CLI 가 만든 안내) 뒤에 스스로 붙인다. 결과 앞에 모델에 없는 칸(지역·범위·단지 번호)을 붙일 때는 결과를 dict 로 풀지 않고
   `emit(result, …, head={…})` 로 준다. 결과 둘을 한 JSON 으로 합치는 곳(네이버 `school --complexes`)만 두 결과의 `notes` 를 넘긴다.
@@ -264,9 +264,9 @@ def run_request_items_onerooms_v1(
   code 가 출력 계약이라, 검사를 모델로 옮겨 경로를 바꾸지 않는다. 모델은 `handle_errors` 안에서 만든다. 모델이 조합을
   검사하는 소스는 그 소스 개발 가이드에 적는다.
 - 여러 기능이 쓰는 모델은 `service/common/models.py`, 한 기능만 쓰면 그 기능의 `models.py` 에(기능 폴더 안에서만 쓰면 그 폴더의 `models.py`) 둔다 ([나누는 기준](#service-모듈을-나누는-기준)).
-- 출력 칸의 이름·모양은 네 소스가 같은 용어집을 따른다. 새 칸을 만들 때는 [칸 이름 규칙](output-contract.md#칸-이름-규칙)대로 이름을 짓고 거래별 값은 영어 거래 키(`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`)로 묶고, 한국어 거래 이름에서 키를 만들 때는 `core.listing.TRADE_KEY_BY_NAME` 을 쓴다.
+- 출력 칸의 이름·모양은 네 소스가 같은 용어집을 따른다. 새 칸을 만들 때는 [칸 이름 규칙](output-contract.md#칸-이름-규칙)대로 이름을 짓고 거래별 값은 영어 거래 키(`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`)로 묶고, 한국어 거래 이름에서 키를 만들 때는 `core.numbers.TRADE_KEY_BY_NAME` 을 쓴다.
 - 소스마다 다른 점(일부 명령만 받는 조건, 사이트가 주는 값의 차이)은 그 소스 개발 가이드에 적는다.
-- CLI 옵션 별칭 중 네 소스가 도움말까지 똑같이 쓰는 것(`PrettyOption`, 보증금·월세·매매가 하한·상한)은 `cli/options.py`
+- CLI 옵션 별칭 중 네 소스가 도움말까지 똑같이 쓰는 것(`PrettyOption`, 보증금·월세·매매가 하한·상한)은 `cli/common/options.py`
   에 둔다. 도움말이 다르면 각 소스 CLI 에 둔다.
 - 같은 뜻의 조건도 옵션 이름·값은 소스 필터를 따라 다르다 (세대수 `--household-min` 과 다방 아파트 `--households-min`, 연식
   네이버 `--building-age-max 10`·당근 `--approval 10년이내`·다방 `--built-within 10`, 관리비 포함 월세 당근
@@ -384,7 +384,7 @@ jibsa 는 사이트를 대체하는 도구가 아니라, 사이트가 로그인 
 2. 그 엔드포인트를 부를 기능의 `api/models/request/<기능>.py` / `api/models/response/<기능>.py` (명령 둘 이상을 맡는 기능은 `<기능>/search.py` 처럼 service 와 같은 경로)에 모델([기준 7](#service-모듈을-나누는-기준)),
    `api/client.py` 에 ClassVar + sync/async 메서드.
 3. 필요하면 [나누는 기준](#service-모듈을-나누는-기준)에 맞는 service 모듈에서 조합한다. 자주 쓰는 공개 진입점이면
-   provider `__init__.py` 에 re-export 한다 (`service/__init__.py` 에는 하지 않는다). 함수는 `core.listing.with_notes('<source>')` 로 감싸
+   provider `__init__.py` 에 re-export 한다 (`service/__init__.py` 에는 하지 않는다). 함수는 `core.result.with_notes('<source>')` 로 감싸
    내놓는다. `with_notes` 는 `Result` 를 돌려주는 함수만 받으므로 목록·튜플을 돌려주는 service 함수는 `Result` 모델을 돌려주는 `<함수>_result` 포장을 만들어 그것을 감싼다 (안내는 `notes` 인자 없이 결과 `notes` 로 받는다) (파이썬에서 불러도 결과 `notes` 에 못 읽은 날짜·뺀 빈 항목 안내가 들어간다. service 함수 정의에는 쓰지 않는다: CLI 는 감싸지 않은
    함수를 쓰고 명령 하나가 여러 함수를 부르므로, 감싸면 뒤 호출이 앞의 안내를 지우고 `emit` 이 같은 안내를 또 붙인다).
 4. CLI 직접 조회로 실제 동작을 확인한다. 테스트는 [추가 기준](README.md#검증과-테스트)에 맞을 때만

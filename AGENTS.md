@@ -11,14 +11,17 @@ CLI 코드는 모두 `src/jibsa/` 아래에 있다.
 
 | 경로 | 내용 |
 | --- | --- |
-| `cli/` | Typer 명령 (`limits`, `guide`, `install-browser`, `zigbang`/`naver`/`daangn`/`dabang` 하위 명령), JSON·에러 출력, 공용 옵션 별칭 (`options.py`), 매물 검색 이어 받기 표 (`paging.py`) |
-| `core/http.py` | `BaseHTTPClient` — httpx 클라이언트 수명주기, 재시도 술어, `raise_for_status` |
+| `cli/` | Typer 명령 (`limits`, `guide`, `install-browser`, `zigbang`/`naver`/`daangn`/`dabang` 하위 명령), 사용법 오류 전처리와 힌트 (`usage.py`), 여러 소스 CLI 가 함께 쓰는 모듈 `common/` (JSON·에러 출력 `output.py`, 공용 옵션 별칭과 옵션 값 검사·사용법 힌트 표 형식 `options.py`, 설치 버전 줄 `version.py`, 매물 검색 이어 받기 표 `paging.py`) |
+| `core/http/` | `BaseHTTPClient` (`client.py`) — httpx 클라이언트 수명주기, `create_base_url`. HTTP 에러 응답을 에러 문구로 바꾸기 `errors.py` (`raise_for_status`, `describe_failed_attempt`, 본문의 민감 정보 가리기, 주소의 userinfo 제거 `strip_userinfo`, 덤 조회가 잡는 실패 `OPTIONAL_LOOKUP_BASE_ERRORS`), 재시도 판정과 `Retry-After` 읽기 `retry.py` (`should_retry_idempotent`, `retry_after_too_long`, `wait_retry_after`). `__init__.py` 는 순환 import 를 막으려고 아무것도 다시 내보내지 않는다 |
 | `core/browser/` | `BrowserTransport` (`transport.py`) — httpx 요청을 사이트 첫 화면을 연 Chromium(scrapling) 안의 fetch 로 보낸다. 한 명령의 기록 `session.py`, 남긴 쿠키 `cookies.py`, 프록시 설정 `proxy.py`, 브라우저 안 fetch `fetch.py`, 브라우저 에러 `errors.py`, `jibsa install-browser` (`install.py`) |
 | `core/state.py` | 상태 폴더(요청 제한 기록·브라우저 쿠키·이어 받기 표)의 위치와 안전한 쓰기 (`state_dir`, `write_text_atomic`, `StateDirError`) |
 | `core/ratelimit.py` | 프로세스 간 공유 요청 제한 (`RateLimiter`, `RateLimitedError`) |
 | `core/notes.py` | 결과 `notes` 안내 문구: 종류 태그 `note`, 빈 항목을 뺐다는 `[제외]` 안내 `null_items_note`, 덤 조회 실패 `[실패]` 안내 `lookup_failure_note`, 더 보는 법 `more_hint`, 업데이트 필요 끝말 `UPDATE_NEEDED` |
 | `core/dates.py` | 날짜 읽기. 출력 날짜 칸을 읽고 못 읽은 글자를 모아 `emit` 이 `[참고]` 로 알리게 하는 `read_date`·`read_month`, 거르기용 `iso_date` |
-| `core/listing.py` | 명령 결과의 공통 부모 `Result` (`emit` 이 결과 맨 위에 붙이는 `notes`), 목록 결과의 공통 부모 `Page`·`OptionalPage` (페이지 칸 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items`. `emit` 이 `{notes, result}` 틀과 칸 순서를 맞춘다), 공통 `Listing` / `ListingDetail` 모델과 정규화 헬퍼 (만원 환산, 주소), 정문 함수(`providers/<source>/__init__.py`)를 파이썬에서 불러도 `[참고]`·`[제외]` 가 결과 `notes` 에 들어가게 하는 포장 `with_notes`, 네 소스가 함께 쓰는 범위·금액 묶음 모델 (`AmountRange`·`AmountSet`·`NumberRange`)과 한국어 거래 이름 → 거래별 묶음 출력 키 짝 `TRADE_KEY_BY_NAME` (`매매` → `sale`) |
+| `core/result.py` | 명령 결과의 공통 부모 `Result` (`emit` 이 결과 맨 위에 붙이는 `notes`), 목록 결과의 공통 부모 `Page`·`OptionalPage` (페이지 칸 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items`. `emit` 이 `{notes, result}` 틀과 칸 순서를 맞춘다), 정문 함수(`providers/<source>/__init__.py`)를 파이썬에서 불러도 `[참고]`·`[제외]` 가 결과 `notes` 에 들어가게 하는 포장 `with_notes`, 안내에 쓰는 사이트 이름 `SITE_NAMES` |
+| `core/listing.py` | 공통 `Listing` / `ListingDetail` 모델, 거래 유형 (`TradeType`·`SHARED_TRADE_TYPES`), 매물 칸 다듬기 (층·입주·주차) |
+| `core/numbers.py` | 금액·숫자 값 (만원 환산 `won_to_manwon`, `js_round`), 네 소스가 함께 쓰는 범위·금액 묶음 모델 (`AmountRange`·`AmountSet`·`NumberRange`)과 한국어 거래 이름 → 거래별 묶음 출력 키 짝 `TRADE_KEY_BY_NAME` (`매매` → `sale`) |
+| `core/address.py` | 주소 다듬기 (`normalize_address`·`join_address`), 시·도 정식 이름 `SIDO_OFFICIAL_NAMES` |
 | `core/errors.py` | `JibsaError` 계열 — CLI 가 `{"error": {...}}` 로 내보내는 에러 |
 | `core/schema.py` | `RequestModel` (`extra='forbid'`) / `ResponseModel` (`extra='allow'`), 목록 칸 null 을 키 없음으로 읽는 `drop_null_lists` 와 객체 목록 안 null 원소를 빼고 칸마다 세는 `drop_null_items`·`null_items` (소스 기반 응답 모델이 wrap 검증기 `validate_dropping_nulls` 로 부른다. `| None` 칸의 null 은 모름으로 둔다) |
 | `core/geo.py` | geohash·거리 계산, 한국 좌표 범위, 기본 검색 반경 |

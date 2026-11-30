@@ -2,24 +2,20 @@ from collections.abc import Mapping
 
 import typer
 
-from jibsa.cli.options import (
+from jibsa.cli.common.options import (
+    ChangedUsage,
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
+    HintedUsageError,
     PrettyOption,
     PriceMaxOption,
     PriceMinOption,
     RentMaxOption,
     RentMinOption,
-)
-from jibsa.cli.output import (
-    ChangedUsage,
-    HintedUsageError,
     UsageHints,
     check_choice,
     csv_parts,
-    emit,
-    handle_errors,
     infer_trade_types,
     require_finite,
     require_korea,
@@ -27,11 +23,16 @@ from jibsa.cli.output import (
     split_ints,
     validate_ranges,
 )
-from jibsa.cli.paging import (
+from jibsa.cli.common.output import (
+    emit,
+    handle_errors,
+)
+from jibsa.cli.common.paging import (
     NextOption,
     decode_next,
     encode_next,
 )
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import RegionNotFoundError
 from jibsa.core.geo import (
     DEFAULT_RADIUS_KM,
@@ -43,16 +44,13 @@ from jibsa.core.korean import (
     particle,
     quoted,
 )
-from jibsa.core.listing import (
-    Page,
-    normalize_address,
-)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     more_hint,
     note,
     null_items_note,
 )
+from jibsa.core.result import Page
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.stay.search import (
     ZigbangGuestItemsFiltersRequestParameterModel,
@@ -265,7 +263,7 @@ USAGE_HINTS: dict[str, UsageHints] = {
     'jibsa zigbang search listings': ROOM_HINTS,
     'jibsa zigbang search listings apt': APT_HINTS,
 }
-# 없앤 옵션을 준 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.app.changed_usage_hint). '-' 로 시작하는 안내를 USAGE_HINTS 에
+# 없앤 옵션을 준 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint). '-' 로 시작하는 안내를 USAGE_HINTS 에
 # 두면 옵션 줄로 읽혀 '이 명령에서는 이렇게 주세요: --without-random 은 없앴습니다' 가 되고, 표에 없으면 다른 명령에 있다며 room·
 # 다른 소스를 권했다 (2026-11-16 리뷰: apt --radius)
 WITHOUT_RANDOM_REMOVED: ChangedUsage = ChangedUsage(

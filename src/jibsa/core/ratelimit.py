@@ -25,6 +25,10 @@ from pydantic import (
 )
 
 from jibsa.core.errors import JibsaError
+from jibsa.core.http.retry import (
+    long_retry_after,
+    retry_after_seconds,
+)
 from jibsa.core.state import (
     StateDirError,
     state_dir,
@@ -400,9 +404,6 @@ class RateLimiter:
         """
         if response.status_code != 429 or not self.policy.enabled:
             return
-        # core.http 의 파서를 쓰되 순환 import 를 피하려고 여기서 가져온다.
-        from jibsa.core.http import retry_after_seconds
-
         header = response.headers.get('Retry-After')
         blocked_until = self.block(retry_after_seconds(header) if header else None)
         raise RateLimitedError(self.source, blocked_until - time.time(), 'cooldown')
@@ -415,9 +416,6 @@ class RateLimiter:
         """
         if response.status_code < 500 or not self.policy.enabled:
             return
-        # core.http 의 판정을 쓰되 순환 import 를 피하려고 여기서 가져온다.
-        from jibsa.core.http import long_retry_after
-
         seconds = long_retry_after(response.headers.get('Retry-After'))
         if seconds is not None:
             self.record_server_wait(seconds, response.status_code)

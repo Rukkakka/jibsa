@@ -30,6 +30,11 @@ from jibsa.core.browser.errors import (
 )
 from jibsa.core.browser.proxy import proxy_settings
 from jibsa.core.errors import JibsaError
+from jibsa.core.http.errors import strip_userinfo
+from jibsa.core.http.retry import (
+    long_retry_after,
+    retry_after_seconds,
+)
 from jibsa.core.ratelimit import (
     RateLimitedError,
     RateLimiter,
@@ -212,9 +217,6 @@ class BrowserState:
             self.entry_429 = True
         if not (api or main_document) or not retry_after:
             return
-        # 순환 import 를 피하려고 여기서 가져온다 (core.http 가 이 모듈을 불러온다)
-        from jibsa.core.http import retry_after_seconds
-
         seconds = retry_after_seconds(retry_after)
         if seconds is not None:
             self.entry_retry_after = max(self.entry_retry_after or 0.0, seconds)
@@ -263,9 +265,6 @@ class BrowserState:
                 # 사이트 장애라 방문자를 거부한 것이 아니다. 버리면 다시 넣은 방문자 쿠키(네이버 NNB 등)까지 지워 재시도가
                 # 새 방문자로 열었다 (2026-11-10 로컬 실측: 503 한 번에 vid=old 를 지우고 재시도가 vid=new 를 받음)
                 self.leave_saved = True
-            # 순환 import 를 피하려고 여기서 가져온다 (core.http 가 이 모듈을 불러온다)
-            from jibsa.core.http import long_retry_after
-
             wait = long_retry_after(retry_after)
             if wait is not None:
                 # 재시도는 상한(60초)까지만 쉬어, 더 오래 기다리라는 사이트에 첫 화면 요청(20건쯤)을 그보다 일찍 다시 보냈다.
@@ -303,9 +302,6 @@ class BrowserState:
             )
         if origin(self.page_url) != origin(self.options.entry_url):
             self.discard = True
-            # 순환 import 를 피하려고 여기서 가져온다 (core.http 가 이 모듈을 불러온다)
-            from jibsa.core.http import strip_userinfo
-
             # 넘어간 주소의 경로·쿼리·사용자 정보에 토큰이 실릴 수 있어 출처(스킴·호스트·포트)만 싣는다 (2026-11-24 확인)
             parts = urlsplit(self.page_url)
             host = strip_userinfo(parts.netloc)

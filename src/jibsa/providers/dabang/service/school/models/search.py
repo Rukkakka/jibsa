@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import OptionalPage
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.service.common.models import DabangPlace
 from jibsa.providers.dabang.service.school.constants import (
     EducationLevel,

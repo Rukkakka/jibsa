@@ -1,5 +1,6 @@
 """학교 (school)."""
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import (
     holding_unread_dates,
     keep_unread_dates,
@@ -9,7 +10,6 @@ from jibsa.core.korean import (
     particle,
     quoted,
 )
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     more_hint,

@@ -12,12 +12,14 @@ from tenacity import (
     stop_after_attempt,
 )
 
-from jibsa.core.http import (
-    RETRYABLE_TRANSPORT_ERRORS,
+from jibsa.core.http.client import (
     BaseHTTPClient,
     create_base_url,
+)
+from jibsa.core.http.errors import raise_for_status
+from jibsa.core.http.retry import (
+    RETRYABLE_TRANSPORT_ERRORS,
     log_retry_before_sleep,
-    raise_for_status,
     retry_after_too_long,
     wait_retry_after,
 )

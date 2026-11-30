@@ -1,10 +1,10 @@
 """주변 단지 목록 (nearby-complexes)."""
 
+from jibsa.core.address import join_address
 from jibsa.core.errors import (
     JibsaError,
     RegionNotFoundError,
 )
-from jibsa.core.listing import join_address
 from jibsa.core.notes import (
     note,
     null_items_note,

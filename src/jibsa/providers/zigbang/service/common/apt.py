@@ -1,16 +1,14 @@
 """직방 service 공통(아파트 목록·묶음): 매물 ID, 묶음 ID, 카탈로그 → 매물 변환, 쪽 넘김 안내. 아파트 매물 모델은 common.models 에 있다."""
 
 
-from jibsa.core.listing import (
-    join_address,
-    m2_to_pyeong,
-)
+from jibsa.core.address import join_address
 from jibsa.core.notes import (
     NEXT_HINT,
     more_hint,
     note,
     null_items_note,
 )
+from jibsa.core.numbers import m2_to_pyeong
 from jibsa.providers.zigbang.api.models.request.common import (
     ZigbangAptItemSource,
 )

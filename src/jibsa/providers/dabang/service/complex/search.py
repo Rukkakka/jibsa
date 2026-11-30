@@ -1,13 +1,11 @@
 """지역 안 단지 목록 (search complexes)."""
+from jibsa.core.address import normalize_address
 from jibsa.core.geo import (
     DEFAULT_RADIUS_KM,
     box_around,
 )
-from jibsa.core.listing import (
-    AmountSet,
-    normalize_address,
-)
 from jibsa.core.notes import note
+from jibsa.core.numbers import AmountSet
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import (
     DabangAptFiltersModel,

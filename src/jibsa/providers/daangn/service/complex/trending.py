@@ -1,14 +1,14 @@
 """인기 단지 (trending-complexes)."""
 
-from jibsa.core.dates import read_date
-from jibsa.core.errors import JibsaError
-from jibsa.core.korean import quoted
-from jibsa.core.listing import (
-    AmountSet,
+from jibsa.core.address import (
     join_address,
     normalize_address,
 )
+from jibsa.core.dates import read_date
+from jibsa.core.errors import JibsaError
+from jibsa.core.korean import quoted
 from jibsa.core.notes import null_items_note
+from jibsa.core.numbers import AmountSet
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.complex.trending import (
     DaangnTrendingComplexesRequestPayloadModel,

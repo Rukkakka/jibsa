@@ -1,16 +1,4 @@
-import math
 import re
-from collections.abc import (
-    Callable,
-    Container,
-    Sequence,
-)
-from decimal import (
-    ROUND_HALF_UP,
-    Context,
-    Decimal,
-)
-from functools import wraps
 
 from pydantic import (
     BaseModel,
@@ -19,44 +7,23 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
-    model_validator,
 )
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import (
     add_unread_date,
     iso_date,
-    reset_unread_dates,
-    unread_date_notes,
 )
-from jibsa.core.notes import (
-    NULL_ITEMS_PHRASE,
-    null_items_total_note,
-    tagged_notes,
-)
-from jibsa.core.schema import (
-    drop_unset_fields,
-    null_item_tally,
-    reset_null_item_tally,
-)
+from jibsa.core.result import Result
 
 from typing import (
     Annotated,
     Any,
-    Generic,
     Literal,
-    ParamSpec,
-    Self,
     TypeVar,
-    overload,
 )
 
 
-P = ParamSpec('P')
-ResultT = TypeVar('ResultT', bound='Result')
-ItemT = TypeVar('ItemT')
-# 목록 결과의 페이지 칸 (`Page`·`OptionalPage`). `emit` 이 이 여섯 칸을 맨 앞에, 목록 `items` 를 맨 끝에 세운다
-PAGE_FIELDS: tuple[str, ...] = ('total', 'total_approximate', 'returned', 'limit', 'has_more', 'next')
-SQUARE_METERS_PER_PYEONG: float = 3.305785
 # 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)'). 괄호 안에 한 겹의 괄호(중개사 글 '잔금(협의)')까지 받는다
 MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(((?:[^()]|\([^()]*\))*)\)$')
 MOVE_IN_NOW: str = '즉시입주'
@@ -76,52 +43,6 @@ NOT_APPLICABLE_PRICE_FIELDS: dict[str, frozenset[str]] = {
     '연세': frozenset({'price_manwon', 'rent_manwon'}),
 }
 
-# 시·도 줄임말 → 정식 명칭. 직방·네이버는 '서울시'·'강원도'·'제주도' 처럼 줄이거나 옛 이름을 쓰고
-# 당근은 정식 명칭을 써서, 합친 결과에서 같은 지역이 달라 보이지 않도록 정식 명칭으로 맞춘다.
-SIDO_OFFICIAL_NAMES: dict[str, str] = {
-    '서울': '서울특별시',
-    '서울시': '서울특별시',
-    '부산': '부산광역시',
-    '부산시': '부산광역시',
-    '대구': '대구광역시',
-    '대구시': '대구광역시',
-    '인천': '인천광역시',
-    '인천시': '인천광역시',
-    # 광주광역시·전라남도는 전남광주통합특별시로 합쳐졌다 (2026-10-10 실측: 당근·직방·네이버 모두 이 이름).
-    # 주소 첫 단어만 보므로 경기도 광주시('경기도 광주시 …')와 섞이지 않는다.
-    '광주': '전남광주통합특별시',
-    '광주시': '전남광주통합특별시',
-    '광주광역시': '전남광주통합특별시',
-    # 네이버 자동완성·시·도 목록과 직방은 '전남광주시 광산구' 처럼 줄인다 (2026-10-11 네이버 실측)
-    '전남광주': '전남광주통합특별시',
-    '전남광주시': '전남광주통합특별시',
-    '대전': '대전광역시',
-    '대전시': '대전광역시',
-    '울산': '울산광역시',
-    '울산시': '울산광역시',
-    '세종': '세종특별자치시',
-    '세종시': '세종특별자치시',
-    '경기': '경기도',
-    '강원': '강원특별자치도',
-    '강원도': '강원특별자치도',
-    '충북': '충청북도',
-    '충남': '충청남도',
-    '전북': '전북특별자치도',
-    # 네이버 시·도 목록의 이름 (legalDivisionName, 2026-10-11)
-    '전북도': '전북특별자치도',
-    '전라북도': '전북특별자치도',
-    '전남': '전남광주통합특별시',
-    '전라남도': '전남광주통합특별시',
-    '경북': '경상북도',
-    '경남': '경상남도',
-    '제주': '제주특별자치도',
-    '제주도': '제주특별자치도',
-}
-# 시·도 표에 옛 광주광역시로 있지만 사용자가 지역 이름으로 주면 경기도 광주시인 이름 (옛 광주광역시는 '광주'·'전남광주').
-# 주소 첫 단어는 늘 시·도라 주소 정규화는 표를 그대로 쓰고, 사용자가 준 이름을 시·도로 넓힐 때만 이 이름을 뺀다.
-# 소스마다 따로 두면 한쪽만 빠뜨린다 (2026-10-28: 다방 동 이름 앞 낱말 '광주시' 가 빠져 '광주시 송정동' 이 두 곳에 맞았다)
-CITY_NAMES_NOT_SIDO: frozenset[str] = frozenset({'광주시'})
-
 Source = Literal['naver', 'zigbang', 'daangn', 'dabang']
 # 연세는 1년치 월세를 한 번에 내는 제주 거래로, 당근만 준다 (YearTrade)
 TradeType = Literal['매매', '전세', '월세', '단기임대', '연세']
@@ -129,183 +50,6 @@ TradeType = Literal['매매', '전세', '월세', '단기임대', '연세']
 SHARED_TRADE_TYPES: tuple[TradeType, ...] = ('매매', '전세', '월세', '단기임대')
 # 예약 상태를 알려 주는 소스(당근)의 거래 상태. 거래완료는 내보내지 않는다 (만료 매물)
 ListingStatus = Literal['판매중', '예약중']
-
-# 소스 이름 -> 안내에 쓰는 사이트 이름. 응답에서 뺀 빈 항목의 공통 안내(`null_items_total_note`)와 못 읽은 날짜 안내(`unread_date_notes`)에 쓴다
-SITE_NAMES: dict[str, str] = {
-    'zigbang': '직방',
-    'naver': '네이버',
-    'daangn': '당근',
-    'dabang': '다방',
-}
-
-
-# 한국어 거래 이름(매물 trade_type 값·--trade 입력) → 거래별로 묶은 출력 객체의 키. 키는 용어집 낱말이라 코드 속성 이름과 같다:
-# 외국에도 있는 거래는 영어 뜻, 한국에만 있는 임대 제도는 소리대로 쓴다 (출력 규약 '칸 이름 규칙')
-TRADE_KEY_BY_NAME: dict[str, str] = {
-    '매매': 'sale',
-    '전세': 'jeonse',
-    '월세': 'wolse',
-    '단기임대': 'short_term',
-    '연세': 'yeonse',
-    '전월세': 'jeonse_wolse',
-}
-
-
-class AmountSet(BaseModel):
-    """거래 하나의 금액 묶음 (범위의 한 끝, 거래별 평균 등). 칸 이름은 매물 금액 칸과 같다.
-
-    생성할 때 넘긴 칸만 출력한다. 넘긴 None 은 모름(null)이고, 넘기지 않은 칸은 그 거래에 해당 없음이라 키가 없다
-    (매매는 price_manwon, 전세는 deposit_manwon, 월세·단기임대는 deposit_manwon·rent_manwon 만 넘긴다).
-    """
-
-    price_manwon: Annotated[
-        float | None,
-        Field(description='매매가 (만원)')
-    ] = None
-    deposit_manwon: Annotated[
-        float | None,
-        Field(description='보증금 또는 전세금 (만원)')
-    ] = None
-    rent_manwon: Annotated[
-        float | None,
-        Field(description='월세 (만원)')
-    ] = None
-    converted_price_manwon: Annotated[
-        float | None,
-        Field(description='전월세 환산가 (만원). 직방 평형 시세 추이의 전월세 거래 범위에만 있다')
-    ] = None
-
-    @model_serializer(mode='wrap')
-    def keep_given_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return drop_unset_fields(self, handler(self), type(self).model_fields)
-
-
-class AmountRange(BaseModel):
-    """금액 범위. 두 끝은 거래 하나의 금액 묶음이다 (월세는 보증금·월세 짝)."""
-
-    lowest: Annotated[
-        AmountSet | None,
-        Field(description='낮은 쪽 끝')
-    ]
-    highest: Annotated[
-        AmountSet | None,
-        Field(description='높은 쪽 끝')
-    ]
-
-
-class NumberRange(BaseModel):
-    """숫자 하나짜리 범위 (단지 동 층수, 계약 주 수 등)."""
-
-    lowest: Annotated[
-        int | float | None,
-        Field(description='낮은 쪽 끝. 모르면 null')
-    ]
-    highest: Annotated[
-        int | float | None,
-        Field(description='높은 쪽 끝. 모르면 null')
-    ]
-
-
-class Result(BaseModel):
-    """명령이 돌려주는 결과의 공통 부모. `notes` 는 CLI 가 결과 맨 위 `notes` 로 붙이는 안내다 (출력 JSON 의 칸이 아니다).
-
-    결과 모델마다 `notes` 에 어떤 안내가 들어가는지는 그 모델 docstring 의 `notes`: 문단에 적는다.
-    """
-
-    notes: Annotated[
-        list[str],
-        Field(exclude=True, description='CLI 가 결과 맨 위 notes 로 붙이는 안내. 출력 칸이 아니다')
-    ] = []
-
-
-class PageFields(Result):
-    """목록 결과의 페이지 칸 여섯 개 (`Page`·`OptionalPage` 가 물려받는다).
-
-    - `total`: 같은 조건에 맞는 전체 수. 아는 값은 실제 값이고, 소스가 전체 수를 주지 않고 끝까지 받지도 않았거나 조회에
-      실패했거나 응답 목록에 빈 항목(null)이 섞여 빼고 읽어 셀 수 없으면 null. jibsa 가 받은 뒤 거른 항목(거래 불가·ID 없음
-      등)은 `total` 에 센다.
-    - `total_approximate`: `total` 이 대략의 수(근사값: '약 N건', 사각형 안 수, 서버가 잘라 준 수)이면 true, 정확히 센 수이거나
-      `total` 이 null 이면 false. 사이트가 목록을 N개까지만 주는 경우는 그 N개가 사이트의 전부라 정확한 수(false)다.
-    - `returned`: 이 출력의 `items` 수. `items` 로 정해지므로 생성자에 넘기지 않는다.
-    - `limit`: 그 명령의 `--limit` 값. `--limit` 옵션이 없는 명령은 null.
-    - `has_more`: true 는 같은 조건으로 소스가 더 줄 수 있는 결과를 jibsa 가 받지 않았거나 잘랐다는 뜻(`--limit`, 쪽 예산,
-      jibsa 가 정한 수)이고 `notes` 에 `[일부]` 안내가 있다. false 는 소스가 더 주지 않거나(마지막 쪽, 더 달라는 인자가 없는
-      API 의 한도, 웹 순위의 끝) 전부 받았다는 뜻이다. null 은 소스가 더 주는지 모른다는 뜻(조회 실패, 서버가 다음 쪽 표시를
-      주지 않음).
-    - `next`: 이어 받기 번호. CLI 가 `emit(..., next_token=...)` 으로 넘기고, 없으면 null.
-    """
-
-    total: Annotated[
-        int | None,
-        Field(description='같은 조건에 맞는 전체 수. 모르면 null')
-    ]
-    total_approximate: Annotated[
-        bool,
-        Field(description='total 이 대략의 수(근사값)인지. 정확히 센 수이거나 total 이 null 이면 false')
-    ]
-    returned: Annotated[
-        int,
-        Field(description='이 출력의 items 수')
-    ] = 0
-    limit: Annotated[
-        int | None,
-        Field(description='요청한 --limit. 옵션이 없는 명령은 null')
-    ]
-    has_more: Annotated[
-        bool | None,
-        Field(description='같은 조건으로 소스가 더 줄 결과가 있는지 (true 면 notes 에 [일부]). 모르면 null')
-    ]
-    next: Annotated[
-        str | None,
-        Field(description='이어 받기 번호 (--next 에 넘긴다). CLI 가 채우고 없으면 null')
-    ] = None
-
-    @model_validator(mode='after')
-    def _no_approximate_without_total(self) -> 'PageFields':
-        """`total` 을 모르면 대략의 수도 아니므로 `total_approximate` 를 false 로 맞춘다."""
-        if self.total is None:
-            self.total_approximate = False
-        return self
-
-    @model_validator(mode='after')
-    def _returned_is_items_count(self) -> 'PageFields':
-        """`returned` 를 `items` 수로 정한다 (`items` 가 null 이면 0). `Page`·`OptionalPage` 가 같은 칸 이름을 쓰므로 여기서 읽는다.
-
-        `model_copy(update=...)` 는 검증기를 돌리지 않으므로 그렇게 `items` 를 바꾸는 곳은 `returned` 도 직접 넘긴다.
-        """
-        self.returned = len(getattr(self, 'items', None) or [])
-        return self
-
-
-class Page(PageFields, Generic[ItemT]):
-    """목록 결과의 공통 부모. 페이지 칸 여섯 개(`PageFields`)와 목록 `items` 를 가진다.
-
-    하위 모델은 `Page[목록 원소 타입]` 을 물려받고 자기 클래스에서 `total`·`returned`·`has_more`·목록 칸을 다시 선언하지 않는다.
-    `returned` 는 `items` 수로 정해져 생성자에 넘기지 않는다 (`model_copy(update=...)` 로 `items` 를 바꾸면 검증기가 돌지 않으므로 `returned` 도 함께 넘긴다).
-    목록 칸을 `SerializeAsAny[...]` 로 선언했던 모델은 `Page[SerializeAsAny[...]]` 처럼 그대로 타입 인자로 준다.
-    """
-
-    items: Annotated[
-        list[ItemT],
-        Field(description='목록')
-    ]
-
-    @classmethod
-    def of(cls, items: list[ItemT], *, total: int | None, has_more: bool | None, limit: int | None) -> Self:
-        """결과 안쪽 목록 하나(`search locations` 의 후보 종류마다)를 작은 틀로 만든다. `total_approximate` 는 false 다.
-
-        세 소스의 `search locations` 가 같은 틀을 따로 만들던 것을 모았다 (2026-11-28 리뷰).
-        """
-        return cls(total=total, total_approximate=False, limit=limit, has_more=has_more, items=items)
-
-
-class OptionalPage(PageFields, Generic[ItemT]):
-    """`Page` 와 같고, 소스가 목록을 주지 않아 모르면 `items` 가 null 이다 (거래가 없으면 [])."""
-
-    items: Annotated[
-        list[ItemT] | None,
-        Field(description='목록. 소스가 주지 않아 모르면 null, 없으면 []')
-    ]
 
 
 class Listing(BaseModel):
@@ -570,94 +314,6 @@ class ListingDetail(Listing, Result):
         return super().not_applicable_fields() | {'distance_km'}
 
 
-def m2_to_pyeong(m2: float | None) -> float | None:
-    if m2 is None:
-        return None
-    return round(m2 / SQUARE_METERS_PER_PYEONG, 1)
-
-
-def won_to_manwon(won: float | int | str | None) -> float | None:
-    """원 단위 값을 만원 단위로 바꾼다. 금액은 원 단위까지 낸다 (375,700원 → 37.57).
-
-    빈 값이나 숫자가 아닌 문자열은 None. 만원 소수 넷째 자리가 1원이라, 1원 아래만 반올림해 부동소수점 찌꺼기를 지운다
-    (docs/development/output-contract.md 금액 절).
-    """
-    if won is None or won == '':
-        return None
-    try:
-        return round(float(won) / 10_000, 4)
-    except (TypeError, ValueError):
-        return None
-
-
-def format_manwon(value: float | int) -> str:
-    """만원 금액을 글자(라벨·안내 문구)로 쓴다. 반올림하지 않고 원 단위까지 쓴다 (37.57 → '37.57', 3.0 → '3').
-
-    `:g` 는 유효숫자 6자리라 12345.6789 를 '12345.7' 로 줄이므로 쓰지 않는다. 천 단위 쉼표는 넣지 않는다.
-    """
-    if isinstance(value, int):
-        return str(value)
-    return f'{round(value, 4):.4f}'.rstrip('0').rstrip('.')
-
-
-def js_round(value: float) -> int:
-    """JS `Math.round` 처럼 .5 를 늘 올려 반올림한다. 사이트 웹(JS Math.round)과 숫자를 맞출 때 쓴다.
-
-    Python `round` 는 .5 를 짝수로 보내 (2.5 → 2) 웹과 1 씩 달라진다.
-    """
-    return math.floor(value + 0.5)
-
-
-def js_to_fixed(value: float, digits: int) -> Decimal:
-    """JS `Number.prototype.toFixed(digits)` 처럼 소수 `digits` 자리로 반올림한다. 사이트 웹과 숫자를 맞출 때 쓴다.
-
-    `toFixed` 는 float 의 정확한 이진 값으로 반올림하고 정확히 반이면 0 에서 먼 쪽으로 올린다. 그래서 정확한 값(`Decimal(value)`)을
-    `ROUND_HALF_UP` 으로 맞춘다. Python `f'{x:.2f}'`·`round` 는 정확히 반인 값을 짝수로 보내고(84.125 → 84.12, 웹 84.13),
-    `Decimal(str(x))` 는 이진 값이 반보다 조금 작은 소수를 올린다(0.15 → 0.2, 웹 0.1. 0.15 의 이진 값은 0.1499…) (2026-11-20 리뷰:
-    다방 거리·당근 면적이 따로 흉내 내다 어긋났다). 기본 정밀도(28자리)면 1e26 부터 `InvalidOperation` 이라 float 최댓값(약 1.8e308)도
-    담게 넉넉히 준다. JS 는 1e21 이상을 지수 표기로 내지만 jibsa 는 소수 자리를 그대로 낸다. 유한한 값만 받는다.
-    """
-    return Decimal(value).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP, context=Context(prec=400))
-
-
-@overload
-def normalize_address(address: str) -> str: ...
-
-
-@overload
-def normalize_address(address: None) -> None: ...
-
-
-@overload
-def normalize_address(address: str | None) -> str | None: ...
-
-
-def normalize_address(address: str | None) -> str | None:
-    """주소 첫 단어(시·도)를 정식 명칭으로 바꾼다 ('서울시 강남구' → '서울특별시 강남구').
-
-    세종은 시·군·구가 없는데 소스가 '세종시 세종 반곡동'·'세종시 세종시 반곡동' 처럼 시를 한 번 더
-    넣으므로 그 단어를 뺀다. 첫 단어가 이미 정식 명칭이어도 뺀다 (2026-10-10 실측: 직방 아파트 목록은
-    '세종특별자치시 세종 반곡동', 2026-10-11 실측: 직방 상가 목록·상세는 local1·local2 가 둘 다
-    '세종특별자치시'). 모르는 시·도거나 공백뿐이면 그대로 둔다.
-    """
-    words = address.split() if address else []
-    if not words:
-        return address
-    first, *rest = words
-    sido = SIDO_OFFICIAL_NAMES.get(first) or (first if first in SIDO_OFFICIAL_NAMES.values() else None)
-    if sido is None:
-        return address
-    if sido == '세종특별자치시' and rest and rest[0] in ('세종', '세종시', '세종특별자치시'):
-        rest = rest[1:]
-    return ' '.join([sido, *rest])
-
-
-def join_address(*parts: str | None) -> str | None:
-    """주소 조각(시/구/동/번지)을 빈 값 없이 이어 붙인다."""
-    address = ' '.join(part for part in parts if part)
-    return address or None
-
-
 def normalize_floor(floor: str | None) -> str | None:
     """숫자·B 로 온 지하층을 직방 표기에 맞추고 ('0.5' → '반지하', '-1'·'B1' → '지하1'), 저·중·고를 저층·중층·고층으로 맞춘다.
 
@@ -708,16 +364,6 @@ def insert_after(data: dict[str, Any], anchor: str, key: str, value: Any) -> dic
         if name == anchor:
             result[key] = value
     return result
-
-
-def rescale(value: float | int | None, factor: str) -> float | None:
-    """단위를 바꾸는 곱셈. 부동소수점 찌꺼기 없이 곱하고 반올림하지 않는다. None 은 None.
-
-    예: `rescale(0.6523, '100')` → 65.23, `rescale(850, '0.001')` → 0.85, `rescale(0.85, '1000')` → 850.0.
-    """
-    if value is None:
-        return None
-    return float(Decimal(str(value)) * Decimal(factor))
 
 
 def floor_text(value: int | str | None) -> str | None:
@@ -784,65 +430,6 @@ def parking_label(available: bool | None, detail: str | None = None) -> str | No
     if status and detail:
         return f'{status} ({detail})'
     return status or detail
-
-
-def in_range(value: float | None, minimum: float | None, maximum: float | None) -> bool:
-    """범위 조건에 맞는지. 조건이 있는데 값을 모르면 맞지 않는다고 본다 (서버가 받지 않아 받은 뒤 거르는 조건에 쓴다).
-
-    직방 아파트·상가(면적·공급면적·상가 조건)가 같은 규칙으로 거르게 한 곳에 둔다.
-    """
-    if minimum is None and maximum is None:
-        return True
-    return value is not None and (minimum is None or value >= minimum) and (maximum is None or value <= maximum)
-
-
-def collected_notes(site: str, notes: Sequence[str], fields: Container[str] | None = None) -> list[str]:
-    """명령(또는 정문 함수 한 번) 동안 모은 안내: 못 읽은 날짜 `[참고]`(`unread_date_notes`)와, 응답에서 빈 항목을 뺐는데
-    `notes` 에 빈 항목 안내가 없으면 공통 `[제외]` 안내(`null_items_total_note`). `cli.output.emit` 과 정문 함수를 감싸는 `with_notes` 가 쓴다.
-
-    Args:
-        site: 사이트 이름 ('직방', '네이버', '당근', '다방').
-        notes: 이 안내 앞에 이미 있는 안내. 빈 항목 안내가 이미 있는지 본다.
-        fields: `--fields` 로 고른 칸. 고르지 않은 날짜 칸의 안내는 뺀다.
-    """
-    collected = unread_date_notes(site, fields)
-    count = null_item_tally()
-    if count > 0 and not any(NULL_ITEMS_PHRASE in text for text in [*notes, *collected]):
-        collected.append(null_items_total_note(site, count))
-    return collected
-
-
-def with_notes(source: str) -> Callable[[Callable[P, ResultT]], Callable[P, ResultT]]:
-    """정문(`jibsa.providers.<source>`) 함수를 감싼다. 부르기 전에 못 읽은 날짜·뺀 빈 항목 모음을 비우고,
-    `collected_notes` 를 결과 `notes` 끝에 붙인다. 감싸는 함수는 `Result` 를 돌려준다. 결과 `notes` 를 CLI 출력의 `notes` 와 같게(태그·중복 제거) 맞춘다. 파이썬에서 바로 불러도 CLI 출력과 같은 안내를 받고, 앞 호출의 안내가 섞이지 않는다.
-
-    service 함수 정의에는 쓰지 않는다: CLI 는 감싸지 않은 service 함수를 쓰고 명령 하나가 여러 함수를 부르므로, 감싸면 뒤 호출이 앞의 안내를
-    지우고 `emit` 이 같은 안내를 또 붙인다. 모음이 전역이라 여러 스레드에서 동시에 부르면 안내가 섞일 수 있다.
-
-    Args:
-        source: 소스 이름 ('zigbang', 'naver', 'daangn', 'dabang'). `SITE_NAMES` 로 안내의 사이트 이름을 정한다.
-    """
-    site = SITE_NAMES[source]
-
-    def wrap(func: Callable[P, ResultT]) -> Callable[P, ResultT]:
-        @wraps(func)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResultT:
-            reset_unread_dates()
-            reset_null_item_tally()
-            result = func(*args, **kwargs)
-            result.notes = tagged_notes([*result.notes, *collected_notes(site, result.notes)])
-            return result
-
-        return wrapper
-
-    return wrap
-
-
-def number_range(lowest: int | float | None, highest: int | float | None) -> NumberRange | None:
-    """두 끝으로 만든 숫자 범위 (동 층수, 계약 주 수 등). 두 끝을 모두 모르면 범위도 모름(None)이고, 한 끝만 모르면 그 끝만 null 이다."""
-    if lowest is None and highest is None:
-        return None
-    return NumberRange(lowest=lowest, highest=highest)
 
 
 def listing_field_names() -> frozenset[str]:

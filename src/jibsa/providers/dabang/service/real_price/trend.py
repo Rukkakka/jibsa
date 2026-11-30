@@ -3,14 +3,14 @@
 
 from jibsa.core.dates import read_month
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import (
-    AmountRange,
-    AmountSet,
-)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
+)
+from jibsa.core.numbers import (
+    AmountRange,
+    AmountSet,
 )
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.real_price.trend import (

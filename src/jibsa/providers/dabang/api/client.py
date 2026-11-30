@@ -13,11 +13,13 @@ from tenacity import (
 )
 
 from jibsa.core.browser import EntryOpenError
-from jibsa.core.http import (
+from jibsa.core.http.client import (
     BaseHTTPClient,
     create_base_url,
+)
+from jibsa.core.http.errors import raise_for_status
+from jibsa.core.http.retry import (
     log_retry_before_sleep,
-    raise_for_status,
     should_retry_idempotent,
     wait_retry_after,
 )

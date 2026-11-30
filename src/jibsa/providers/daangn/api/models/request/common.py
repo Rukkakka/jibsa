@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from jibsa.core.korean import particle
-from jibsa.core.listing import js_to_fixed
+from jibsa.core.numbers import js_to_fixed
 from jibsa.core.schema import RequestModel
 
 from typing import (

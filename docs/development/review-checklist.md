@@ -40,7 +40,7 @@
    (순위 `result` 가 없는데 `total: 0`·`has_more: false` 로 냈다), `providers/zigbang/service/stay/search.py` (빈 항목을 빼 `total` 이 `null` 인데
    센 핀 수를 `limit_notes` 에 넘겨 '조건에 맞는 매물이 N건' 으로 단정했다), 2026-11-27 diff 리뷰. 같은 응답 꼴(첫 쪽 `pageInfo` null)인데 경로마다 `total` 규칙이 달랐다: 역·대학 주변·통근·실거래는 null 로 두고 지역 단지·단지 매물·단지 후보·학교 칸은 받은 수를 전체 수로 냈다. 예: `providers/daangn/service/school/school.py:83` `search_school_candidates` 와 `cli/daangn.py:911` `_school_candidates` (2026-11-28 리뷰).
    확인(추가): 끝까지 받았나 판정하는 조건을 바꾼 diff 면 같은 응답 꼴을 받는 다른 경로도 같은 조건인지 grep 한다 (`page_info is None`·`unpaged`).
-   사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/listing.py` `PageFields`). '전부' 안내는
+   사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/result.py` `PageFields`). '전부' 안내는
    `has_more` 가 `false` 이고 빈 항목을 빼지 않았을 때만 낸다. 예: 당근 `listing_budget_notes`·네이버 `pagination_notes` 가 빈 항목을 빼 `total` 을 모르거나
    `has_more: true` 인데 '이 N건이 전부입니다' 를 냈고, 직방 `real-price` 는 `hasNext` 가 없으면 false 로 읽어 '끝까지 받았습니다' 라고 했다 (2026-11-28 diff 리뷰). 직방 `apt_pagination_notes` 는 당근·네이버만 빈 항목을 제외 사유에서 빼고 직방 아파트가 남아, 빈 항목만 빠졌는데 `[제외] … 중복·거래 불가·조건 불일치를 빼고` 나 '이 N건이 전부입니다' 를 냈다 (2026-11-29). `has_more` 를 `null` 로 낼 때는 업데이트 문구가 든 `[참고]` 도 함께 내야 매일 감시가 잡는다. 예: 네이버 `real-price` 가 `hasNextPage` 없음을 안내 없이 `null` 로 냈다 (`providers/naver/service/real_price/real_price.py:403` `_unknown_more_note`, 2026-11-29 diff 리뷰).
    모름 판정은 `has_more` 를 true 로 만드는 다른 짐작(쪽이 꽉 참·거품 수)보다 먼저 본다. 뒤에 두면 짐작이 모름 갈래를 건너뛰어, 다음 커서가 없어 false 로 끝난다. 같은 응답을 받는 이름 고르기(`resolve_school`·`resolve_area`)와 당근 주소 해석(`search_addresses`·`find_address`)도 같은 규칙이다. 예: 당근 역삼동 첫 쪽 pageInfo 를 null 로 바꾸니 6151건 동에 '이 20건이 전부' 였다 (2026-11-29 리뷰·재현. search locations 만 고치고 고르기 경로가 남았다). 당근 주소 검색만 pageInfo null 을 끝으로 읽어 첫 쪽 20곳을 '20곳입니다' 로 냈다 (2026-11-29 diff 리뷰·재현).
@@ -92,7 +92,7 @@
    받은 첫 쪽이 비거나 null 일 때 "다 받음" 으로 끝내지 않는가. 확인: `resumed` 갈래마다 첫 쪽·이어 받은 쪽을 따라간다.
    예: `providers/daangn/service/search/map.py:305`, `providers/dabang/service/common/paging.py:97`.
    다방 `fetch_pages` 가 새로 받은 첫 쪽 null 을 끝으로 읽어 여섯 명령이 '0건' 이었다 (2026-11-29 diff 리뷰·실측: 다방은 0건이면 빈 목록을 준다).
-   언제: `resumed`·`--next`·커서 이어 받기(`cli/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
+   언제: `resumed`·`--next`·커서 이어 받기(`cli/common/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
 9. **실패·취소 경로 (주로 `core/`).** 예외·Ctrl+C·다른 프로세스와 겹칠 때 브라우저·잠금·쿠키 파일을 정리하는가, 다른 프로세스가
    새로 쓴 파일을 덮지 않는가, 잠깐의 실패에 오래 남는 상태를 만들지 않는가. 예: `core/browser/errors.py:123`·`core/browser/transport.py:516`·`core/browser/proxy.py:78`.
    언제: `core/` 의 `try`·`except`·`finally`·잠금·파일 쓰기·브라우저 열고 닫기를 바꾼 diff.
@@ -184,7 +184,7 @@
 27. **명령줄 인자를 다시 짜는 코드가 옵션을 건너 떨어진 낱말을 잇지 않는가.** 위치 인자 잇기(`joined_name_args`)가 처음 이어진 위치 낱말
     묶음 뒤에 옵션이 나오면 그 뒤 낱말은 잇지 않아야 한다. 이으면 목록 옵션에 값을 띄어 쓴 실수(`-t 원룸 오피스텔`)가 '역삼동 오피스텔' 같은
     다른 조건으로 바뀐다. 확인: `역삼동 -t 원룸 오피스텔`·순서를 바꾼 `-t 원룸 오피스텔 역삼동`·`송파구 신천동`·`역삼동 --limit 5 719-28` 을 넣어 잇는 것과 사용법 오류로 막는 것을 가른다.
-    예: `cli/app.py:525` `joined_name_args` (2026-11-30).
+    예: `cli/usage.py:81` `joined_name_args` (2026-11-30).
     언제: `joined_name_args`·`run()` 의 인자 전처리를 바꾼 diff.
 28. **빈 글자를 None 으로 바꿔 검사를 건너뛰지 않는가.** `split_csv([x] if x else None, …)` 처럼 참거짓으로 가르면 `''` 가 `None` 이 되어
     빈 값 검사(`--trade ''` 를 사용법 오류로 막기)를 지나 '조건 없음' 으로 조회한다. 같은 옵션을 `split_csv([x], …)` 로 받는 명령과 결과가 갈린다.
@@ -214,10 +214,10 @@
    함께 참이 되는 입력을 찾는다. 예: `providers/zigbang/service/common/apt.py` `apt_pagination_notes`.
    언제: 한 결과에 안내를 붙이는 갈래가 둘 이상인 함수를 바꾼 diff, 같은 목록을 가리키는 안내 문구(순서 안내·`[일부]` 안내)를 따로 쓰거나 고친 diff (`providers/zigbang/service/complex/constants.py` `SCOPE_NAME_BY_PLACE_TYPE`, 2026-11-21).
 5. **에러 code·hint 가 원인과 맞는가.** 첫 화면 5xx 를 "스펙 변경" 으로, 형식 오류 400 을 "없는 ID" 로, 정상 0건을 에러로 알리지
-   않는가. 감시·에이전트가 hint 문구가 아니라 `code`·`blocked` 같은 필드로 가르는가. 예: `cli/output.py:477`·`core/browser/transport.py:445`.
+   않는가. 감시·에이전트가 hint 문구가 아니라 `code`·`blocked` 같은 필드로 가르는가. 예: `cli/common/output.py:348`·`core/browser/transport.py:445`.
    언제: 에러 클래스·`code`·hint 를 고르는 갈래나 `raise ...Error(` 를 더하거나 바꾼 diff.
 6. **사용법 오류 안내가 그 명령 기준인가.** 다른 명령의 hint 를 물려받아 원래 없던 옵션을 "없앴습니다" 라고 하지 않는가.
-   한 값 옵션을 반복하면 마지막 값만 남는 것은 공통 층(`cli/app.py` 의 `repeated_option`)이 요청 전에 막고, 붙여 쓴 짧은 옵션
+   한 값 옵션을 반복하면 마지막 값만 남는 것은 공통 층(`cli/usage.py` 의 `repeated_option`)이 요청 전에 막고, 붙여 쓴 짧은 옵션
    (`-t아파트 -t오피스텔`, `--type 아파트 -t오피스텔`)도 같은 옵션으로 세므로 옵션마다 막지 않는다. 새 옵션이 한 값만 뜻이 있으면
    `list[str]` 이 아니라 `str` 로 선언해 공통 층에 맡기고, 반복을 받는 옵션만 `multiple`·`list[str]` 로 선언했는지 본다 (2026-11-20).
    공통 층이 못 막는 것은 둘이라 그 명령이 막아야 한다: 쉼표로 여럿 준 값(`--trade 전세,월세`)과, 값 하나만 뜻이 있는데
@@ -232,8 +232,8 @@
    언제: 기본값·거르기·옵션·출력 필드를 바꾼 diff (help·`Field(description=`·`docs/<source>.md` 중 일부만 바뀌었으면 특히),
    여러 명령을 한 문장에 묶어 설명한 diff.
 8. **가격·값을 읽는 데 필요한 새 필드는 `--fields` 로 골라도 나오나.** 빠지면 다른 필드를 잘못 읽게 되는 필드(가격이 분양가인지,
-   묶음 최저가인지)는 `cli/output.py` 의 `ALWAYS_FIELD_GROUPS` 에 넣는다. 확인: `--fields id,price_manwon` 으로 불러 그 필드가
-   남는지 본다. 예: `cli/output.py:83` (`listing_kind` 가 빠져 분양가를 호가로 읽었다, 2026-11-17).
+   묶음 최저가인지)는 `cli/common/output.py` 의 `ALWAYS_FIELD_GROUPS` 에 넣는다. 확인: `--fields id,price_manwon` 으로 불러 그 필드가
+   남는지 본다. 예: `cli/common/output.py:70` (`listing_kind` 가 빠져 분양가를 호가로 읽었다, 2026-11-17).
    언제: 묶음·매물 목록에 가격 해석을 바꾸는 필드를 더하는 diff.
 9. **코드를 말로 바꾸는 표에서 모르는 코드.** `.get(코드)` 로 모르는 코드를 `None` 으로 버리면 '서버가 주지 않음(null)' 으로
    읽힌다. 다른 표처럼 `.get(코드, 코드)` 로 원본을 남기거나, 버린다면 설명에 적었는가. 확인: 새 이름표 dict 를 쓰는 `.get(`
@@ -274,16 +274,16 @@
     예: `cli/zigbang.py` `search listings apt` 의 '역 주변 단지는 jibsa zigbang search complexes 양평역' (2026-11-20).
     언제: 안내·`hint` 가 다른 명령과 그 검색어를 글로 알리는 `+` 줄 (그 명령이 같은 이름 가림을 하는 경우).
 17. **에러 `details` 의 None 을 빼지 않는가.** `details` 의 None 은 모름이라 출력에 `null` 로 남아야 한다 ([에러](output-contract.md#에러)). 확인: None 이 들어갈 수 있는 details 를 던지는 에러를 `handle_errors` 안에서 던져 stderr JSON 에 그 키가 `null` 로 있는지 본다.
-    예: `cli/output.py` `emit_error` (2026-11-23 core 리뷰: `emit_error` 가 키워드 값의 None 을 빼 `RegionAmbiguousError(total=None)` 의 `candidate_count` 가 키째 빠졌다. 지금은 `details=` 로 따로 받아 None 을 싣는다).
+    예: `cli/common/output.py` `emit_error` (2026-11-23 core 리뷰: `emit_error` 가 키워드 값의 None 을 빼 `RegionAmbiguousError(total=None)` 의 `candidate_count` 가 키째 빠졌다. 지금은 `details=` 로 따로 받아 None 을 싣는다).
     언제: 에러 details 에 None 일 수 있는 값을 넣거나 `emit_error`·`handle_errors` 를 고칠 때.
 18. **에러에 싣는 서버 글자에서 비밀 값을 가리는가.** 에러 message·hint·details 에 서버가 준 본문이나 주소(`page.url`, 리다이렉트 주소)를
-    실으면 토큰이 나갈 수 있다. 본문은 `core/http.py` 의 가리기를 거치게 하고([요청 메서드](provider-conventions.md#요청-메서드) 의
+    실으면 토큰이 나갈 수 있다. 본문은 `core/http/errors.py` 의 가리기를 거치게 하고([요청 메서드](provider-conventions.md#요청-메서드) 의
     `raise_for_status`), 주소는 출처(스킴·호스트·포트)만 싣는다. 가리기 패턴은 글 모양마다 따로 빠진다: 키를 감싼 따옴표
     (`"accessToken":"…"`, JS 문자열 안의 `\"token\":\"…\"`·`\\\"token\\\"`), 값의 모양(공백·`;` 가 든 따옴표 값, `[`·`{`·`(` 로 시작하는 값),
     헤더 꼴(`Authorization: <스킴> …`, `Cookie: a=1; b=2`). 한 꼴을 잡으려고 값에서 끊는 글자를 늘리면 다른 꼴이 다시 나간다. 확인: 그
     꼴들을 본문으로 준 500 에 `raise_for_status` 를 불러 보고(`tests/test_http.py`), 패턴을 바꿨으면 같은 입력을 옛 패턴(`git show HEAD:`)에도
     돌려 전에 가리던 값이 나가지 않는지 견준다. 주소는 다른 출처의 `?token=secret` 주소로 302 하는 가짜 첫 화면의 에러를 본다
-    (`scripts/ci/browser_check.py` 8번). 예: `core/http.py:92` `SENSITIVE_TEXT_PATTERN`, `core/browser/session.py:245` `finish_entry` 다른 출처 갈래
+    (`scripts/ci/browser_check.py` 8번). 예: `core/http/errors.py:40` `SENSITIVE_TEXT_PATTERN`, `core/browser/session.py:224` `finish_entry` 다른 출처 갈래
     (그때 따옴표 친 키의 값과 넘어간 주소의 쿼리가 message 에 그대로 나갔고, 고치며 값을 따옴표 앞에서 끊자 `token=["…"]` 이 다시 나갔다, 2026-11-24).
     언제: `SENSITIVE_*`·`_redact_*`·`_body_preview` 를 바꾼 diff, 서버 본문·`page.url`·`response.url`·리다이렉트 주소를 에러 문자열이나 로그에 넣는 `+` 줄.
 19. **대체 조회가 칸 일부를 채웠을 때 원래 조회의 `[실패]` 안내를 통째로 버리지 않는가.** 덤 조회 실패 안내를 임시 목록에 모았다가 대체 조회가 값을 주면 버리는 코드에서,
@@ -327,7 +327,7 @@
    않는다. 확인: 주석의 번들 식과 한 줄씩 대조하고 0·x.5·동점·첫 항목 없음과 반올림이면 0.15·0.25·x.125·1.005·2.675 를 넣어 본다.
    예: `providers/daangn/service/real_price/region.py:110` 의 `prev_high_diff_percent`(Python `round` 로 0.25% 가 웹 0.3 과
    달랐다), `providers/daangn/service/complex/detail.py:81` 의 `_web_school_card`(`??` 를 `or` 로 옮겨 0 이 모름이 됐다),
-   `core/listing.py:505` 의 `js_to_fixed`
+   `core/numbers.py:133` 의 `js_to_fixed`
    (다방 거리·당근 면적이 따로 흉내 내다 어긋났다, 2026-11-20).
    그 식이 **그 칸을 그리는 화면**의 식인가. 같은 값도 화면마다 다르게 그린다. 다른 화면 식을 함수로 가져다 쓰면 근거 주석의 청크·함수가
    이 화면 것인지 본다. 예: `providers/daangn/service/compare/complexes.py` `_subways` (단지 화면 `Math.max(1, Math.round)` 를 썼는데 비교 화면은
@@ -398,12 +398,12 @@
 5. **transport 밖 요청과 서버 신호 (`core/`).** CORS 사전 요청·redirect·첫 화면도 세는가, `Retry-After` 보다 짧게 쉬지 않는가,
    429 에 쿠키를 버려 첫 화면 요청을 다시 쏟지 않는가. 예: `core/browser/transport.py:435`·`:397`.
    서버가 정한 시간은 다음 명령(새 프로세스)도 지키는가: 5xx 의 60초 넘는 `Retry-After` 는 상태 파일의 `server_wait_until` 에 남아 `reserve` 가 막는다.
-   언제: `core/browser/`·`core/http.py`·`core/ratelimit.py`·`core/state.py` 를 바꾼 diff.
+   언제: `core/browser/`·`core/http/`·`core/ratelimit.py`·`core/state.py` 를 바꾼 diff.
 
 ## `design` 구조·중복·단순화
 
 1. **같은 규칙 두 벌.** 같은 판정식·문구·흐름·필터가 다른 함수·파일에 또 있는가, 이미 있는 helper 를 다시 만들었는가.
-   확인: 새 함수·식·문구의 핵심 낱말로 grep 한다. 예: `core/listing.py:487`, `providers/daangn/service/common/nearby.py` `connection_edges`,
+   확인: 새 함수·식·문구의 핵심 낱말로 grep 한다. 예: `core/listing.py:231`, `providers/daangn/service/common/nearby.py` `connection_edges`,
    `providers/naver/service/common/paging.py` `area_scope` (동 경계/반경 갈래가 세 함수에 따로 있었다, 2026-11-16). 공통 함수가 생긴 뒤에도 한 소스가 손으로
    쓴 문장을 남기면 그 소스만 갈래(요청 제한의 대기 시간 등)가 빠진다. 예: 직방 덤 조회 `[실패]` 14곳이 `core/notes.py` `lookup_failure_note`
    대신 `({type(exc).__name__})` 문장이라 요청 제한에 대기 시간이 없었다 (2026-11-22). `core/korean.py` `is_province_code` 를 더하며

@@ -10,10 +10,10 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    OptionalPage,
     TradeType,
     with_floor_number,
 )
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.service.real_price.constants import RealPriceTrade
 
 from typing import (

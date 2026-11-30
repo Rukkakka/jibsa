@@ -1,7 +1,7 @@
 """다방 400 사유 읽기와 없는 ID 판정."""
 from httpx import HTTPStatusError
 
-from jibsa.core.http import error_body
+from jibsa.core.http.errors import error_body
 from jibsa.providers.dabang.service.common.constants import MISSING_ID_MESSAGE
 
 

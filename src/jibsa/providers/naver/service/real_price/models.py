@@ -11,9 +11,9 @@ from pydantic import (
 
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    Page,
     with_floor_number,
 )
+from jibsa.core.result import Page
 from jibsa.core.schema import drop_unset_fields
 
 from typing import (

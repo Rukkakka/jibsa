@@ -6,10 +6,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Page,
-    TradeType,
-)
+from jibsa.core.listing import TradeType
+from jibsa.core.result import Page
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangEstimatedPrice,
     ZigbangListingDetail,

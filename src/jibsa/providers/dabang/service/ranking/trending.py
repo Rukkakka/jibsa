@@ -1,9 +1,7 @@
 """전국에서 지금 많이 보는 단지·동 (trending-complexes)."""
 
+from jibsa.core.address import normalize_address
 from jibsa.core.korean import full_legal_division_code
-from jibsa.core.listing import (
-    normalize_address,
-)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     more_hint,

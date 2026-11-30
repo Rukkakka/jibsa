@@ -1,6 +1,11 @@
 """위치 찾기의 조회·변환 함수. 모델은 같은 폴더의 models 에 있다."""
 import re
 
+from jibsa.core.address import (
+    CITY_NAMES_NOT_SIDO,
+    SIDO_OFFICIAL_NAMES,
+    normalize_address,
+)
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
@@ -11,11 +16,6 @@ from jibsa.core.korean import (
     full_legal_division_code,
     legal_dong_hint,
     particle,
-)
-from jibsa.core.listing import (
-    CITY_NAMES_NOT_SIDO,
-    SIDO_OFFICIAL_NAMES,
-    normalize_address,
 )
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import DabangBboxModel

@@ -1,11 +1,11 @@
 """생활 방식에 맞는 동네 추천의 조회·변환 함수. 모델은 같은 폴더의 models 에 있다."""
 
+from jibsa.core.address import SIDO_OFFICIAL_NAMES
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
     RegionNotFoundError,
 )
-from jibsa.core.listing import SIDO_OFFICIAL_NAMES
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     UPDATE_NEEDED,

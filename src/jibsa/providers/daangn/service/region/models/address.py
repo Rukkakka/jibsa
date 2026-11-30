@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Result
+from jibsa.core.result import Result
 
 from typing import (
     Annotated,

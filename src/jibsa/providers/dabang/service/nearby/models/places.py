@@ -8,9 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.result import Result
 from jibsa.providers.dabang.service.nearby.constants import NEAR_PLACES_PER_TYPE
 
 from typing import (

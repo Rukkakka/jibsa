@@ -2,7 +2,7 @@
 
 from httpx import HTTPStatusError
 
-from jibsa.core.listing import join_address
+from jibsa.core.address import join_address
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     more_hint,

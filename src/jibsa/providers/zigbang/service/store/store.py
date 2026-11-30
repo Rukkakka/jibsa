@@ -1,6 +1,7 @@
 """상가·사무실 매물 검색·상세의 조회·변환 함수. 모델은 같은 폴더의 models 에 있다."""
 
 
+from jibsa.core.address import join_address
 from jibsa.core.errors import (
     JibsaError,
     ListingUnavailableError,
@@ -12,9 +13,6 @@ from jibsa.core.korean import (
 )
 from jibsa.core.listing import (
     TradeType,
-    in_range,
-    join_address,
-    m2_to_pyeong,
     parking_label,
 )
 from jibsa.core.notes import (
@@ -22,6 +20,10 @@ from jibsa.core.notes import (
     more_hint,
     note,
     null_items_note,
+)
+from jibsa.core.numbers import (
+    in_range,
+    m2_to_pyeong,
 )
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.store import (

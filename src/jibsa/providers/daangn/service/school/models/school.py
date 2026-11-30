@@ -6,7 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import OptionalPage
+from jibsa.core.result import OptionalPage
 from jibsa.providers.daangn.service.common.models import DaangnRegionComplex
 
 from typing import Annotated

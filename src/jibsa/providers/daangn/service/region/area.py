@@ -2,6 +2,11 @@
 
 import logging
 
+from jibsa.core.address import (
+    CITY_NAMES_NOT_SIDO,
+    SIDO_OFFICIAL_NAMES,
+    join_address,
+)
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
@@ -10,11 +15,6 @@ from jibsa.core.errors import (
 from jibsa.core.korean import (
     legal_dong_hint,
     quoted,
-)
-from jibsa.core.listing import (
-    CITY_NAMES_NOT_SIDO,
-    SIDO_OFFICIAL_NAMES,
-    join_address,
 )
 from jibsa.core.notes import (
     UPDATE_NEEDED,

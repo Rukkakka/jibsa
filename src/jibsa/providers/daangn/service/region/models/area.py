@@ -7,10 +7,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Result,
-    join_address,
-)
+from jibsa.core.address import join_address
+from jibsa.core.result import Result
 from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
     region_name_parts,

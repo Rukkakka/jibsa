@@ -7,7 +7,7 @@ from collections.abc import (
 
 from httpx import HTTPStatusError
 
-from jibsa.core.http import long_retry_after
+from jibsa.core.http.retry import long_retry_after
 from jibsa.core.korean import particle
 from jibsa.core.ratelimit import (
     RateLimitedError,
@@ -76,7 +76,7 @@ def null_items_total_note(site: str, count: int) -> str:
     """응답 어디에서든 빈 항목(null) `count` 개를 빼고 읽었다는 공통 안내. 어느 목록인지는 말하지 않는다.
 
     계산에 쓰지 않고 보여 주기만 하는 목록도 조용히 빼지 않게, 명령이 뺀 수의 합이 0 보다 크고 결과 notes 에 `null_items_note` 가
-    없을 때 `collected_notes` 를 거쳐 `cli.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
+    없을 때 `collected_notes` 를 거쳐 `cli.common.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
 
     Args:
         site: 사이트 이름 ('직방', '네이버', '당근', '다방').

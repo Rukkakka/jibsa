@@ -4,17 +4,17 @@ from collections.abc import Callable
 
 from httpx import HTTPStatusError
 
+from jibsa.core.address import (
+    join_address,
+    normalize_address,
+)
 from jibsa.core.errors import (
     JibsaError,
     RegionNotFoundError,
 )
 from jibsa.core.geo import haversine_km
-from jibsa.core.http import error_body
+from jibsa.core.http.errors import error_body
 from jibsa.core.korean import is_ri_code
-from jibsa.core.listing import (
-    join_address,
-    normalize_address,
-)
 from jibsa.core.notes import (
     limit_notes,
     note,

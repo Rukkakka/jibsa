@@ -3,9 +3,7 @@
 
 from jibsa.core.errors import JibsaError
 from jibsa.core.geo import box_around
-from jibsa.core.listing import (
-    AmountSet,
-)
+from jibsa.core.numbers import AmountSet
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import DabangOneTwoFiltersModel
 from jibsa.providers.dabang.api.models.request.nearby.station import (

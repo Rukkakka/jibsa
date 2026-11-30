@@ -11,10 +11,12 @@ import typer
 
 from jibsa.cli.app import (
     app,
+    run,
+)
+from jibsa.cli.usage import (
     joined_name_args,
     joined_options_arg,
     repeated_option,
-    run,
 )
 from jibsa.core.browser import BrowserTransport
 
@@ -249,7 +251,7 @@ def test_success_exit_zero_and_json_stdout(capsys: pytest.CaptureFixture[str]) -
 
 
 def test_listing_output_hides_coordinates(capsys: pytest.CaptureFixture[str]) -> None:
-    from jibsa.cli.output import emit
+    from jibsa.cli.common.output import emit
     from jibsa.core.listing import Listing
 
     listing = Listing(source='zigbang', id='1', url='https://example.com/1', trade_type='월세', property_type='원룸', lat=37.0, lng=127.0)
@@ -276,7 +278,7 @@ def test_one_coordinate_alone_is_rejected(
 
 
 def test_output_is_notes_and_result_even_without_notes(capsys: pytest.CaptureFixture[str]) -> None:
-    from jibsa.cli.output import emit
+    from jibsa.cli.common.output import emit
 
     emit({'returned': 0}, pretty=False, notes=['안내'])
     assert json.loads(capsys.readouterr().out) == {'notes': ['[참고] 안내'], 'result': {'returned': 0}}
@@ -287,7 +289,7 @@ def test_output_is_notes_and_result_even_without_notes(capsys: pytest.CaptureFix
 def test_fields_keep_station_columns_and_page_fields_are_ordered(capsys: pytest.CaptureFixture[str]) -> None:
     # 통근 검색 꼴: 바깥 페이지 items 가 역이고 역마다 items 가 매물이다. --fields 는 매물만 줄이고 역 칸은 남기며,
     # 모든 페이지는 페이지 칸 여섯 → 나머지 칸 → items 순서다
-    from jibsa.cli.output import emit
+    from jibsa.cli.common.output import emit
 
     def page(items: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
         return {'items': items, **extra, 'next': None, 'has_more': False, 'limit': None, 'returned': len(items), 'total': len(items),
@@ -355,7 +357,7 @@ def test_dropped_null_items_get_a_note_even_in_display_lists(
 ])
 def test_manwon_text(value: int, text: str) -> None:
     # notes 의 억 환산 예시가 틀리면 에이전트가 그 틀린 값을 그대로 옮긴다
-    from jibsa.cli.output import manwon_text
+    from jibsa.cli.common.output import manwon_text
 
     assert manwon_text(value) == text
 
@@ -447,7 +449,7 @@ def test_daangn_coordinate_search_with_rejected_map_query_is_upstream_error(
 
 def test_sources_do_not_import_each_other() -> None:
     # 소스끼리 부르지 않는다 (AGENTS.md). 예전에는 당근 위치 찾기가 직방·네이버를 불러, 당근 웹과 다른 결과를 내고 직방 요청
-    # 제한이 당근 명령을 막았다 (#215). 소스 목록을 모두 아는 곳은 cli/app.py 뿐이다
+    # 제한이 당근 명령을 막았다 (#215). 소스 목록을 모두 아는 곳은 cli/app.py·cli/usage.py 뿐이다
     root = Path(__file__).resolve().parents[1] / 'src' / 'jibsa'
     sources = ('zigbang', 'naver', 'daangn', 'dabang')
     found: list[str] = []

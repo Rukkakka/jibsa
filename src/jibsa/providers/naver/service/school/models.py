@@ -8,8 +8,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import (
     Page,
     Result,
 )

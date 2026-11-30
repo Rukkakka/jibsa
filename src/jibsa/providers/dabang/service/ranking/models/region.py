@@ -9,7 +9,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import OptionalPage
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.service.region.models import DabangScope
 
 from typing import (

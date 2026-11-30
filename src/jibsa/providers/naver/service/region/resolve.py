@@ -1,10 +1,10 @@
 """단지·재개발 구역 이름을 번호로 해석한다."""
 
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import (
     JibsaError,
 )
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import (
     note,
     null_items_note,

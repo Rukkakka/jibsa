@@ -3,11 +3,11 @@
 from collections.abc import Callable
 
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import (
+from jibsa.core.notes import null_items_note
+from jibsa.core.numbers import (
     number_range,
     won_to_manwon,
 )
-from jibsa.core.notes import null_items_note
 from jibsa.core.ratelimit import ServerWaitError
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.trend import (

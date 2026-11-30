@@ -5,7 +5,7 @@ from httpx import (
     Response,
 )
 
-from jibsa.core.http import raise_for_status
+from jibsa.core.http.errors import raise_for_status
 
 
 # --- error body -------------------------------------------------------------

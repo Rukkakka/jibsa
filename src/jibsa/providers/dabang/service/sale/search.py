@@ -1,11 +1,11 @@
 """분양 단지 목록 (search sales)."""
 
 
+from jibsa.core.address import normalize_address
 from jibsa.core.geo import (
     DEFAULT_RADIUS_KM,
     box_around,
 )
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import (
     note,
     null_items_note,

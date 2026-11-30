@@ -8,10 +8,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Listing,
-    Page,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.result import Page
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangListing,
     ZigbangRegion,

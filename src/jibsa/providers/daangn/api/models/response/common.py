@@ -300,7 +300,7 @@ def _to_float(v: Any) -> Any:
     """스토어의 숫자는 문자열('29.75', '3.0')로 오기도 해서 float 로 바꾼다. 빈 문자열은 None.
 
     유한하지 않은 수('NaN'·'Infinity'·'-inf' 글자, 파이썬 nan·inf)도 모름(None)이다. 그대로 두면 출력 JSON 이 `NaN` 으로
-    깨진다 (`jibsa.cli.output._dumps`).
+    깨진다 (`jibsa.cli.common.output._dumps`).
     """
     if isinstance(v, str):
         v = v.strip()

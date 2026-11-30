@@ -8,9 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    OptionalPage,
-)
+from jibsa.core.result import OptionalPage
 from jibsa.core.schema import drop_unset_fields
 from jibsa.providers.dabang.service.sale.constants import GIVEN_AMOUNT_FIELDS
 

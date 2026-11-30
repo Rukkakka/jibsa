@@ -2,7 +2,7 @@
 
 from httpx import HTTPStatusError
 
-from jibsa.core.listing import (
+from jibsa.core.address import (
     join_address,
     normalize_address,
 )
