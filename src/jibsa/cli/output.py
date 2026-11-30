@@ -37,6 +37,7 @@ from jibsa.core.browser import (
 from jibsa.core.dates import reset_unread_dates
 from jibsa.core.errors import JibsaError
 from jibsa.core.geo import in_korea
+from jibsa.core.http import long_retry_after
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
     PAGE_FIELDS,
@@ -50,6 +51,10 @@ from jibsa.core.listing import (
 from jibsa.core.notes import (
     note,
     tagged_notes,
+)
+from jibsa.core.ratelimit import (
+    wait_hint,
+    whole_seconds,
 )
 from jibsa.core.schema import (
     is_request_validation_error,
@@ -513,11 +518,21 @@ def handle_errors(source: str) -> Generator[None, None, None]:
                 else '요청이 너무 잦습니다. 잠시 후 다시 시도하세요'
             ),
         }.get(status, '비공식 API 라 스펙이 바뀌었을 수 있습니다')
-        if isinstance(exc, EntryStatusError) and status >= 500:
+        retry_after: int | None = None
+        if status >= 500 or status == 429:
+            # 사이트가 60초를 넘게 기다리라고 한 응답은 재시도하지 않고 여기로 온다. 스펙 변경이나 잠시 뒤 재시도로 안내하지 않는다
+            seconds = long_retry_after(exc.response.headers.get('Retry-After'))
+            if seconds is not None:
+                retry_after = whole_seconds(seconds)
+                hint = (
+                    wait_hint(retry_after) if status == 429
+                    else f'사이트가 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {wait_hint(retry_after)}'
+                )
+        if isinstance(exc, EntryStatusError) and status >= 500 and retry_after is None:
             # 사이트 첫 화면 문서의 5xx 는 API 스펙 변경이 아니라 사이트 장애다 (재시도한 뒤에도 같았다). 스펙 변경으로 안내하면
             # 에이전트가 업데이트를 권했다 (2026-11-10 리뷰: 다방 홈 500 을 재현하니 '스펙이 바뀌었을 수 있다')
             hint = '사이트 첫 화면이 서버 오류를 줬습니다. 사이트 장애일 수 있으니 잠시 뒤 한 번만 다시 부르고, 같으면 다른 소스를 쓰세요'
-        emit_error(code, str(exc), hint, source=source, status=status)
+        emit_error(code, str(exc), hint, source=source, status=status, retry_after_seconds=retry_after)
         raise typer.Exit(code=1)
     except CorsBlockedError as exc:
         # 사이트 CORS 설정이 바뀌어 응답을 읽지 못했다. 다시 불러도 같아 다른 소스로 돌린다

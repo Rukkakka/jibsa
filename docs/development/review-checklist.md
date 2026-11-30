@@ -308,6 +308,11 @@
     확인: `null_items_note(` 의 셋째 인자를 grep 해 그 결과 JSON 에 그 경로가 있는지 본다.
     예: `cli/daangn.py` search locations (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
     언제: `null_items_note`·칸 이름을 문구에 넣는 `+` 줄, 결과 모양(칸 이동·묶음)을 바꾼 diff.
+25. **새 대기·제한 종류를 더하면 덤 조회 안내가 그 대기를 건 원래 예외도 다루는가.** 덤 요청이 받은 5xx 의 긴 `Retry-After` 는 응답 훅이 대기를 남기고
+    그 덤 자신은 `HTTPStatusError` 로 잡힌다. 안내 함수가 뒤 요청의 `ServerWaitError` 만 다루면 그 덤이 마지막일 때 '잠시 뒤 다시 시도하세요' 만 나가는데,
+    다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
+    예: `core/notes.py` `server_wait_text` (2026-11-30).
+    언제: 요청 제한·대기 종류(`RateLimitedError` 하위, 상태 파일 칸)를 더하거나 덤 조회 실패 안내를 바꾼 diff.
 
 ## `web` 웹 대응
 
@@ -387,6 +392,7 @@
    언제: 입력 검사·에러를 요청 뒤에 두는 `+` 줄.
 5. **transport 밖 요청과 서버 신호 (`core/`).** CORS 사전 요청·redirect·첫 화면도 세는가, `Retry-After` 보다 짧게 쉬지 않는가,
    429 에 쿠키를 버려 첫 화면 요청을 다시 쏟지 않는가. 예: `core/browser/transport.py:435`·`:397`.
+   서버가 정한 시간은 다음 명령(새 프로세스)도 지키는가: 5xx 의 60초 넘는 `Retry-After` 는 상태 파일의 `server_wait_until` 에 남아 `reserve` 가 막는다.
    언제: `core/browser/`·`core/http.py`·`core/ratelimit.py`·`core/state.py` 를 바꾼 diff.
 
 ## `design` 구조·중복·단순화

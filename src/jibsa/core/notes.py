@@ -7,8 +7,14 @@ from collections.abc import (
 
 from httpx import HTTPStatusError
 
+from jibsa.core.http import long_retry_after
 from jibsa.core.korean import particle
-from jibsa.core.ratelimit import RateLimitedError
+from jibsa.core.ratelimit import (
+    RateLimitedError,
+    ServerWaitError,
+    wait_hint,
+    whole_seconds,
+)
 
 from typing import (
     Literal,
@@ -88,16 +94,35 @@ def is_rejected(exc: Exception | None) -> bool:
     return exc is None or isinstance(exc, ValueError) or (isinstance(exc, HTTPStatusError) and exc.response.status_code < 500)
 
 
+def server_wait_text(exc: Exception | None) -> str | None:
+    """덤 조회가 받은 5xx 가 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 줬으면 그 대기를 알리는 문장, 아니면 None.
+
+    그 대기는 `RateLimiter.on_server_wait` 가 상태 파일에 남겨 다음 명령도 그만큼 막으므로 '잠시 뒤 다시 시도하세요' 대신 초를
+    알린다. 그 덤이 마지막이면 뒤 덤이 `ServerWaitError` 를 받지 않아 대기를 알리는 안내가 없었다 (2026-11-30 리뷰). 네 소스의
+    덤 조회 안내(`lookup_failure_reason`, 당근 `partial_failure_note`)가 쓴다.
+    """
+    if not isinstance(exc, HTTPStatusError) or exc.response.status_code < 500:
+        return None
+    seconds = long_retry_after(exc.response.headers.get('Retry-After'))
+    if seconds is None:
+        return None
+    wait = max(whole_seconds(seconds), 1)
+    return (
+        f'사이트가 서버 오류(HTTP {exc.response.status_code})와 함께 {wait}초 기다려 달라고 했습니다. '
+        f'사이트 장애일 수 있으니 {wait_hint(wait)}'
+    )
+
+
 class LookupFailures:
     """덤 조회를 여러 번 하는 반복(`--details` 등)의 실패를 모아 안내 이유를 고른다.
 
-    이유는 실패 순서가 아니라 다음 할 일로 고른다 (업데이트 필요 > 요청 제한 > 서버 오류·연결 실패). 예전에는 첫 실패만
+    이유는 실패 순서가 아니라 다음 할 일로 고른다 (업데이트 필요 > 요청 제한(사이트가 정한 대기 포함) > 서버 오류·연결 실패). 예전에는 첫 실패만
     알려 5xx 다음 403 이면 '잠시 뒤' 만 나가 매일 감시가 거절을 놓쳤다 (2026-11-20 리뷰·사용자 결정). 종류마다 첫 예외만
     남긴다. `needs_update` 는 소스가 업데이트 안내를 붙이는 갈래와 같게 넘긴다 (기본은 `lookup_failure_reason` 의 갈래, 당근은
     `needs_update`).
 
     Attributes:
-        count: 실패한 수 + 요청 제한 뒤라 요청하지 않은 수.
+        count: 실패한 수 + 요청 제한(사이트가 정한 대기 포함) 뒤라 요청하지 않은 수.
     """
 
     def __init__(self, needs_update: Callable[[Exception], bool] = is_rejected) -> None:
@@ -108,7 +133,7 @@ class LookupFailures:
         self._other: Exception | None = None
 
     def add(self, exc: Exception) -> None:
-        """실패 하나를 센다. 종류(요청 제한·업데이트 필요·그 밖)마다 첫 예외만 남긴다."""
+        """실패 하나를 센다. 종류(요청 제한(사이트가 정한 대기 포함)·업데이트 필요·그 밖)마다 첫 예외만 남긴다."""
         self.count += 1
         if isinstance(exc, RateLimitedError):
             if self._rate_limited is None:
@@ -120,24 +145,27 @@ class LookupFailures:
             self._other = exc
 
     def skip(self) -> None:
-        """요청 제한 뒤라 요청하지 않은 매물을 센다."""
+        """요청 제한(사이트가 정한 대기 포함) 뒤라 요청하지 않은 매물을 센다."""
         self.count += 1
 
     @property
     def stopped(self) -> bool:
-        """요청 제한이 왔는지. 참이면 부르는 쪽이 남은 매물을 요청하지 않는다 (다음 요청도 같은 제한에 걸린다)."""
+        """요청 제한(사이트가 정한 대기 포함)이 왔는지. 참이면 부르는 쪽이 남은 매물을 요청하지 않는다 (다음 요청도 같은 제한에 걸린다)."""
         return self._rate_limited is not None
 
     def reason(self, describe: Callable[[Exception], str]) -> str | None:
         """안내 이유 (`describe` 로 만든 문장). 실패가 없으면 None.
 
-        업데이트 필요가 있으면 그 이유 (요청 제한도 왔으면 덧붙임), 없으면 요청 제한, 없으면 그 밖의 첫 실패 이유다.
+        업데이트 필요가 있으면 그 이유 (요청 제한(사이트가 정한 대기 포함)도 왔으면 덧붙임), 없으면 요청 제한, 없으면 그 밖의 첫 실패 이유다.
         업데이트가 필요하면 그 밖의 실패(5xx 등)는 말하지 않는다.
         """
         if self._update_needed is not None:
             text = describe(self._update_needed)
             if self._rate_limited is not None:
-                text += f'. 요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. {self._rate_limited.message}'
+                if isinstance(self._rate_limited, ServerWaitError):
+                    text += f'. 사이트가 기다려 달라고 해 그 뒤로는 요청하지 않았습니다. {self._rate_limited.message}'
+                else:
+                    text += f'. 요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. {self._rate_limited.message}'
             return text
         if self._rate_limited is not None:
             return describe(self._rate_limited)
@@ -150,17 +178,22 @@ def lookup_failure_reason(exc: Exception | None, site: str, what: str) -> str:
     """덤 조회 실패의 이유 한 구절 (`note('실패', ...)` 문장 뒤에 이어 쓴다). 실패 이유마다 다음 행동이 달라 이유를 넣는다.
 
     사이트가 요청을 거절했거나(4xx) 응답 형식이 바뀌면 업데이트 안내를 붙인다 (매일 감시가 고장으로 본다). 요청 제한·서버
-    오류(5xx)·연결 실패는 사이트가 바뀐 것이 아니라 붙이지 않는다 (감시는 확인 못 함으로 본다).
+    오류(5xx)·연결 실패는 사이트가 바뀐 것이 아니라 붙이지 않는다 (감시는 확인 못 함으로 본다). 요청 제한에는 사이트가 정한 대기
+    (`ServerWaitError`)도 들지만 문구는 '요청 제한' 이 아니라 사이트가 기다려 달라고 했다고 쓴다.
 
     Args:
         exc: 실패 예외. None 이면 응답이 isSuccess false 였던 것이라 거절로 본다 (네이버).
         site: 사이트 이름 ('다방', '직방'). 조사는 끝 글자에 맞춘다.
         what: 받지 못한 것 ('매물 상세').
     """
+    if isinstance(exc, ServerWaitError):
+        return exc.message
     if isinstance(exc, RateLimitedError):
         return f'요청 제한에 걸렸습니다. {exc.message}'
     if is_rejected(exc):
         return f"{site}{particle(site, '이/가')} {what} 요청을 거절했거나 응답 형식이 바뀌었습니다. {UPDATE_MAYBE_NEEDED}"
+    if (wait_text := server_wait_text(exc)) is not None:
+        return f'{site} {what} 요청이 실패했습니다. {wait_text}'
     return f'{site} {what} 요청이 실패했습니다 ({type(exc).__name__}). 잠시 뒤 다시 시도하세요'
 
 
@@ -176,6 +209,8 @@ def lookup_failure_note(exc: Exception | None, site: str, what: str, unknown: st
         what: 받지 못한 조회 이름 ('최근 실거래 요약').
         unknown: 그 실패로 모름이 된 칸과 다음 할 일 (끝에 마침표 없음).
     """
+    if isinstance(exc, ServerWaitError):
+        return note('실패', f"{what}{particle(what, '을/를')} 받지 못했습니다. {exc.message}. {unknown}")
     if isinstance(exc, RateLimitedError):
         return note('실패', f"요청 제한에 걸려 {what}{particle(what, '을/를')} 받지 못했습니다. {exc.message}. {unknown}")
     return note('실패', f'{lookup_failure_reason(exc, site, what)}. {unknown}')

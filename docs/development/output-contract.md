@@ -83,6 +83,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   첫 화면이 열리지 않은 `EntryPageError` 는 `JibsaError` 라 `OPTIONAL_LOOKUP_BASE_ERRORS` 만 잡는 덤 조회는 삼키지 않는다.
   `JibsaError` 까지 잡는 소스(당근 `OPTIONAL_LOOKUP_ERRORS`)는 삼켜 `notes` 에 남기지만, 다시 열지 않는 첫 화면 실패는
   기억돼(`_failed_entries`) 같은 클라이언트의 본 요청도 같은 에러로 끝나 결과가 같다 ([브라우저 요청](architecture.md#브라우저-요청)).
+- 사이트가 5xx·429 와 함께 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 주면 재시도하지 않고, `handle_errors` 가 에러 JSON 에 `retry_after_seconds` 와 그 시간을 말하는 hint 를 싣는다. 5xx 면 그 시간을 상태 파일에 남겨 다음 명령이 요청 전에 `ServerWaitError`(`UPSTREAM_ERROR`, `details` 의 `reason: server_wait`·`status`·`retry_after_seconds`)로 멈춘다 ([요청 제한](architecture.md#요청-제한)).
 - 쓰이는 코드: `INVALID_ARGUMENT`, `REGION_NOT_FOUND`, `REGION_AMBIGUOUS`, `REGION_NOT_SUPPORTED`, `LISTING_UNAVAILABLE`,
   `NOT_FOUND`, `RATE_LIMITED`, `UPSTREAM_ERROR`, `NETWORK_ERROR`, `PARSE_ERROR`, `BROWSER_UNAVAILABLE`, `BROWSER_INSTALL_FAILED`,
   `INTERNAL_ERROR`, `INTERRUPTED`, `CLI_ERROR`. 새 코드를 만들면 공통 사용 문서의 exit code 표와 오류 대응에 추가한다.

@@ -73,6 +73,11 @@ jibsa 프로세스가 하나의 상태 파일을 공유**한다. LLM 이 명령�
   `RateLimitedError(reason='cooldown')` 를 던진다. 쿨다운(최소 2분)이 재시도 대기 상한(60초)보다
   길어 tenacity 재시도는 어차피 로컬에서 거절되기 때문이다. `RateLimitedError` 는
   `HTTPStatusError` 가 아니므로 재시도 대상이 아니다.
+- 사이트가 5xx 와 함께 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 주면 기다려 다시 보내지 않는다. API 재시도 술어는 60초를 넘는
+  `Retry-After` 의 5xx·429 를 재시도하지 않고 (`core/http.py` `retry_after_too_long`, 첫 화면과 같은 기준) 에러로 끝낸다. 5xx 의 긴 대기는
+  응답 훅(`on_server_wait`)과 첫 화면(`RateLimiter.record_server_wait`)이 상태 파일의 `server_wait_until`·`server_wait_status` 에 남기고,
+  `reserve` 가 남은 동안 요청 전에 `ServerWaitError`(`UPSTREAM_ERROR`, `reason: 'server_wait'`)로 막아 다음 명령도 같은 시간을 지킨다.
+  `limits` 는 남은 초를 `server_wait_remaining_seconds` 로 보이고 `limits --reset` 이 지운다. 429 는 지금처럼 쿨다운이다.
 - 연결 방식: `BaseHTTPClient.rate_limit_hooks()` / `async_rate_limit_hooks()` 를 httpx
   클라이언트의 `event_hooks` 로 넘긴다. 요청 전 훅이 슬롯을 기다리고, 응답 훅이 429 를 처리한다.
   훅은 transport 바깥이라 브라우저로 보내는 요청도 그대로 거친다.
@@ -169,7 +174,7 @@ client.close() → 쿠키를 <state_dir>/browser/<source>.json 에 남기고 브
   남기지 않는다 (`keeps_entry_cookies`): 5xx 면 재시도하는 `HTTPStatusError` 이고 옛 쿠키 파일은 그대로 둔다 (사이트 장애라
   방문자 쿠키를 버리지 않는다. 다음 시도가 그 쿠키를 넣고 다시 연다). 재시도는 문서의 `Retry-After` 만큼 쉬고, 그 값이 재시도
   대기 상한(60초)보다 길면 다시 열지 않고 `EntryPageError`(`UPSTREAM_ERROR`, `retry_after_seconds`)로 멈춘다 (60초 뒤
-  다시 열면 서버가 정한 시간보다 일찍 첫 화면 요청을 20건쯤 다시 보낸다). 그 밖의 4xx 나 다른 출처(로그인·보안 확인 화면 등)로
+  다시 열면 서버가 정한 시간보다 일찍 첫 화면 요청을 20건쯤 다시 보낸다. 5xx 면 그 시간을 위 `server_wait_until` 에도 남겨 다음 명령이 막힌다). 그 밖의 4xx 나 다른 출처(로그인·보안 확인 화면 등)로
   넘어가면 `EntryPageError`(`JibsaError`, `UPSTREAM_ERROR`)이고 옛 쿠키 파일도 버린다 (거부된 방문자). 401·403·451 은 접속 차단이라
   `blocked: true` 를 붙인다 (`ENTRY_BLOCKED_STATUSES`. 업데이트로 풀리지 않음을 에이전트와 매일 감시가 이 필드로 안다). 다른 출처로
   넘어간 에러의 message 에는 넘어간 곳의 출처(스킴·호스트·포트)만 싣는다 (로그인·보안 확인 화면 주소의 쿼리에 토큰이 실릴 수 있다).
@@ -192,7 +197,7 @@ client.close() → 쿠키를 <state_dir>/browser/<source>.json 에 남기고 브
   4xx·5xx 면 load·`browser_ready_cookie` 를 기다리지 않고, 첫 화면 API 가 429 를 받았으면 쿠키를 기다리지 않는다 (막힌 사이트에
   페이지 요청이 더 나가고, 오류 화면이 심지 않는 쿠키를 5초 기다렸다).
   재시도하지 않는 실패(위 둘과 차단 응답, Chromium 을 못 띄움)는 소스·`proxy`(주지 않았으면 환경 변수 프록시)·`verify` 별로
-  60초 동안 기억해, 실패를 삼킨 덤 조회 뒤의 요청이나 새로 만든 같은 설정의 클라이언트가 첫 화면을 다시 열지 않고 같은 에러를
+  60초 동안 (사이트가 정한 대기가 더 길면 그만큼, 다시 낼 때는 남은 초로 만들어 요청 제한을 끈 라이브러리 사용에서도 대기를 지킨다) 기억해, 실패를 삼킨 덤 조회 뒤의 요청이나 새로 만든 같은 설정의 클라이언트가 첫 화면을 다시 열지 않고 같은 에러를
   바로 낸다. 환경 변수가 없을 때 Chromium 이 보는 OS 프록시 설정을 바꾼 것은 알 수 없어 60초가 지나야 다시 연다. `EntryPageError` 는
   전송 오류가 아닌 jibsa 에러라 덤 조회가 삼키지 않는다. 프록시 오류(설정 오류·프록시에 닿지 못함)는 `ProxyError` 다.
   프록시가 한 사이트로의 연결만 거절한 것(`net::ERR_TUNNEL_CONNECTION_FAILED`)은 첫 화면에서 났으면 `EntryPageError`

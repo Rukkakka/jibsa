@@ -193,11 +193,11 @@ def configure_logging(
 def limits_command(
     reset: Annotated[
         list[str] | None,
-        typer.Option('--reset', help='쿨다운·요청 기록을 지울 소스 (zigbang, naver, daangn, dabang). 반복하거나 쉼표로 구분')
+        typer.Option('--reset', help='쿨다운·서버 오류 대기·요청 기록을 지울 소스 (zigbang, naver, daangn, dabang). 반복하거나 쉼표로 구분')
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
-    """소스별 요청 제한 상태 (쿨다운 남은 시간, 최근 1분 요청 수, 정책).
+    """소스별 요청 제한 상태 (쿨다운·서버 오류 대기 남은 시간, 최근 1분 요청 수, 정책).
 
     상태는 모든 jibsa 프로세스가 공유한다 (JIBSA_STATE_DIR, 기본 ~/.cache/jibsa).
     """

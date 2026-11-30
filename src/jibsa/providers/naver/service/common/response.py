@@ -71,7 +71,7 @@ def add_failure_note(notes: list[str] | None, exc: Exception | None, what: str, 
     한 명령에서 같은 조회를 여러 번 부르는 자리(평형마다 등)가 있어 같은 글자를 거듭 붙이지 않는다.
 
     갈래(네이버가 거절(4xx·`isSuccess` false)했거나 응답 형식이 바뀌면 업데이트 안내, 서버 오류·연결 실패면 붙이지 않음)와
-    문구는 core/notes.py 의 `lookup_failure_note` 다. 요청 제한 `RateLimitedError` 는 덤 조회가 잡지 않아 여기 오지 않는다.
+    문구는 core/notes.py 의 `lookup_failure_note` 다. 429 쿨다운(`RateLimitedError`)은 여기 오지 않고, 사이트가 정한 대기(`ServerWaitError`)는 온다.
 
     Args:
         exc: 실패 예외. `None` 이면 `isSuccess` 가 false 였던 것이다.
