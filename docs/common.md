@@ -12,7 +12,7 @@
 
   | 상태 | 표현 | 예 |
   |---|---|---|
-  | 해당 없음 (그 거래·조회에 원래 없는 항목) | **키를 뺀다** | 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 당근 연세의 `rent_manwon`, 상세 조회의 `distance_km` |
+  | 해당 없음 (그 거래·조회에 원래 없는 항목) | **키를 뺀다** | 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 당근 연세의 `rent_manwon`, 검색 중심이 없는 조회와 상세 조회의 `distance_km` (중심이 있는 검색에서 거리를 모르면 `null`) |
   | 모름 (해당은 되지만 소스가 알려 주지 않음) | **`null`** | 당근 목록의 `manage_cost_manwon`·투룸 이상 `room_type`, 네이버 목록의 `room_type`, 네이버 상세에서 교통 정보가 없는 매물의 `nearby_stations`·`bus_routes`, 단지가 없는 매물의 `schools` |
   | 알려 줬는데 비어 있음 | `[]` | 옵션이 하나도 없는 매물의 `options` |
 - 지역이 모호하거나(같은 이름이 여러 곳) 너무 넓으면(시·도·구 단위), 또는 가격 조건으로 거래 유형을 좁혔으면 `notes` 로 안내한다. 안내할 게 없으면 `notes` 는 `[]` 이다

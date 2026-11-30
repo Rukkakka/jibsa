@@ -57,6 +57,8 @@ def stay_discounts(discounts: list[ZigbangStayDiscountModel], weekly_rent: int |
 def stay_summary_to_listing(
     summary: ZigbangStayItemSummaryModel,
     distance_km: float | None = None,
+    *,
+    has_center: bool = False,
 ) -> ZigbangStayListing:
     address = summary.address
     return ZigbangStayListing(
@@ -84,4 +86,5 @@ def stay_summary_to_listing(
         room_count=summary.room_count,
         bathroom_count=summary.bathroom_count,
         discounts=sent_or_none(summary, 'discounts', stay_discounts(summary.discounts, summary.weekly_rent)),
+        has_center=has_center,
     )

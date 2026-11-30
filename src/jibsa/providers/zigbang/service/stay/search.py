@@ -224,6 +224,7 @@ def _search_stay_by_search_api(
         stay_summary_to_listing(
             summary,
             None if summary.lat is None or summary.lng is None else haversine_km(region.lat, region.lng, summary.lat, summary.lng),
+            has_center=True,
         )
         for summary in _stay_summaries(client, head, conditions)
     ]
@@ -287,7 +288,7 @@ def _search_stay_by_markers(
         # 지도 칸은 반경보다 넓어 반경 밖 핀은 요약을 받지 않고 뺀다 (반올림 없이 잰 거리)
         pins = {item_id: pin for item_id, pin in pins.items() if pin[1] <= radius_km}
     head = stay_marker_order([marker for marker, _ in pins.values()], sort)[:limit]
-    listings = [stay_summary_to_listing(summary, pins[summary.id][1]) for summary in _stay_summaries(client, head, conditions)]
+    listings = [stay_summary_to_listing(summary, pins[summary.id][1], has_center=True) for summary in _stay_summaries(client, head, conditions)]
     has_more = len(pins) > len(head)
     notes = limit_notes(
         None if dropped else len(pins), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if boundary else '반경'}",

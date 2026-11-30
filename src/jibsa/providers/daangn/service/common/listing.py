@@ -173,6 +173,7 @@ def article_to_listing(
         registered_date=read_date(article.published_at, '등록일'),
         # 사용승인일도 상세 페이지에만 있어 목록에서는 None 이다.
         approved_date=read_date(article.building_approval_date, '사용승인일'),
+        has_center=center is not None,
     )
 
 

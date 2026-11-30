@@ -355,6 +355,7 @@ class Listing(BaseModel):
             명칭으로 맞춘다 (`normalize_address`). Defaults to None.
         lat: 위도. 거리 계산용이며 출력하지 않는다. Defaults to None.
         lng: 경도. 거리 계산용이며 출력하지 않는다. Defaults to None.
+        has_center: 검색 중심에서 거리를 재는 조회인지. 출력하지 않는다. Defaults to False.
         distance_km: 검색 중심점에서의 거리(km). Defaults to None.
         registered_date: 등록·노출 시작일 (YYYY-MM-DD). Defaults to None.
         approved_date: 사용승인일 (YYYY-MM-DD).
@@ -445,6 +446,10 @@ class Listing(BaseModel):
         float | None,
         Field(exclude=True, description='경도. 거리 계산용, 출력 안 함')
     ] = None
+    has_center: Annotated[
+        bool,
+        Field(exclude=True, description='검색 중심에서 거리를 재는 조회인지. 출력하지 않는다. 참이면 거리를 모를 때 distance_km 가 null(모름), 거짓이면 distance_km 키를 뺀다(해당 없음)')
+    ] = False
     distance_km: Annotated[
         float | None,
         Field(description='검색 중심점에서의 거리 (km)')
@@ -461,21 +466,25 @@ class Listing(BaseModel):
     @field_validator('address')
     @classmethod
     def official_sido_name(cls, value: str | None) -> str | None:
+        if value is None or value.strip() in ('', '-'):
+            return None
         return normalize_address(value)
 
     @field_validator('floor')
     @classmethod
     def unified_floor_label(cls, value: str | None) -> str | None:
+        if value is None or value.strip() in ('', '-'):
+            return None
         return normalize_floor(value)
 
     def not_applicable_fields(self) -> frozenset[str]:
         """이 매물에 원래 존재하지 않는 필드. 출력에서 키째 뺀다.
 
-        거래 유형에 없는 가격 필드와, 검색 중심점 없이 조회해 거리가 없는
+        거래 유형에 없는 가격 필드와, 중심 없는 조회(`has_center` 거짓)라 거리가 없는
         경우(단지 매물 목록 등)의 `distance_km`, 예약 상태를 알려 주지 않는 소스의 `status` 다.
         """
         fields = NOT_APPLICABLE_PRICE_FIELDS.get(self.trade_type, frozenset())
-        if self.distance_km is None:
+        if self.distance_km is None and not self.has_center:
             fields = fields | {'distance_km'}
         if self.status is None:
             fields = fields | {'status'}
@@ -829,11 +838,6 @@ def with_notes(source: str) -> Callable[[Callable[P, ResultT]], Callable[P, Resu
     return wrap
 
 
-def by_distance(listing: 'Listing') -> tuple[bool, float]:
-    """가까운 순 정렬 키. 거리를 모르는 매물은 가장 가깝다고 내보내지 않도록 맨 뒤로 보낸다."""
-    return listing.distance_km is None, listing.distance_km or 0
-
-
 def number_range(lowest: int | float | None, highest: int | float | None) -> NumberRange | None:
     """두 끝으로 만든 숫자 범위 (동 층수, 계약 주 수 등). 두 끝을 모두 모르면 범위도 모름(None)이고, 한 끝만 모르면 그 끝만 null 이다."""
     if lowest is None and highest is None:
@@ -859,5 +863,6 @@ def listing_as(model: type[ListingT], listing: Listing, **extra: Any) -> Listing
     """`listing` 을 필드를 더한 하위 모델(역 도보 시간·통근 시간·순위·상세·건물 용도)로 옮긴다.
 
     `model_dump()` 는 출력에서 빼는 필드(`lat`·`lng` 처럼 `exclude=True`)를 버리므로 쓰지 않고 필드 값을 그대로 옮긴다.
+    `extra` 는 옮긴 칸을 덮어쓴다.
     """
-    return model(**{name: getattr(listing, name) for name in type(listing).model_fields}, **extra)
+    return model(**{**{name: getattr(listing, name) for name in type(listing).model_fields}, **extra})

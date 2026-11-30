@@ -157,6 +157,7 @@ def room_item_to_listing(
         listing_number=item.seq,
         short_term=short and trade_type == '월세',
         complex_name=item.complex_name,
+        has_center=center is not None,
         **prices,
     )
 

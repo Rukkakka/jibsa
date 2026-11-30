@@ -136,7 +136,8 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 | 알려 줬는데 비어 있음 | `[]` | 빈 리스트 |
 
 - 해당 없음 예: 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 연세의 `rent_manwon`, 연세가 아닌 거래의
-  `yearly_rent_manwon` (`NOT_APPLICABLE_PRICE_FIELDS`), 중심점 없는 조회와 상세의 `distance_km`.
+  `yearly_rent_manwon` (`NOT_APPLICABLE_PRICE_FIELDS`), 중심점 없는 조회와 상세의 `distance_km`. 중심이 있는 조회는 변환이
+  `Listing.has_center` 를 참으로 두어(`core.listing`) 거리를 모르면 키를 빼지 않고 `null`(모름)이다.
 - service 에서 "모름"과 "없음"을 섞지 않는다. 소스가 옵션 목록을 주지 않았으면 `options=None`,
   줬는데 비었으면 `options=[]`.
 - 매물 유형 `property_type` 도 소스가 유형을 주지 않으면 `null`(모름)이다 (`str | None`, 기본값 없음). 당근의 `salesTypeV3` 가 null 인 매물이 그 예다. 유형 글자로 매물을 가르는 코드(`startswith` 등)는 `None` 을 먼저 처리한다.

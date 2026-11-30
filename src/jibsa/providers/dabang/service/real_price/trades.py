@@ -136,7 +136,8 @@ def _real_price(row: DabangRealPriceHistoryModel, *, area_kind: AreaKind = 'none
     if trade_type is None:
         return None
     contract = row.contract_date
-    floor = row.format_floor if row.format_floor not in (None, '', 'null') else None
+    # 층을 모를 때의 표시 글자('-')도 null 로 낸다. 매물 `Listing.floor` 와 네이버 실거래 층이 같은 글자를 null 로 낸다 (2026-11-30 리뷰)
+    floor = row.format_floor if row.format_floor not in (None, '', '-', 'null') else None
     return DabangRealPrice(
         trade_type=trade_type,
         trade_date=contract_date(contract, '계약일'),

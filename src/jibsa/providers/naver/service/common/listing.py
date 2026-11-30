@@ -241,6 +241,7 @@ def article_info_to_listing(
         ),
         confirmed_date=read_date(info.verification_info.article_confirm_date, '매물 확인일') if info.verification_info else None,
         real_estate_type=info.real_estate_type,
+        has_center=center is not None,
         **group_fields(item.duplicated_article_info, trade_type),
     )
 
