@@ -57,8 +57,8 @@ ItemT = TypeVar('ItemT')
 # 목록 결과의 페이지 칸 (`Page`·`OptionalPage`). `emit` 이 이 여섯 칸을 맨 앞에, 목록 `items` 를 맨 끝에 세운다
 PAGE_FIELDS: tuple[str, ...] = ('total', 'total_approximate', 'returned', 'limit', 'has_more', 'next')
 SQUARE_METERS_PER_PYEONG: float = 3.305785
-# 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)')
-MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(([^()]*)\)$')
+# 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)'). 괄호 안에 한 겹의 괄호(중개사 글 '잔금(협의)')까지 받는다
+MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(((?:[^()]|\([^()]*\))*)\)$')
 MOVE_IN_NOW: str = '즉시입주'
 # 입주 문구 괄호 안에서 협의 가능으로 읽는 설명 (띄어쓰기를 지우고 견준다). 다른 설명은 그대로 붙인다 (`move_in_label`)
 MOVE_IN_NEGOTIABLE: str = '협의가능'
