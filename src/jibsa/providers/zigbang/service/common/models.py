@@ -11,13 +11,13 @@ from pydantic import (
 from jibsa.core.geo import MultiPolygon
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
-    AmountSet,
     Listing,
     ListingDetail,
-    Result,
     TradeType,
     with_floor_number,
 )
+from jibsa.core.numbers import AmountSet
+from jibsa.core.result import Result
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.api.models.request.common import (
     ZigbangFloorFilter,

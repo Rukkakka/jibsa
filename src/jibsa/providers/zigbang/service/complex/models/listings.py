@@ -6,10 +6,8 @@ from pydantic import (
     SerializeAsAny,
 )
 
-from jibsa.core.listing import (
-    Listing,
-    Page,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.result import Page
 
 from typing import (
     Annotated,

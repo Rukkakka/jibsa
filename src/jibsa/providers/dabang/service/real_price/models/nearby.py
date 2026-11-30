@@ -6,9 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.result import Result
 from jibsa.providers.dabang.service.common.models import DabangAreaPrice
 
 from typing import (

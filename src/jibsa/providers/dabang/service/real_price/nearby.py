@@ -1,7 +1,7 @@
 """평형대 평당가와 주변 단지 비교 (nearby-complexes)."""
 
 
-from jibsa.core.listing import normalize_address
+from jibsa.core.address import normalize_address
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     note,

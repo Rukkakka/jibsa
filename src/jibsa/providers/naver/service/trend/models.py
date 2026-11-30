@@ -6,10 +6,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    NumberRange,
-    Result,
-)
+from jibsa.core.numbers import NumberRange
+from jibsa.core.result import Result
 
 from typing import Annotated
 

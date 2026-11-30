@@ -8,9 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.result import Result
 from jibsa.providers.daangn.service.common.models import DaangnKbEstimatedPrices
 
 from typing import (

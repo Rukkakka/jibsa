@@ -2,11 +2,9 @@
 
 import logging
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import read_date
-from jibsa.core.listing import (
-    floor_text,
-    normalize_address,
-)
+from jibsa.core.listing import floor_text
 from jibsa.core.notes import note
 from jibsa.providers.daangn.api.client import DAANGN_WEB_URL, DaangnClient
 from jibsa.providers.daangn.api.models.request.real_price.region import (

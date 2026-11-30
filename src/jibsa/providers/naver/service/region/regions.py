@@ -1,6 +1,11 @@
 """시·도·시·군·구·읍·면·동 목록 (`list_regions`)."""
 
 
+from jibsa.core.address import (
+    CITY_NAMES_NOT_SIDO,
+    SIDO_OFFICIAL_NAMES,
+    normalize_address,
+)
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
@@ -10,11 +15,6 @@ from jibsa.core.korean import (
     is_district_code,
     particle,
     quoted,
-)
-from jibsa.core.listing import (
-    CITY_NAMES_NOT_SIDO,
-    SIDO_OFFICIAL_NAMES,
-    normalize_address,
 )
 from jibsa.core.notes import null_items_note
 from jibsa.providers.naver.api.client import NaverClient

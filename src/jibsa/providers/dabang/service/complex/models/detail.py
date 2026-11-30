@@ -8,11 +8,9 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    NumberRange,
-    Result,
-    with_floor_number,
-)
+from jibsa.core.listing import with_floor_number
+from jibsa.core.numbers import NumberRange
+from jibsa.core.result import Result
 from jibsa.providers.dabang.service.common.constants import SchoolLevel
 from jibsa.providers.dabang.service.common.models import (
     DabangAreaPrice,

@@ -9,10 +9,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Result,
-)
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Result
 from jibsa.providers.naver.service.common.constants import (
     ASKING_RANGES_DESCRIPTION,
 )

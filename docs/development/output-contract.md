@@ -2,7 +2,7 @@
 
 jibsa 는 LLM 에이전트가 셸로 호출하는 도구라, CLI 의 출력 형식이 곧 공개 API 다.
 여기 적힌 규칙을 바꾸는 변경은 `docs/common.md`와 해당 소스 CLI 문서의 출력 규칙·사용 지침도 함께 고친다.
-구현은 `cli/output.py`, `cli/app.py` 의 `run()`, `core/listing.py`, `core/notes.py`(`notes` 안내 문구), `core/dates.py`(날짜 읽기).
+구현은 `cli/common/output.py`, `cli/app.py` 의 `run()`, `cli/usage.py`(사용법 오류 힌트), `cli/common/options.py`(옵션 값 검사), `core/result.py`(결과 틀), `core/listing.py`(`Listing`), `core/numbers.py`(금액·숫자), `core/notes.py`(`notes` 안내 문구), `core/dates.py`(날짜 읽기).
 
 ## stdout / stderr
 
@@ -33,7 +33,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 
 - `notes` 는 안내 문장 목록이고 안내가 없어도 `[]` 로 늘 있다. 종류 태그와 만드는 법은 [매물 출력](#매물-출력)에 있다.
 - **상세 결과**(한 건, 페이지 없음)의 `result` 는 결과 모델 칸 그대로다.
-- **목록 결과**의 `result` 는 `core.listing.Page[원소]` 를 물려받은 모델이다 (소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`). 모델은 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items` 를 따로 선언하지 않고 부모가 선언한 것을 쓴다. 원소가 `SerializeAsAny[...]` 로 선언된 목록은 타입 인자로 그대로 준다 (`Page[SerializeAsAny[Listing]]`. 빠지면 하위 모델 칸이 출력에서 조용히 빠진다). 하위 모델이 자기 `model_serializer` 를 두면 부모의 것을 대체하므로 칸 순서는 모델이 아니라 `emit` 이 맞춘다: **페이지 칸 여섯 → 그 명령의 다른 칸(`head` 포함) → `items` 맨 끝**. `emit` 은 여섯 칸과 `items` 를 모두 가진 dict 만 페이지로 보므로, dict 로 만든 안쪽 페이지도 여섯 칸을 다 채운다 (`core.listing.PAGE_FIELDS`). 목록 칸 이름은 `items` 하나다 (`listings`·`complexes`·`trades` 같은 이름은 쓰지 않는다).
+- **목록 결과**의 `result` 는 `core.result.Page[원소]` 를 물려받은 모델이다 (소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`). 모델은 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items` 를 따로 선언하지 않고 부모가 선언한 것을 쓴다. 원소가 `SerializeAsAny[...]` 로 선언된 목록은 타입 인자로 그대로 준다 (`Page[SerializeAsAny[Listing]]`. 빠지면 하위 모델 칸이 출력에서 조용히 빠진다). 하위 모델이 자기 `model_serializer` 를 두면 부모의 것을 대체하므로 칸 순서는 모델이 아니라 `emit` 이 맞춘다: **페이지 칸 여섯 → 그 명령의 다른 칸(`head` 포함) → `items` 맨 끝**. `emit` 은 여섯 칸과 `items` 를 모두 가진 dict 만 페이지로 보므로, dict 로 만든 안쪽 페이지도 여섯 칸을 다 채운다 (`core.result.PAGE_FIELDS`). 목록 칸 이름은 `items` 하나다 (`listings`·`complexes`·`trades` 같은 이름은 쓰지 않는다).
 - 결과 안에 목록이 또 있으면(당근 통근 검색의 역마다 매물, 네이버 `school --complexes` 의 `assigned_complexes`, 직방·다방·당근 `search locations` 의 칸마다) 그 자리에 같은 작은 틀(페이지 칸 여섯 + `items`)을 둔다. 주 목록이 아닌 보조 목록(직방 `catalog` 의 `public_prices`, 네이버 `real-price` 의 `price_per_pyeong_trades`·`nearby_trades`, 상세 결과의 `pyeongs`·`schools` 등)은 이름과 모양을 그대로 둔다.
 
 | 칸 | 뜻 |
@@ -116,7 +116,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 
 - 넓은 지역 안내(직방 `wide_area_note` 등), 거래 유형을 좁힌 안내(`infer_trade_types`), 조건에 맞는 매물이 `limit` 보다 많아 일부만 돌려준다는 안내(`core.notes.limit_notes`)는 `emit(..., notes=...)` 로 `notes` 에 붙인다 (없으면 `[]`). 안내는 짧게 쓴다 (매번 나오는 안내는 출력 토큰을 늘린다). 예전의 `notice`(원 사이트에서 확인하라는 같은 문장)는 매 응답 토큰만 늘려 뺐다. 그 안내는 `docs/llm.md` 에 있다.
 - 안내마다 앞에 종류 태그를 붙인다 (`core.notes.note`, `NoteKind`): `[일부]` 더 받을 결과가 있다, `[범위]` 찾은 범위가 요청과 다르다, `[제외]` 받은 것 중 뺀 매물·후보가 있다, `[모호]` 같은 이름 중 하나를 골랐다, `[거래]` 거래 유형을 짐작해 좁혔다, `[실패]` 덤 조회가 실패했거나 대체 경로로 찾았다, `[참고]` 그 밖. 새 안내는 만드는 자리에서 `note(종류, 문장)` 으로 만든다. 태그 없이 둔 안내는 `emit` 이 `[참고]` 를 붙이고(`tagged_notes`), 같은 안내가 두 번이면 하나만 남긴다. 태그는 `[실패]` 처럼 LLM 이 문장을 다 읽지 않고도 사용자에게 알릴지 가르는 데 쓴다.
-- `[제외]` 중 응답의 객체 목록 안에 빈 항목(null)이 섞여 와서 빼고 읽었다는 안내는 `core.notes.null_items_note` 로 만든다. 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 그런 응답을 고장으로 알리고, 그 목록으로 계산한 값은 `null`(모름)이다. 계산에 쓰지 않고 보여 주기만 하는 목록처럼 자리별 안내가 없는 곳은 `emit` 이 명령 전체의 뺀 수 합(`core.schema.null_item_tally`)으로 공통 안내(`core.notes.null_items_total_note`, 어느 목록인지는 말하지 않는다)를 `notes` 끝에 붙인다. 결과에 `null_items_note` 가 이미 있으면 붙이지 않고, 끝말은 같아 매일 API 감시가 알린다. `handle_errors` 가 명령 시작에 집계를 0 으로 돌리고 소스를 `emit` 에 넘긴다. 파이썬에서 부르는 정문(`jibsa.providers.<source>`) 함수는 `core.listing.with_notes` 가 부를 때마다 집계를 0 으로 돌리고 같은 규칙(`collected_notes`)으로 결과 `notes` 끝에 붙인다. 어디서 뺀 수를 보고 무엇을 null 로 두는지의 규칙은 [모듈 구성](provider-conventions.md#모듈-구성)에 있다.
+- `[제외]` 중 응답의 객체 목록 안에 빈 항목(null)이 섞여 와서 빼고 읽었다는 안내는 `core.notes.null_items_note` 로 만든다. 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 그런 응답을 고장으로 알리고, 그 목록으로 계산한 값은 `null`(모름)이다. 계산에 쓰지 않고 보여 주기만 하는 목록처럼 자리별 안내가 없는 곳은 `emit` 이 명령 전체의 뺀 수 합(`core.schema.null_item_tally`)으로 공통 안내(`core.notes.null_items_total_note`, 어느 목록인지는 말하지 않는다)를 `notes` 끝에 붙인다. 결과에 `null_items_note` 가 이미 있으면 붙이지 않고, 끝말은 같아 매일 API 감시가 알린다. `handle_errors` 가 명령 시작에 집계를 0 으로 돌리고 소스를 `emit` 에 넘긴다. 파이썬에서 부르는 정문(`jibsa.providers.<source>`) 함수는 `core.result.with_notes` 가 부를 때마다 집계를 0 으로 돌리고 같은 규칙(`collected_notes`)으로 결과 `notes` 끝에 붙인다. 어디서 뺀 수를 보고 무엇을 null 로 두는지의 규칙은 [모듈 구성](provider-conventions.md#모듈-구성)에 있다.
 - 출력 날짜 칸을 날짜로 읽지 못해 `null` 로 낸 것은 `emit` 이 못 읽은 날짜 안내(`unread_date_notes`)를 칸마다 한 줄로 `notes` 끝에 붙인다. `read_date` 가 명령 안에서 못 읽은 글자를 모으고, `handle_errors` 가 명령 시작에 비운다 (`null_item_tally` 와 같은 방식, 정문 함수는 `with_notes` 가 비우고 결과 `notes` 에 붙인다). 규칙은 [금액·단위](#금액단위)의 날짜 규칙에 있다.
 - 찾을 때마다 같은 안내 중 거의 모든 세션이 부르는 매물 검색의 것(직방·당근 원룸 종류의 한계)은 `notes` 에 붙이지 않고 `docs/llm.md` 에 둔다. 드물게 부르는 명령의 같은 안내(당근 단지 목록의 `recent_trades`·후기 안내, `complex_list_notes`)는 `notes` 에 둔다. 가이드는 모든 세션이 읽어, 그 명령을 쓰지 않는 세션까지 토큰을 쓴다.
 - 출력에 1억(`10000` 만원) 이상 `*_manwon` 값이 있으면 `emit` 이 그 값으로 만든 억 환산 예시(`manwon_note`)를 `notes` 끝에 붙인다. 가이드의 환산 규칙만으로는 에이전트가 큰 금액의 자리를 틀려(440000 → 4억 4,000만) 숫자 옆에 정답을 둔다. `--fields` 로 고른 뒤의 값으로 만든다.
@@ -125,7 +125,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   안내 앞에 붙인다. 만원 숫자만 보면 월세로 읽기 쉬워서다.
 - `emit` 은 결과 모델이나 dict 만 받는다. 리스트를 직접 내보내지 않고 목록은 `Page` 결과의 `items` 로 만든다 ([결과 틀](#결과-틀)).
 - 매물·단지 검색 결과의 찾은 위치는 `result` 안의 `region` 객체(페이지 칸 바로 뒤)이고 안의 칸은 네 소스가 맞다: 직방·네이버·다방은 `name`·`address`·`lat`·`lng`·`legal_division_code`(다방은 앞에 찾은 위치 종류 `kind`(`dong`·`station`·`university`·`point`)가 더 있다), 당근은 `name`(가장 작은 단위 이름)·`sido`·`sigungu`·`dong`·`region_id`다. 직방 지역 화면(`region-info`·`region-trades`·`region-ranking`)의 `region` 은 `name`·`level`·`address`·`legal_division_code` 로 따로다. 옆 키(직방·네이버 `boundary`·`radius_km`, 다방 `scope`, 당근 지도 화면 범위면 `zoom`·`width_km`·`height_km`)는 사이트마다 찾는 방식이 달라 맞추지 않는다. 옛 '맞추지 않는다' 결정을 `region` 객체 안에 한해 2026-11-25 에 바꿨다 (사용자 결정). 2026-10-31 에이전트 검증(6회)에서 옆 키 차이로 틀린 일은 없었고, 에이전트는 범위를 `[범위]` 안내로 읽었다.
-- 이어 받을 수 있는 검색은 서비스 결과의 `next_position`(출력하지 않음)을 CLI 가 `jibsa.cli.paging.encode_next` 로 감싸 `emit(..., next_token=...)` 으로 `result` 의 `next` 에 넣는다 (이어 받을 수 없으면 `next` 는 `null`). 이어 받기 표에는 명령·지역·조건과 소스가 이어 받을 위치(핀 순서·커서·지역마다 offset)를 담고, 소스에 따라 찾은 지역도 담아 이어 받을 때 지역을 다시 찾지 않는다. 표는 `<state_dir>/next/<번호>.json` 에 하루 동안 두고 `next` 에는 표 내용으로 만든 10자 번호만 준다 (표를 값에 담으면 500~600자라 에이전트가 베껴 쓰는 데 토큰이 들고 틀리기 쉽다). `--next` 는 `decode_next` 가 표를 읽어 명령·조건이 다르면 다른 옵션을 `message` 에 적어 `INVALID_ARGUMENT` 로 막고, 표가 없거나(하루 지남·다른 컴퓨터) 표를 만든 jibsa 버전(`jibsa --version` 한 줄)이 다르면 처음부터 다시 찾으라고 알린다. 업데이트로 옵션이 없어지거나 위치의 꼴이 바뀌면 옛 표를 조건 비교·소스가 읽지 못해서다. 둘 다 명령의 `handle_errors` 밖에서 부르므로 사용법 오류(`HintedBadParameter`)로만 끝낸다. `--limit`·`--details`·`--fields`·`--pretty` 는 이어 받는 동안 바꿀 수 있다 (`RESUMABLE_PARAMS`).
+- 이어 받을 수 있는 검색은 서비스 결과의 `next_position`(출력하지 않음)을 CLI 가 `jibsa.cli.common.paging.encode_next` 로 감싸 `emit(..., next_token=...)` 으로 `result` 의 `next` 에 넣는다 (이어 받을 수 없으면 `next` 는 `null`). 이어 받기 표에는 명령·지역·조건과 소스가 이어 받을 위치(핀 순서·커서·지역마다 offset)를 담고, 소스에 따라 찾은 지역도 담아 이어 받을 때 지역을 다시 찾지 않는다. 표는 `<state_dir>/next/<번호>.json` 에 하루 동안 두고 `next` 에는 표 내용으로 만든 10자 번호만 준다 (표를 값에 담으면 500~600자라 에이전트가 베껴 쓰는 데 토큰이 들고 틀리기 쉽다). `--next` 는 `decode_next` 가 표를 읽어 명령·조건이 다르면 다른 옵션을 `message` 에 적어 `INVALID_ARGUMENT` 로 막고, 표가 없거나(하루 지남·다른 컴퓨터) 표를 만든 jibsa 버전(`jibsa --version` 한 줄)이 다르면 처음부터 다시 찾으라고 알린다. 업데이트로 옵션이 없어지거나 위치의 꼴이 바뀌면 옛 표를 조건 비교·소스가 읽지 못해서다. 둘 다 명령의 `handle_errors` 밖에서 부르므로 사용법 오류(`HintedBadParameter`)로만 끝낸다. `--limit`·`--details`·`--fields`·`--pretty` 는 이어 받는 동안 바꿀 수 있다 (`RESUMABLE_PARAMS`).
 - 좌표(`lat`·`lng`)는 `emit` 이 소수 일곱째 자리로 반올림한다 (원본의 부동소수점 찌꺼기 `127.04934499999999` 를 지운다). 소수점 아래가 없는 실수는 정수로 쓴다 (`1000.0` → `1000`, `_tidy_numbers`). 매물마다 금액·면적에 붙는 `.0` 이 토큰만 쓴다.
 - 매물 목록 명령은 `FieldsOption`(`--fields`)을 받아 `emit(..., fields=...)` 로 넘긴다. `emit` 은 `result.items` 의 매물(통근 검색은 역마다의 `items`)에서 고른 필드와 `ALWAYS_FIELDS`(다음 명령에 넘길 `id`, 네이버 중복 묶음의 `realtor_count`·`asking_range`, 직방 아파트 묶음의 `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count`·`listing_kind`, 직방 상가 공실 묶음의 `vacant_section`)만 남긴다. 필드 이름은 `Listing` 과 하위 모델의 필드(`listing_field_names`)로 옵션을 읽을 때 검증해, 틀린 이름이 빠진 키(해당 없음)로 읽히지 않게 한다. 한 명령도 모드(동·역·단지·`--details`)마다 매물 모델이 달라 이 검증은 모든 명령의 필드로 보므로, 결과의 매물 모델에 없는 필드를 골랐으면 `emit` 이 `missing_fields_note` 로 `notes` 에 이 명령의 매물 필드를 알린다. 매물 목록을 내는 새 명령도 이 옵션을 단다.
 
@@ -150,7 +150,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 
 - 금액 필드는 전부 **만원**이고 이름이 `_manwon` 으로 끝난다.
 - 금액(가격·보증금·월세·관리비·할인·중개보수·시세·평균·변동액 등 돈인 값)은 반올림·버림·올림 없이 **원 단위까지** 낸다.
-  만원 필드는 소수로 원까지 남긴다 (375,700원 → `37.57`, 2,500원 → `0.25`). 원 단위 원본은 `won_to_manwon`(`core/listing.py`)으로
+  만원 필드는 소수로 원까지 남긴다 (375,700원 → `37.57`, 2,500원 → `0.25`). 원 단위 원본은 `won_to_manwon`(`core/numbers.py`)으로
   바꾼다. 만원 소수 넷째 자리가 1원이라 1원 아래만 반올림해 부동소수점 찌꺼기를 지운다. jibsa 가 계산하는 평균·변동액도 같다.
   - 사이트 웹 화면이 줄여 보여 줘도(직방 목록 카드의 관리비는 0.1만원 아래를 버린다) jibsa 는 실제 금액을 낸다. 돈은 10원 단위라도
     틀린 숫자를 사실처럼 보여 주면 안 된다. 웹과 같은 금액을 더 자세히 쓰는 것이라 사이트가 보여 주는 사실과 어긋나지 않으며,
@@ -229,7 +229,7 @@ jibsa 는 **찾기까지만** 한다. 원 사이트를 대신하게 되는 정�
 ### 규칙
 
 1. **거래별로 묶는 객체의 키는 용어집의 영어 거래 낱말이다**: `{"sale": …, "jeonse": …, "wolse": …, "short_term": …, "yeonse": …}`. 직방 평형 시세 추이의 탭 묶음만 `"jeonse_wolse"` 키를 쓴다. 매물 `trade_type` 값과 `--trade` 입력은 한국어 그대로라 `sale`=매매, `jeonse`=전세, `wolse`=월세, `short_term`=단기임대, `yeonse`=연세, `jeonse_wolse`=전월세 로 잇는다. 거래가 여럿인 값은 칸 이름에 거래를 넣지 않고(`sale_count`·`jeonse_count` 가 아니라 `trade_counts.sale`) 이 객체로 묶는다. 그 거래의 매물이 없어 해당 없으면 그 거래 키가 없고, 모든 거래가 없으면 `{}`(비어 있음)이다. 값을 모르면 키는 두고 `null`(모름)이다. 거래 값 안의 칸을 모두 모르면 그 거래 값이 `null` 이고, 안쪽만 `null` 인 객체(`{"jeonse": {"deposit_manwon": null}}`)로 내지 않는다. 한 거래 안에서 일부 칸만 모르면 객체를 두고 그 칸만 `null` 이다 (2026-11-25 사용자 결정). 다방 최근 실거래(`latest_trades`)는 다방이 거래가 없는 것과 받지 못한 것을 가르지 않아 `sale`·`jeonse` 키를 늘 두고 둘 다 `null`(모름)로 낸다.
-   - 코드의 속성 이름이 곧 출력 키다 (`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`·`jeonse_wolse`). 출력할 때 한국어로 바꾸는 단계는 없다. 한국어 거래 이름(매물 값·`--trade` 입력)에서 출력 키를 만들 때는 `core.listing.TRADE_KEY_BY_NAME`(한국어 이름 → 키) 한 곳을 쓰고, 소스마다 따로 짝을 만들지 않는다.
+   - 코드의 속성 이름이 곧 출력 키다 (`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`·`jeonse_wolse`). 출력할 때 한국어로 바꾸는 단계는 없다. 한국어 거래 이름(매물 값·`--trade` 입력)에서 출력 키를 만들 때는 `core.numbers.TRADE_KEY_BY_NAME`(한국어 이름 → 키) 한 곳을 쓰고, 소스마다 따로 짝을 만들지 않는다.
    - 낱말 기준: 외국에도 있는 거래는 영어 뜻(`sale`·`short_term`), 한국에만 있는 임대 제도는 소리대로(`jeonse`·`wolse`·`yeonse`·`jeonse_wolse`)다 (2026-11-25 사용자 결정).
    - 다방 `price-trend` 의 `trade_ranges.<거래>` 안 기간 키도 jibsa 가 정한 키라 영어다 (`one_year`·`three_years`). 입력 옵션 `--period 1년` 과는 별개다.
    - **한국어 키로 두는 예외 (2026-11-25 사용자 결정).** 사이트가 보내는 이름표를 그대로 키로 쓰는 칸이다: 다방 `neighborhood` 의 `schools`·`amenities`·`transport`·`safety`(예 `{"생활편의시설": {"편의점": 204}}`)와 `ranks[].counts`, 네이버 `listing` 의 `bus_routes`(예 `{"간선": ["146", "341"]}`). 거래 키는 여섯 개로 정해져 있고 영어 낱말도 용어집에 있지만, 이 칸들은 사이트가 그때 보내는 종류 이름을 그대로 키로 써서 어떤 이름이 올지 미리 다 알 수 없다. 영어로 바꾸려면 사이트에 없는 대응 표를 jibsa 가 지어야 하고, 사이트가 새 이름을 더하면 표에 없는 이름이 한국어로 섞이거나 빠진다. 다방 `neighborhood` 의 `schools` 안 `학원` 키는 다방이 이름 없이 따로 주는 칸이라 jibsa 가 붙이는 키지만, 같은 객체의 다른 키(`초등학교` 등)가 다방 이름표라 한 객체 안에서 두 말이 섞이지 않게 한국어로 둔다. 코드에도 같은 이유를 주석으로 남겼다 (`providers/dabang/service/neighborhood/info.py`, `providers/naver/service/listing/nearby.py`).
@@ -244,7 +244,7 @@ jibsa 는 **찾기까지만** 한다. 원 사이트를 대신하게 되는 정�
 
 | 개념 | 낱말 | 없애는 이름 |
 | --- | --- | --- |
-| 매매 / 전세 / 월세 / 단기임대 / 연세 / 전월세 (칸 이름·코드 속성) | `sale` / `jeonse` / `wolse` / `short_term` / `yeonse` / `jeonse_wolse` — 외국에도 있는 거래는 영어 뜻, 한국에만 있는 임대 제도는 소리대로 (2026-11-25 사용자 결정). 칸 이름·코드 속성·거래별 묶음 키가 모두 이 낱말이다. 한국어 이름 → 키 짝은 `core.listing.TRADE_KEY_BY_NAME` 한 곳 | `lease`, `monthly`(월세 뜻), `rent`(월세 거래 뜻), `short_lease` |
+| 매매 / 전세 / 월세 / 단기임대 / 연세 / 전월세 (칸 이름·코드 속성) | `sale` / `jeonse` / `wolse` / `short_term` / `yeonse` / `jeonse_wolse` — 외국에도 있는 거래는 영어 뜻, 한국에만 있는 임대 제도는 소리대로 (2026-11-25 사용자 결정). 칸 이름·코드 속성·거래별 묶음 키가 모두 이 낱말이다. 한국어 이름 → 키 짝은 `core.numbers.TRADE_KEY_BY_NAME` 한 곳 | `lease`, `monthly`(월세 뜻), `rent`(월세 거래 뜻), `short_lease` |
 | 분양 | `presale` (`presale_id`, `presale_price_manwon`, `presale_household_count`) | 다방의 분양 뜻 `sale` (`sale_id` 등). 명령 이름 `sale` 은 그대로 |
 | 매물 | `listing` (`listing_count`, `listing_counts`) | `article` |
 | 실거래 | `trade` (결정 4) | `transaction`, `contract_date`, `deal` |

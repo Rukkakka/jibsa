@@ -7,15 +7,13 @@ from jibsa.core.dates import (
     read_date,
 )
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import (
-    floor_text,
-    rescale,
-)
+from jibsa.core.listing import floor_text
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
+from jibsa.core.numbers import rescale
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.real_price import (
     ZigbangDanjisRoomTypesRtPricesRequestParameterModel,

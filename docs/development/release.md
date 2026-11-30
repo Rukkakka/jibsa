@@ -5,7 +5,7 @@
 ## 버전은 `pyproject.toml` 한 곳에
 
 버전은 `pyproject.toml` 의 `version` 에만 적는다. `jibsa --version` 은 설치 메타데이터에서 읽으므로
-(`cli/app.py` 의 `version_text()`) 코드나 문서에 버전 문자열을 복사하지 않는다.
+(`cli/common/version.py` 의 `version_text()`) 코드나 문서에 버전 문자열을 복사하지 않는다.
 
 사용자는 PyPI 에서 릴리스한 버전을 설치하거나(`uv tool install jibsa`, 기본), `git+https://github.com/Rukkakka/jibsa`
 로 `main` 의 최신 커밋을 설치한다. git 주소 설치는 릴리스 사이의 커밋도 버전이 같아 `jibsa --version` 이 설치한

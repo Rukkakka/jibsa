@@ -1,7 +1,7 @@
 """동 안 학교·유치원·어린이집 목록 (search schools)."""
 
 
-from jibsa.core.listing import normalize_address
+from jibsa.core.address import normalize_address
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import (
     REGION_INFO_PAGE_LIMIT,

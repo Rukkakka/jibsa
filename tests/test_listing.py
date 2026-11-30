@@ -15,15 +15,17 @@ from jibsa.core.dates import (
 from jibsa.core.listing import (
     Listing,
     ListingDetail,
-    Result,
     move_in_label,
-    with_notes,
 )
 from jibsa.core.notes import (
     NULL_ITEMS_PHRASE,
     lookup_failure_note,
 )
 from jibsa.core.ratelimit import RateLimitedError
+from jibsa.core.result import (
+    Result,
+    with_notes,
+)
 from jibsa.core.schema import (
     add_null_item_tally,
     reset_null_item_tally,
@@ -205,8 +207,8 @@ def test_limit_notes_only_when_more_than_returned() -> None:
 
 
 def test_limit_notes_without_total_follows_has_more() -> None:
-    from jibsa.core.listing import Page
     from jibsa.core.notes import limit_notes
+    from jibsa.core.result import Page
 
     [note] = limit_notes(None, 10, 10, max_limit=120, narrow='조건·지역', inspected=10, has_more=True)
     assert note.startswith('[일부] 전체 수는 셀 수 없었고, ')
@@ -218,7 +220,10 @@ def test_limit_notes_without_total_follows_has_more() -> None:
 
 
 def test_amount_set_dumps_only_given_fields() -> None:
-    from jibsa.core.listing import AmountRange, AmountSet
+    from jibsa.core.numbers import (
+        AmountRange,
+        AmountSet,
+    )
 
     assert AmountSet(price_manwon=None).model_dump(mode='json') == {'price_manwon': None}
     assert AmountSet().model_dump(mode='json') == {}

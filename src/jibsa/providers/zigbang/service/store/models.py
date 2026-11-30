@@ -10,8 +10,8 @@ from pydantic import (
 from jibsa.core.listing import (
     Listing,
     ListingDetail,
-    Page,
 )
+from jibsa.core.result import Page
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.api.models.request.store import ZigbangStoreSalesType
 from jibsa.providers.zigbang.service.common.models import (

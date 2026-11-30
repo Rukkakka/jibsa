@@ -6,9 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.result import Result
 from jibsa.providers.naver.service.common.models import NaverMarketBand
 
 from typing import Annotated

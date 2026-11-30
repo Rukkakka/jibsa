@@ -1,6 +1,6 @@
 """네이버 service 공통 상수: 여러 기능이 쓰는 거래·유형 코드표, 정렬·한도, 안내 문구, 모델 설명 글."""
 
-from jibsa.core.http import OPTIONAL_LOOKUP_BASE_ERRORS
+from jibsa.core.http.errors import OPTIONAL_LOOKUP_BASE_ERRORS
 from jibsa.core.ratelimit import ServerWaitError
 from jibsa.providers.naver.api.client import NAVER_WEB_URL
 from jibsa.providers.naver.api.models.request.common import (

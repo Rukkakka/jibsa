@@ -7,11 +7,9 @@ from pydantic import (
     SerializeAsAny,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Listing,
-    Page,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Page
 from jibsa.core.schema import RequestModel
 from jibsa.providers.naver.service.common.constants import (
     BADGES_DESCRIPTION,

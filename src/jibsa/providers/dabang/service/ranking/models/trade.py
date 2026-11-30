@@ -6,7 +6,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import OptionalPage
+from jibsa.core.result import OptionalPage
 
 from typing import (
     Annotated,

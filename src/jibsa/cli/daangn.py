@@ -8,30 +8,30 @@ from contextlib import contextmanager
 
 import typer
 
-from jibsa.cli.options import (
+from jibsa.cli.common.options import (
+    ChangedUsage,
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
+    HintedBadParameter,
     PrettyOption,
     PriceMaxOption,
     PriceMinOption,
     RentMaxOption,
     RentMinOption,
-)
-from jibsa.cli.output import (
-    ChangedUsage,
-    HintedBadParameter,
     UsageHints,
     csv_parts,
-    emit,
-    handle_errors,
     infer_trade_types,
     require_finite,
     require_korea,
     split_csv,
     validate_ranges,
 )
-from jibsa.cli.paging import (
+from jibsa.cli.common.output import (
+    emit,
+    handle_errors,
+)
+from jibsa.cli.common.paging import (
     NextOption,
     decode_next,
     encode_next,
@@ -44,16 +44,14 @@ from jibsa.core.korean import (
     particle,
     quoted,
 )
-from jibsa.core.listing import (
-    Listing,
-    Page,
-)
+from jibsa.core.listing import Listing
 from jibsa.core.notes import (
     UPDATE_NEEDED,
     note,
     null_items_note,
 )
 from jibsa.core.ratelimit import RateLimitedError
+from jibsa.core.result import Page
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.service.common.constants import (
     BUILDING_APPROVAL_FILTER_BY_LABEL,
@@ -478,7 +476,7 @@ REDEVELOPMENT_HINT: str = (
 MONTH_PATTERN: re.Pattern[str] = re.compile(r'\d{4}-(0[1-9]|1[0-2])')
 # 동·구를 받는 명령(지역 실거래·후기·단지 목록)의 지역 인자
 REGION_ARGUMENT_HELP: str = "동 이름(예: '역삼동') 또는 구 이름(예: '강남구', '수원시 장안구'). 같은 이름이 여러 곳이면 '강남구 신사동' 처럼 구·시·도를 붙인다"
-# 예전 문서(0.12.0 까지)대로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.app.changed_usage_hint, #192). 없앤 명령은
+# 예전 문서(0.12.0 까지)대로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint, #192). 없앤 명령은
 # 그룹 경로 뒤에 그 이름을 붙여 찾는다. preschools 는 뺀 옵션을 줬을 때만 알리고, 지역·역 이름(띄어 써도)은 단지 ID
 # 검사(`complex_id_value`)가 알린다
 CHANGED_USAGE: dict[str, ChangedUsage] = {
@@ -1898,7 +1896,7 @@ def popular_listings_command(
 
     예: jibsa daangn popular-listings 역삼동 -t 원룸
     """
-    # 하나만 받지만 목록으로 받는다. 한 값 옵션을 두 번 주면 공통 층 `repeated_option`(cli/app.py)이 요청 전에 막지만 list 옵션은
+    # 하나만 받지만 목록으로 받는다. 한 값 옵션을 두 번 주면 공통 층 `repeated_option`(cli/usage.py)이 요청 전에 막지만 list 옵션은
     # 세지 않아, 두 개 이상이 이 함수까지 와 아래 전용 문구로 알릴 수 있다 (2026-11-12 리뷰, 2026-11-20 고침. 당근의 다른 명령 -t 는 반복을 받는다)
     property_types = split_csv(property_type, POPULAR_PROPERTY_TYPES, '--type')
     if len(property_types) > 1:

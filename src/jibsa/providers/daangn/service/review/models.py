@@ -8,9 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Result,
-)
+from jibsa.core.result import Result
 from jibsa.providers.daangn.service.region.models.area import DaangnRealsaleRegion
 
 from typing import (

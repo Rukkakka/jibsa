@@ -1,7 +1,7 @@
 """소스 전체(여러 기능)가 같이 쓰는 다방 상수·코드표·선택지 별칭."""
 import re
 
-from jibsa.core.http import OPTIONAL_LOOKUP_BASE_ERRORS
+from jibsa.core.http.errors import OPTIONAL_LOOKUP_BASE_ERRORS
 from jibsa.core.listing import (
     Source,
     TradeType,

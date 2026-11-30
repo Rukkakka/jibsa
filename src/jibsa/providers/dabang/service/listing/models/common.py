@@ -9,10 +9,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Listing,
-    OptionalPage,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.api.models.request.common import DabangBboxModel
 from jibsa.providers.dabang.service.common.models import (
     DabangPlace,

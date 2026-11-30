@@ -6,10 +6,8 @@ from pydantic import (
     SerializeAsAny,
 )
 
-from jibsa.core.listing import (
-    Listing,
-    OptionalPage,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.service.common.models import (
     DabangListing,
     DabangPlace,

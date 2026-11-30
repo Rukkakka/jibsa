@@ -12,7 +12,7 @@
 
 - 주석, docstring 본문, 에러 `message`/`hint`, CLI 도움말은 **한국어**로 쓴다.
 - docstring 섹션 이름(`Args`, `Returns`, `Raises`, `Attributes`, `Example`)은 Google 스타일 영어 그대로.
-- `core/http.py` 처럼 영어로 쓰인 docstring 은 그대로 두어도 된다. 한 docstring 안에서 섞는 것도 허용한다
+- `core/http/` 처럼 영어로 쓰인 docstring 은 그대로 두어도 된다. 한 docstring 안에서 섞는 것도 허용한다
   (재시도 문단은 영어, 소스 특이사항은 한국어 — client 메서드 참고).
 - 문구에서 변수 뒤에 조사를 붙일 때, 지역·역·단지 이름처럼 끝 글자가 바뀌는 한글 이름은 `jibsa.core.korean` 의
   `particle`·`quoted` 로 고른다 (`'가락동' 과`, `'강남구' 와`). 숫자·ID·옵션 값·영어 필드 이름은 읽는 법에 따라 받침이
@@ -42,7 +42,7 @@ message=f"'{query}' 에 해당하는 지역을 찾지 못했습니다"
 - 프로젝트 import 는 ruff(isort)가 모듈 이름순으로 정렬한다. `jibsa.core.*` → `jibsa.providers.<source>.api.*`
   (`client` → `models.request.*` → `models.response.*`) → `jibsa.providers.<source>.service.*` 도 이름순이다 (`constants` 가 `models` 보다 앞이다). 의존 방향은 이름순이 아니라 [service 모듈을 나누는 기준](provider-conventions.md#service-모듈을-나누는-기준) 3 이 정한다.
 - 절대 import (`from jibsa...`) 를 쓴다. 패키지 `__init__.py` 의 re-export 만 상대 import (`from .client import ...`).
-- 순환 import 를 피하려고 함수 안에서 import 할 때는 이유를 주석으로 남긴다 (`RateLimiter.on_rate_limited` 참고).
+- 순환 import 를 피하려고 함수 안에서 import 할 때는 이유를 주석으로 남긴다.
 
 ```python
 from collections.abc import Callable
@@ -54,7 +54,7 @@ from httpx import (
 )
 from pydantic import Field
 
-from jibsa.core.http import (
+from jibsa.core.http.client import (
     BaseHTTPClient,
     create_base_url,
 )

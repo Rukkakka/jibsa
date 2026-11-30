@@ -7,9 +7,9 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
-    Result,
     TradeType,
 )
+from jibsa.core.result import Result
 from jibsa.core.schema import RequestModel
 from jibsa.providers.dabang.service.common.constants import (
     APARTMENT_TYPE,

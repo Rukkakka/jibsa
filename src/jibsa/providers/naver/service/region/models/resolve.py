@@ -2,7 +2,7 @@
 
 from pydantic import Field
 
-from jibsa.core.listing import Result
+from jibsa.core.result import Result
 
 from typing import Annotated
 

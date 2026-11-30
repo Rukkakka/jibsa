@@ -7,9 +7,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    Page,
-)
+from jibsa.core.result import Page
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangRegion,

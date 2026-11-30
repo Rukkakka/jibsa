@@ -8,11 +8,11 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
+from jibsa.core.numbers import (
     AmountRange,
     NumberRange,
-    Result,
 )
+from jibsa.core.result import Result
 from jibsa.providers.zigbang.service.common.models import ZigbangEstimatedPrice
 from jibsa.providers.zigbang.service.complex.constants import (
     APT_ONLY_COMPLEX_FIELDS,

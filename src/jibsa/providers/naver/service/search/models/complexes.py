@@ -6,10 +6,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Page,
-)
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Page
 from jibsa.providers.naver.service.common.constants import (
     ASKING_RANGES_DESCRIPTION,
 )

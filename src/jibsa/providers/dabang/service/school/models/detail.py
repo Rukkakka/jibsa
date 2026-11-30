@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Result
+from jibsa.core.result import Result
 from jibsa.providers.dabang.service.common.constants import SchoolLevel
 from jibsa.providers.dabang.service.school.constants import (
     ChildcareLevel,

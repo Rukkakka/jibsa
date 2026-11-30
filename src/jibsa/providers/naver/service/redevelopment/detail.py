@@ -1,10 +1,8 @@
 """재개발 구역 정보 (redevelopment)."""
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import (
-    TRADE_KEY_BY_NAME,
-    normalize_address,
-)
+from jibsa.core.numbers import TRADE_KEY_BY_NAME
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.redevelopment.detail import (
     NaverComplexRedevelopmentAreaArticleStatsV1RequestParameterModel,

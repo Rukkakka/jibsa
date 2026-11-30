@@ -8,10 +8,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Result,
-)
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Result
 from jibsa.providers.zigbang.service.complex.constants import (
     ZigbangPriceTrendPeriod,
     ZigbangPyeongTrendTrade,

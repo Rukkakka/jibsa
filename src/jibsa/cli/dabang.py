@@ -6,7 +6,7 @@ from functools import partial
 
 import typer
 
-from jibsa.cli.options import (
+from jibsa.cli.common.options import (
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
@@ -15,12 +15,8 @@ from jibsa.cli.options import (
     PriceMinOption,
     RentMaxOption,
     RentMinOption,
-)
-from jibsa.cli.output import (
     UsageHints,
     check_choice,
-    emit,
-    handle_errors,
     infer_trade_types,
     require_finite,
     require_korea,
@@ -28,23 +24,25 @@ from jibsa.cli.output import (
     split_ints,
     validate_ranges,
 )
-from jibsa.cli.paging import (
+from jibsa.cli.common.output import (
+    emit,
+    handle_errors,
+)
+from jibsa.cli.common.paging import (
     NextOption,
     decode_next,
     encode_next,
 )
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import KST
 from jibsa.core.errors import JibsaError
 from jibsa.core.geo import DEFAULT_RADIUS_KM
 from jibsa.core.korean import full_legal_division_code
-from jibsa.core.listing import (
-    Page,
-    normalize_address,
-)
 from jibsa.core.notes import (
     note,
     null_items_note,
 )
+from jibsa.core.result import Page
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import (
     REGION_INFO_PAGE_LIMIT,

@@ -2,6 +2,7 @@
 
 import re
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
@@ -13,7 +14,6 @@ from jibsa.core.korean import (
     particle,
     quoted,
 )
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import (
     note,
     null_items_note,

@@ -1,9 +1,7 @@
 """분양 기능(sale)의 목록·일정이 같이 쓰는 것: 분양 단지 줄 변환."""
 
 
-from jibsa.core.listing import (
-    normalize_address,
-)
+from jibsa.core.address import normalize_address
 from jibsa.providers.dabang.api.models.response.sale.common import (
     DabangSaleInLotsRowModel,
 )

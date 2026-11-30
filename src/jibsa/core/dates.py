@@ -31,7 +31,7 @@ ISO_DATE_PATTERN: re.Pattern[str] = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 YEAR_MONTH_TEXT_PATTERN: re.Pattern[str] = re.compile(r'(\d{4})(?:[-.](\d{1,2})|(\d{2}))')
 
 # 이 명령이 받은 날짜 중 값이 있는데 날짜로 읽지 못한 원래 글자 (안내에 쓰는 칸 이름 -> 받은 차례대로의 글자). `read_date`·`move_in_label` 이
-# 모으고 `cli.output.emit` 이 칸마다 [참고] 안내 한 줄로 붙인다 (`unread_date_notes`). 명령 시작에 `handle_errors` 가 `reset_unread_dates` 로
+# 모으고 `cli.common.output.emit` 이 칸마다 [참고] 안내 한 줄로 붙인다 (`unread_date_notes`). 명령 시작에 `handle_errors` 가 `reset_unread_dates` 로
 # 비운다. 응답에서 뺀 빈 항목의 합(`core.schema.null_item_tally`)과 같은 방식이라 변환 함수마다 notes 를 넘기지 않는다
 # 파이썬에서 부르는 정문(`jibsa.providers.<source>`) 함수는 `with_notes` 가 부를 때마다 비우고 결과 `notes` 에 붙인다
 _unread_dates: dict[str, list[str]] = {}
@@ -115,7 +115,7 @@ def iso_date(value: str | None) -> str | None:
 
 
 def reset_unread_dates() -> None:
-    """못 읽은 날짜 모음을 비운다. 명령이 시작할 때 `cli.output.handle_errors` 가, 정문 함수를 부르기 전에 `with_notes` 가 부른다."""
+    """못 읽은 날짜 모음을 비운다. 명령이 시작할 때 `cli.common.output.handle_errors` 가, 정문 함수를 부르기 전에 `with_notes` 가 부른다."""
     _unread_dates.clear()
 
 
@@ -191,7 +191,7 @@ def read_month(value: str | None, what: str, *, raw: str | None = None) -> str |
 
 
 def unread_date_notes(site: str, fields: Container[str] | None = None) -> list[str]:
-    """이 명령에서 읽지 못한 날짜를 칸마다 `[참고]` 한 줄로. 모은 것이 없으면 빈 목록. `collected_notes` 가 모아 `cli.output.emit`·`with_notes` 가 notes 끝에 붙인다.
+    """이 명령에서 읽지 못한 날짜를 칸마다 `[참고]` 한 줄로. 모은 것이 없으면 빈 목록. `collected_notes` 가 모아 `cli.common.output.emit`·`with_notes` 가 notes 끝에 붙인다.
 
     Args:
         site: 사이트 이름 ('직방', '네이버', '당근', '다방'). 조사는 끝 글자에 맞춘다.

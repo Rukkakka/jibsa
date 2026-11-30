@@ -1,20 +1,22 @@
 """아파트 단지·오피스텔 건물 정보 (complex)와 단지 후보 (search locations)."""
 
+from jibsa.core.address import (
+    join_address,
+    normalize_address,
+)
 from jibsa.core.dates import (
     holding_unread_dates,
     keep_unread_dates,
     read_date,
     read_month,
 )
-from jibsa.core.listing import (
-    TRADE_KEY_BY_NAME,
-    join_address,
-    normalize_address,
-    number_range,
-)
 from jibsa.core.notes import (
     lookup_failure_note,
     note,
+)
+from jibsa.core.numbers import (
+    TRADE_KEY_BY_NAME,
+    number_range,
 )
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.complex.common import (

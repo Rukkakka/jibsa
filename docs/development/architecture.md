@@ -13,17 +13,17 @@ cli/                 Typer 명령. 인자 검증 → service 호출 → emit / h
  └─ providers/<source>/service/     여러 엔드포인트를 묶어 Listing 으로 정규화 (기능별 폴더: `constants.py` 상수 · `models.py` 모델(명령마다 갈리면 `models/` 폴더) · 폴더 안 공용 `common.py` · 명령·주제 이름 모듈(`search`·`detail`, 명령 하나면 그 명령 이름). 소스 전체가 쓰는 것은 `service/common/` 의 내용 이름 파일)
      └─ providers/<source>/api/        소스 API 그대로: client.py (엔드포인트 하나 = 메서드 하나, run_request_*),
                                         models/request/·models/response/ 모델
-         └─ core/http.py BaseHTTPClient   httpx 클라이언트 + 요청 제한 훅
+         └─ core/http/client.py BaseHTTPClient httpx 클라이언트 + 요청 제한 훅
              └─ core/browser/    BrowserTransport   httpx 요청을 사이트 첫 화면을 연 Chromium 안의 fetch 로 보낸다
 ```
 
 각 계층은 아래 계층만 안다. 새 소스를 추가하면 `cli/app.py` 의 `limits` 명령 client 목록도 함께 고친다.
 
 소스끼리는 서로 모른다. `providers/<source>/` 와 `cli/<source>.py` 는 다른 소스의 provider·CLI 코드를 import 하지 않고, 공통
-코드(`core/`, `cli/output.py` 등)만 쓴다. 한 소스가 못 찾은 이름을 다른 소스로 대신 찾으면 그 소스 웹과 다른 결과가 나오고,
+코드(`core/`, `cli/common/` 등)만 쓴다. 한 소스가 못 찾은 이름을 다른 소스로 대신 찾으면 그 소스 웹과 다른 결과가 나오고,
 한 소스의 요청 제한·장애가 다른 소스 명령으로 번진다. 예전에는 당근이 못 찾은 이름의 좌표를 직방(막히면 네이버)으로 찾았다
 (#215 에서 뺌). 다른 소스가 필요하면 에러 `hint` 에 그 명령을 글로만 알린다 (`jibsa naver search redevelopment …`). 소스 목록을
-모두 아는 곳은 `cli/app.py`(명령 등록, `limits`)뿐이다. `tests/test_cli.py` 의 `test_sources_do_not_import_each_other` 가 막는다.
+모두 아는 곳은 `cli/app.py`(명령 등록, `limits`)와 `cli/usage.py`(소스별 사용법 힌트 표 합치기)뿐이다. `tests/test_cli.py` 의 `test_sources_do_not_import_each_other` 가 막는다.
 
 - **client** 는 HTTP 호출과 응답 검증만 한다. 응답을 `<Source>{Action}ResponseModel`
   로 검증해 돌려줄 뿐, 만원 환산이나 만료 판정 같은 해석은 하지 않는다.
@@ -39,7 +39,7 @@ cli/                 Typer 명령. 인자 검증 → service 호출 → emit / h
 
 ## BaseHTTPClient
 
-`core/http.py` 의 `BaseHTTPClient(BaseModel, ABC)` 가 모든 provider client 의 기반이다.
+`core/http/client.py` 의 `BaseHTTPClient(BaseModel, ABC)` 가 모든 provider client 의 기반이다.
 pydantic 모델이 **검증된 설정 객체**이자 **httpx 클라이언트 팩토리** 역할을 함께 한다.
 
 - 공통 필드: `verify`, `proxy`, `timeout`, `rate_limit`. `extra='forbid'` 라 오타 난 설정은 생성 시점에 실패한다.
@@ -64,7 +64,7 @@ jibsa 프로세스가 하나의 상태 파일을 공유**한다. LLM 이 명령�
 
 - 상태 파일: `<state_dir>/ratelimit/<source>.json`. `state_dir`(`core/state.py`)은
   `JIBSA_STATE_DIR` > `$XDG_CACHE_HOME/jibsa` > `~/.cache/jibsa`. 같은 폴더의 `next/` 에는 매물 검색
-  이어 받기 표(`jibsa.cli.paging`)를 하루 동안 둔다.
+  이어 받기 표(`jibsa.cli.common.paging`)를 하루 동안 둔다.
 - `RateLimiter.reserve()` 가 `flock` 잠금 안에서 다음 슬롯을 예약하고, 실제 대기(`sleep`)는
   잠금 밖에서 한다. Windows 는 `fcntl` 이 없어 `msvcrt.locking` 으로 같은 잠금을 건다.
 - 슬롯까지 `max_wait`(60초)보다 오래 기다려야 하면 기다리지 않고
@@ -74,7 +74,7 @@ jibsa 프로세스가 하나의 상태 파일을 공유**한다. LLM 이 명령�
   길어 tenacity 재시도는 어차피 로컬에서 거절되기 때문이다. `RateLimitedError` 는
   `HTTPStatusError` 가 아니므로 재시도 대상이 아니다.
 - 사이트가 5xx 와 함께 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 주면 기다려 다시 보내지 않는다. API 재시도 술어는 60초를 넘는
-  `Retry-After` 의 5xx·429 를 재시도하지 않고 (`core/http.py` `retry_after_too_long`, 첫 화면과 같은 기준) 에러로 끝낸다. 5xx 의 긴 대기는
+  `Retry-After` 의 5xx·429 를 재시도하지 않고 (`core/http/retry.py` `retry_after_too_long`, 첫 화면과 같은 기준) 에러로 끝낸다. 5xx 의 긴 대기는
   응답 훅(`on_server_wait`)과 첫 화면(`RateLimiter.record_server_wait`)이 상태 파일의 `server_wait_until`·`server_wait_status` 에 남기고,
   `reserve` 가 남은 동안 요청 전에 `ServerWaitError`(`UPSTREAM_ERROR`, `reason: 'server_wait'`)로 막아 다음 명령도 같은 시간을 지킨다.
   `limits` 는 남은 초를 `server_wait_remaining_seconds` 로 보이고 `limits --reset` 이 지운다. 429 는 지금처럼 쿨다운이다.

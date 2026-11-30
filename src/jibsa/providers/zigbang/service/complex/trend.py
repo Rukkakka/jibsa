@@ -3,15 +3,15 @@
 from jibsa.core.dates import read_date
 from jibsa.core.errors import JibsaError
 from jibsa.core.korean import particle
-from jibsa.core.listing import (
-    AmountRange,
-    AmountSet,
-)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     lookup_failure_note,
     note,
     null_items_note,
+)
+from jibsa.core.numbers import (
+    AmountRange,
+    AmountSet,
 )
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.complex.common import (

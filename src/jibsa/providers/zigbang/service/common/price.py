@@ -1,6 +1,6 @@
 """직방 시세·가격 범위 묶기: 직방시세 매매·전세 값을 묶고, 매매가 범위를 만든다."""
 
-from jibsa.core.listing import (
+from jibsa.core.numbers import (
     AmountRange,
     AmountSet,
 )

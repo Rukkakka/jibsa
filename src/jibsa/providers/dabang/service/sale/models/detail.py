@@ -8,10 +8,8 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Result,
-)
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Result
 from jibsa.core.schema import drop_unset_fields
 from jibsa.providers.dabang.service.sale.constants import GIVEN_AMOUNT_FIELDS
 

@@ -5,10 +5,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Listing,
-    Page,
-)
+from jibsa.core.listing import Listing
+from jibsa.core.result import Page
 from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
 )

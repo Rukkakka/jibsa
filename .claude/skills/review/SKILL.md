@@ -18,10 +18,10 @@ effort: high
    - 같은 `service` 모듈이나 같은 엔드포인트를 쓰는 명령끼리 한 묶음에 넣는다. 줄 수 세는 법: 그 묶음만 쓰는 `service`·`api/models/request`·`api/models/response` 모듈의 줄 수(`wc -l`)에, `cli/<소스>.py`·`api/client.py` 에서 그 명령들의 함수·메서드 줄 수만 더한다 (이 두 파일은 모든 명령이 거쳐 파일 전체를 세면 기준이 뜻을 잃는다. 공용 범위도 세지 않는다).
    - **공용 묶음을 하나 둔다.** 공용 범위는 여러 명령이 같이 쓰는 코드다: `api/client.py` 에서 첫 `run_request_*`·`arun_request_*` 메서드 앞부분(클래스 설정·헤더·요청 보내기 공용 함수. 명령별 `run_request_*` 메서드는 공용이 아니라 그 명령 묶음이 본다), `cli/<소스>.py` 에서 둘 이상의 명령이 부르는 헬퍼, `service/common/` 아래 전부, `api/models/request/common.py`·`api/models/response/common.py`, 그 소스만의 `relay.py`·`parser.py` 같은 것, `providers/<소스>/` 아래 `__init__.py` 모두. 공용 묶음 리뷰어는 이 범위를 통째로 보고, 다른 리뷰어는 그중 자기 명령이 부르는 함수만 연다.
    - 명령을 지정했으면 그 명령만 묶고 공용 묶음은 두지 않는다. 그 명령이 쓰는 공용 함수는 함수 자체의 결함까지 그 명령 묶음 리뷰어가 같이 본다.
-   - **소스 밖 공용 코드는 범위 밖이다.** `core/` 와 `cli/` 의 소스에 매이지 않은 모듈(`options.py`·`output.py`·`paging.py`·`app.py`)은 어느 묶음에도 넣지 않는다 (소스마다 리뷰하면 같은 코드를 거듭 읽는다. `/review common` 이 본다). 리뷰어는 소스 코드가 그것을 잘못 쓰는 것만 지적한다.
+   - **소스 밖 공용 코드는 범위 밖이다.** `core/` 와 `cli/` 의 소스에 매이지 않은 모듈(`app.py`·`usage.py`·`common/`)은 어느 묶음에도 넣지 않는다 (소스마다 리뷰하면 같은 코드를 거듭 읽는다. `/review common` 이 본다). 리뷰어는 소스 코드가 그것을 잘못 쓰는 것만 지적한다.
 
-   **`common` 일 때.** 범위는 `src/jibsa/core/` 전부와 `cli/` 의 소스에 매이지 않은 모듈(`app.py`·`output.py`·`paging.py`·`options.py`)이다. `cli/<소스>.py`·`providers/` 는 범위 밖이고, 리뷰어는 부르는 쪽이 계약을 어기는 것만 지적한다.
-   - **부르고 불리는 모듈끼리 묶는다.** 줄 수는 모듈 파일 전체(`wc -l`)로 센다. 2026-11-30 기준 두 묶음이다: 요청 경로(`core/browser/`·`http.py`·`ratelimit.py`·`state.py`, 약 2,900줄), 출력(`core/` 의 나머지와 cli 공용 모듈, 약 3,800줄. `emit` 과 `Result`·`Page` 가 짝이라 함께 본다). 모듈이 늘어 기준을 넘으면 그 안에서 다시 나눈다.
+   **`common` 일 때.** 범위는 `src/jibsa/core/` 전부와 `cli/` 의 소스에 매이지 않은 모듈(`app.py`·`usage.py`·`common/`)이다. `cli/<소스>.py`·`providers/` 는 범위 밖이고, 리뷰어는 부르는 쪽이 계약을 어기는 것만 지적한다.
+   - **부르고 불리는 모듈끼리 묶는다.** 줄 수는 모듈 파일 전체(`wc -l`)로 센다. 2026-11-30 기준 두 묶음이다: 요청 경로(`core/browser/`·`core/http/`·`ratelimit.py`·`state.py`, 약 3,100줄), 출력(`core/` 의 나머지(`listing.py`·`result.py`·`numbers.py`·`address.py` 등)와 cli 공용 모듈, 약 4,000줄. `emit` 과 `Result`·`Page` 가 짝이라 함께 본다). 모듈이 늘어 기준을 넘으면 그 안에서 다시 나눈다.
 
    **`docs` 일 때.** 범위는 소스에 매이지 않은 문서다. 두 묶음이다: 사용자 공용 문서(`README.md`·`docs/llm.md`·`docs/common.md`·`docs/install.md`·`docs/field-renames.md`), 개발 규약(`AGENTS.md`·`CLAUDE.md`·`CONTRIBUTING.md`·`docs/development/` 바로 아래 문서·`.claude/agents/`·`.claude/skills/`·`.claude/workflows/`). 소스 문서(`docs/<소스>.md`·`docs/development/providers/<소스>.md`)는 `/review <소스>` 리뷰어가 명령마다 코드와 대조하므로 넣지 않는다. `CHANGELOG.md` 는 지난 변경의 기록이라 넣지 않는다.
    - 리뷰어가 보는 것: 적힌 사실(명령·옵션·칸 이름·에러 코드·기본값·함수·경로)이 지금 코드·출력과 맞는지, 같은 규칙이 여러 곳에 다르게 적힌 곳, `AGENTS.md` "문서 갱신" 의 규칙(설치본에 들어가는 문서와 README 의 다른 파일 링크는 GitHub 전체 주소, `docs/llm.md` 200줄 이하), 링크·앵커가 실제와 맞는지.

@@ -4,8 +4,8 @@ from datetime import (
     timedelta,
 )
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     more_hint,

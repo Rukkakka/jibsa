@@ -2,16 +2,16 @@
 
 from math import trunc
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import read_date
-from jibsa.core.listing import (
-    floor_text,
-    js_round,
-    normalize_address,
-    number_range,
-)
+from jibsa.core.listing import floor_text
 from jibsa.core.notes import (
     note,
     null_items_note,
+)
+from jibsa.core.numbers import (
+    js_round,
+    number_range,
 )
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.response.compare.common import (

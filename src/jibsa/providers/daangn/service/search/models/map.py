@@ -7,7 +7,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import Page
+from jibsa.core.result import Page
 from jibsa.providers.daangn.service.common.models import (
     DaangnNearbyListing,
     DaangnRegion,

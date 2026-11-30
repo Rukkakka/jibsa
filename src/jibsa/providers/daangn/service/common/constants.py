@@ -3,7 +3,7 @@
 import re
 
 from jibsa.core.errors import JibsaError
-from jibsa.core.http import OPTIONAL_LOOKUP_BASE_ERRORS
+from jibsa.core.http.errors import OPTIONAL_LOOKUP_BASE_ERRORS
 from jibsa.core.listing import (
     ListingStatus,
     TradeType,

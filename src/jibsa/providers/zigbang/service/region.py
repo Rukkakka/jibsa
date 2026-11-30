@@ -3,6 +3,7 @@
 import re
 from collections.abc import Sequence
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import (
     JibsaError,
     RegionAmbiguousError,
@@ -22,7 +23,6 @@ from jibsa.core.korean import (
     legal_dong_hint,
     quoted,
 )
-from jibsa.core.listing import normalize_address
 from jibsa.core.notes import note
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.region import (

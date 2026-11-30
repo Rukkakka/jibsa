@@ -2,15 +2,15 @@
 
 from httpx import HTTPStatusError
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import (
-    js_round,
-    js_to_fixed,
-    normalize_address,
-)
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     note,
+)
+from jibsa.core.numbers import (
+    js_round,
+    js_to_fixed,
 )
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.nearby.places import (

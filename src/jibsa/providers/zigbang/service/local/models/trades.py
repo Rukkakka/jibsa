@@ -4,9 +4,7 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    Page,
-)
+from jibsa.core.result import Page
 from jibsa.providers.zigbang.service.local.constants import (
     LOCAL_DONG_DESCRIPTION,
     LocalTrade,

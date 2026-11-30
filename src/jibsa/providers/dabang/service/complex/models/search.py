@@ -6,10 +6,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    AmountSet,
-    OptionalPage,
-)
+from jibsa.core.numbers import AmountSet
+from jibsa.core.result import OptionalPage
 from jibsa.providers.dabang.service.common.models import (
     DabangPlace,
 )

@@ -4,9 +4,9 @@ from collections.abc import Callable
 from httpx import HTTPStatusError
 from pydantic import BaseModel
 
+from jibsa.core.address import normalize_address
 from jibsa.core.browser import EntryOpenError
 from jibsa.core.errors import JibsaError
-from jibsa.core.listing import normalize_address
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.school.detail import (
     DabangEducationKinderSchoolV3RequestParameterModel,

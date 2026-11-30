@@ -2,7 +2,7 @@
 
 import re
 
-from jibsa.core.http import OPTIONAL_LOOKUP_BASE_ERRORS
+from jibsa.core.http.errors import OPTIONAL_LOOKUP_BASE_ERRORS
 from jibsa.core.listing import TradeType
 from jibsa.core.notes import UPDATE_MAYBE_NEEDED
 from jibsa.core.ratelimit import RateLimitedError

@@ -8,7 +8,7 @@ from pydantic import (
     model_serializer,
 )
 
-from jibsa.core.listing import OptionalPage
+from jibsa.core.result import OptionalPage
 
 from typing import (
     Annotated,

@@ -6,10 +6,8 @@ from pydantic import (
     Field,
 )
 
-from jibsa.core.listing import (
-    AmountRange,
-    Result,
-)
+from jibsa.core.numbers import AmountRange
+from jibsa.core.result import Result
 from jibsa.providers.zigbang.api.models.request.local.info import ZigbangPynAreaType
 from jibsa.providers.zigbang.service.common.models import ZigbangEstimatedPrice
 from jibsa.providers.zigbang.service.local.models.common import (

@@ -6,10 +6,8 @@ from pydantic import (
     model_validator,
 )
 
-from jibsa.core.listing import (
-    ListingDetail,
-    NumberRange,
-)
+from jibsa.core.listing import ListingDetail
+from jibsa.core.numbers import NumberRange
 from jibsa.core.schema import RequestModel
 from jibsa.providers.zigbang.api.models.request.stay.common import validate_stay_dates
 from jibsa.providers.zigbang.service.stay.constants import (

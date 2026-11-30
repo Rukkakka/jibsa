@@ -26,11 +26,12 @@ from pathlib import Path
 import typer
 from typer._click.globals import get_current_context
 
-from jibsa.cli.output import (
+from jibsa.cli.common.options import (
     HintedBadParameter,
     csv_parts,
     number_text,
 )
+from jibsa.cli.common.version import build_text
 from jibsa.core.state import (
     StateDirError,
     state_dir,
@@ -119,9 +120,6 @@ def _differences(saved: dict[str, Any], current: dict[str, Any]) -> list[str]:
 def _version() -> str:
     """표를 만든·읽는 jibsa (`jibsa --version` 한 줄, 개발·로컬 설치는 코드 지문까지. `build_text`). git 주소 설치는 커밋까지 붙어
     릴리스 사이의 코드도 가른다."""
-    # app 이 소스 명령 모듈을 거쳐 이 모듈을 불러, 순환 import 를 피하려고 여기서 가져온다
-    from jibsa.cli.app import build_text
-
     return build_text()
 
 
