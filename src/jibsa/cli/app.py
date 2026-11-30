@@ -383,11 +383,12 @@ def _install() -> tuple[str, bool]:
         return 'jibsa (설치 정보 없음)', True
     text = f'jibsa {dist.version}'
     try:
-        origin = json.loads(dist.read_text('direct_url.json') or '{}')
+        raw = dist.read_text('direct_url.json')
+        origin = {} if raw is None else json.loads(raw)
         commit = origin.get('vcs_info', {}).get('commit_id')
         editable = origin.get('dir_info', {}).get('editable')
     except (ValueError, AttributeError):
-        # 쓰다 끊기거나 꼴이 다른 설치 출처 파일(PEP 610). 설치 정보 없음처럼 버전 줄을 주고 코드 지문으로 가른다. 예전에는
+        # 쓰다 끊기거나(0바이트 포함) 꼴이 다른 설치 출처 파일(PEP 610). 설치 정보 없음처럼 버전 줄을 주고 코드 지문으로 가른다. 예전에는
         # 그대로 올라가 매물을 다 받은 뒤 next 를 만들다 PARSE_ERROR 로 끝났고, --next 는 traceback 을 냈다 (2026-11-12 리뷰)
         return f'{text} (설치 출처 모름)', True
     if commit:
