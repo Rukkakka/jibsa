@@ -132,7 +132,6 @@ def list_trending_complexes(client: DaangnClient, region: DaangnTrendingRegion) 
         # 웹 순위의 끝까지 받은 것이라 그 수가 전체다. 0곳은 당근이 주지 않은 것(안내)이고 빈 항목을 뺐으면 셀 수 없어 모른다
         total=len(complexes) if complexes and not dropped_complexes else None,
         total_approximate=False,
-        returned=len(complexes),
         limit=None,
         has_more=False if complexes else None,
         items=complexes,

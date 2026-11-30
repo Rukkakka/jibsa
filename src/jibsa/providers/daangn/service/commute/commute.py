@@ -226,7 +226,7 @@ def search_commute(
             groups.append(DaangnCommuteStationListings(
                 station_name=name, subway_minutes=minutes, transfers=transfers, route=route,
                 one_way_minutes=minutes + workplace.walk_minutes if workplace.walk_minutes is not None else None,
-                inspected=0, total=None, total_approximate=False, returned=0, limit=limit, has_more=None, items=None,
+                inspected=0, total=None, total_approximate=False, limit=limit, has_more=None, items=None,
             ))
             continue
         station_listings = [listing for listing in listings if listing.commute_station == name]
@@ -243,7 +243,7 @@ def search_commute(
         groups.append(DaangnCommuteStationListings(
             station_name=name, subway_minutes=minutes, transfers=transfers, route=route,
             one_way_minutes=minutes + workplace.walk_minutes if workplace.walk_minutes is not None else None,
-            inspected=inspected, total=station_total, total_approximate=False, returned=len(station_listings), limit=limit,
+            inspected=inspected, total=station_total, total_approximate=False, limit=limit,
             has_more=found.has_more_by_station[name], items=station_listings,
         ))
         # 역 목록이 다음이 있다면서 이어 받을 쪽을 주지 않아 멈췄으면 --limit 안내 대신 멈췄다고 알린다 (`connection_edges`)
@@ -270,7 +270,6 @@ def search_commute(
         # 갈 수 있는 역 목록에서 빈 항목을 빼고 읽었으면 역 수를 알 수 없다
         total=None if reach.dropped_stations else len(stations),
         total_approximate=False,
-        returned=len(groups),
         limit=None,
         has_more=more_stations,
         listing_count=len(listings),

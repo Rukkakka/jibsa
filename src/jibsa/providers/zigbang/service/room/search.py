@@ -524,7 +524,6 @@ def _search_result(
         boundary=boundary.name if boundary is not None else None,
         total=in_scope,
         total_approximate=True,
-        returned=len(listings),
         limit=limit,
         items=listings,
         notes=notes,

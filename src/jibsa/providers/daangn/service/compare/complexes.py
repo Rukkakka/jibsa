@@ -326,7 +326,6 @@ def compare_complexes(client: DaangnClient, complex_ids: list[int], *, area_m2: 
     return DaangnCompareResult(
         total=len(complexes),
         total_approximate=False,
-        returned=len(complexes),
         limit=None,
         has_more=False,
         items=complexes,

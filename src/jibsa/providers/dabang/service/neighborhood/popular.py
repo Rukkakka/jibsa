@@ -104,7 +104,7 @@ def get_popular_listings(
     if failed:
         notes.append(note('실패', f'다방이 인기 매물을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
         return DabangPopularResult(
-            region=place, total=None, total_approximate=False, returned=0, limit=limit, has_more=None, items=None, notes=notes,
+            region=place, total=None, total_approximate=False, limit=limit, has_more=None, items=None, notes=notes,
         )
     notes += unreadable_note(unreadable)
     if dropped:
@@ -128,4 +128,4 @@ def get_popular_listings(
             total, len(listings), limit, max_limit=POPULAR_MAX_LIMIT, order='선호도 높은', narrow=narrow,
             inspected=received, has_more=has_more,
         )
-    return DabangPopularResult(region=place, total=total, total_approximate=False, returned=len(listings), limit=limit, has_more=has_more, items=listings, notes=notes)
+    return DabangPopularResult(region=place, total=total, total_approximate=False, limit=limit, has_more=has_more, items=listings, notes=notes)

@@ -244,7 +244,6 @@ def get_region_real_prices(
         summary=summary,
         total=found.total,
         total_approximate=False,
-        returned=len(collected),
         limit=limit,
         has_more=found.has_more,
         items=[realsale_to_real_price(item, trade_type, new_high) for item in collected],

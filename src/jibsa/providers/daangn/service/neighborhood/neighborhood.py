@@ -175,7 +175,6 @@ def recommend_neighborhoods(
         # 빈 항목을 뺐으면 전체 수를 모른다 (더 있는지는 그대로 끝까지 받은 것이다)
         total=len(neighborhoods) if neighborhoods and not dropped else None,
         total_approximate=False,
-        returned=len(neighborhoods),
         limit=None,
         has_more=False if neighborhoods else None,
         items=neighborhoods,

@@ -173,7 +173,6 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
         # 끝까지 받았으면 기준 단지·기타 유형을 뺀 `usable` 이 같은 동 단지 수다 (카드는 앞 1200곳만 받았다)
         total=None if not total_known else (len(usable) if capped else len(nearby)),
         total_approximate=False,
-        returned=min(len(nearby), limit),
         limit=limit,
         # --limit 으로 잘랐거나 상한을 넘었으면 true. 빈 자리까지 세어야 상한을 넘거나 요청한 수만큼 꽉 찼으면 더 있는지 몰라 null
         has_more=True if capped or len(nearby) > limit else (None if maybe_capped or full else False),

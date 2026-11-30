@@ -391,7 +391,6 @@ def _get_real_prices_by_page(
         # 마지막까지 받았고(더 없음) 빈 항목을 빼지 않았을 때만 거래 수가 전체 수다
         total=len(transactions) if has_more is False and not dropped else None,
         total_approximate=False,
-        returned=len(transactions),
         limit=None,
         has_more=has_more,
         items=transactions,
@@ -603,7 +602,6 @@ def _get_real_prices_in_period(
         start_date=since,
         total=None if truncated is not False or dropped else len(transactions),
         total_approximate=False,
-        returned=len(transactions),
         limit=None,
         has_more=truncated,
         items=transactions,

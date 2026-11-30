@@ -60,6 +60,8 @@ from jibsa.providers.daangn.service.region.constants import (
 )
 from jibsa.providers.daangn.service.region.models.area import (
     DaangnArea,
+    DaangnAreaResult,
+    DaangnAreaSearchResult,
     DaangnRealsaleRegion,
 )
 
@@ -494,6 +496,35 @@ def resolve_area(
             details={'candidates': shown, 'candidate_count': None if partial else len(similar)},
         )
     raise RegionNotFoundError(query, hint=hint)
+
+
+def resolve_area_result(
+    client: DaangnClient,
+    name: str,
+    *,
+    levels: frozenset[AreaLevel] = DONG_OR_DISTRICT,
+    other_inputs: str = '',
+    sejong_whole: bool = False,
+) -> DaangnAreaResult:
+    """CLI 는 `resolve_area` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    에러는 `resolve_area` 와 같다.
+    """
+    return DaangnAreaResult(
+        area=resolve_area(client, name, levels=levels, other_inputs=other_inputs, sejong_whole=sejong_whole),
+    )
+
+
+def search_areas_result(client: DaangnClient, query: str) -> DaangnAreaSearchResult:
+    """CLI 는 `search_areas` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    Returns:
+        `search_areas` 의 받은 지역·다음 쪽 여부·뺀 지역 수·빼고 읽은 빈 항목 수를 칸마다 담은 결과.
+    """
+    areas, has_more, unusable_count, null_item_count = search_areas(client, query)
+    return DaangnAreaSearchResult(
+        items=areas, has_more=has_more, unusable_count=unusable_count, null_item_count=null_item_count,
+    )
 
 
 def resolve_dong(client: DaangnClient, name: str) -> DaangnRegion:

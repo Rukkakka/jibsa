@@ -427,7 +427,6 @@ def search_store_listings(
         total_approximate=False,
         inspected_in_radius=inspected if filter_price else None,
         price_matched_in_radius=matched if filter_price else None,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,

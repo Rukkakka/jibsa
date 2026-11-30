@@ -150,7 +150,6 @@ def list_complex_listings(
         sort=sort,
         total=total,
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=None if pages.failed else has_more,
         items=None if pages.failed else listings,

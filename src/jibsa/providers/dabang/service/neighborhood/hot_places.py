@@ -64,7 +64,6 @@ def get_hot_places(client: DabangClient, dong: DabangDong, *, type_label: str, l
         base_month=base_month(update_dates),
         total=pages.total,
         total_approximate=False,
-        returned=len(places),
         limit=limit,
         has_more=None if pages.failed else pages.has_more,
         items=None if pages.failed else places,

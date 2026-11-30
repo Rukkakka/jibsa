@@ -6,6 +6,8 @@ from pydantic import (
     Field,
 )
 
+from jibsa.core.listing import Result
+
 from typing import (
     Annotated,
 )
@@ -34,3 +36,15 @@ class DaangnComplexCandidate(BaseModel):
         str | None,
         Field(description='주소 (지번, 없으면 도로명)')
     ] = None
+
+
+class DaangnComplexCandidatesResult(Result):
+    """파이썬 정문 `daangn.search_complexes` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`, 단지 검색이 실패하거나 일부만 받았을 때의 안내.
+    """
+
+    items: Annotated[
+        list[DaangnComplexCandidate] | None,
+        Field(description='단지 후보. 단지 검색이 실패해 모르면 null')
+    ]

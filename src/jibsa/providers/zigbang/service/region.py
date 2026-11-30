@@ -35,6 +35,7 @@ from jibsa.providers.zigbang.service.common.models import (
     ZigbangAptRegion,
     ZigbangBoundary,
     ZigbangRegion,
+    ZigbangRegionSearchResult,
 )
 
 from typing import Literal
@@ -77,6 +78,20 @@ def search_regions(
     후보를 직접 센다.
     """
     return search_items(client, query, service_type=service_type)[0]
+
+
+def search_regions_result(
+    client: ZigbangClient,
+    query: str,
+    *,
+    service_type: ZigbangSearchServiceType = '원룸',
+) -> ZigbangRegionSearchResult:
+    """CLI 는 `search_regions` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    Returns:
+        `search_regions` 의 후보를 `items` 에 담은 결과.
+    """
+    return ZigbangRegionSearchResult(items=search_regions(client, query, service_type=service_type))
 
 
 def has_coordinates(item: ZigbangSearchItemModel) -> bool:

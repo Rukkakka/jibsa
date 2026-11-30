@@ -8,6 +8,8 @@ from pydantic import (
     model_serializer,
 )
 
+from jibsa.core.listing import Result
+
 from typing import (
     Annotated,
     Any,
@@ -57,3 +59,15 @@ class DaangnAddress(BaseModel):
         if self.complex_id is None:
             data.pop('complex_id', None)
         return data
+
+
+class DaangnAddressResult(Result):
+    """파이썬 정문 `daangn.find_address` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    address: Annotated[
+        DaangnAddress,
+        Field(description='찾은 도로명 주소와 그 좌표')
+    ]

@@ -14,6 +14,7 @@ from jibsa.core.listing import (
     AmountSet,
     Listing,
     ListingDetail,
+    Result,
     TradeType,
     with_floor_number,
 )
@@ -22,6 +23,7 @@ from jibsa.providers.zigbang.api.models.request.common import (
     ZigbangFloorFilter,
     ZigbangOptionFilter,
 )
+from jibsa.providers.zigbang.api.models.response.common import ZigbangSearchItemModel
 from jibsa.providers.zigbang.service.common.constants import (
     ACTUAL_LISTING_CHECKED_DESCRIPTION,
     APT_LISTING_KIND_DESCRIPTION,
@@ -37,6 +39,18 @@ from typing import (
     Annotated,
     Any,
 )
+
+
+class ZigbangRegionSearchResult(Result):
+    """파이썬 정문 `zigbang.search_regions` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    items: Annotated[
+        list[ZigbangSearchItemModel],
+        Field(description='검색 후보. 직방 순서 그대로')
+    ]
 
 
 class ZigbangRegion(BaseModel):

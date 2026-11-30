@@ -315,7 +315,6 @@ def get_catalog(client: ZigbangClient, catalog_id: str) -> ZigbangCatalogResult:
         trade_type=trade_type,
         total=total,
         total_approximate=False,
-        returned=len(listings),
         limit=None,
         has_more=has_more,
         items=listings,

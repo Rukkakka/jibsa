@@ -242,7 +242,6 @@ def get_real_prices(
         pyeong_id=pyeong_id,
         total=None if has_next is not False or dropped_transactions or unknown else len(kept),
         total_approximate=False,
-        returned=len(transactions),
         limit=limit,
         has_more=has_more,
         items=transactions,

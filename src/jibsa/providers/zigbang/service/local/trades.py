@@ -177,7 +177,6 @@ def get_region_trades(
         updated_today=data.is_updated,
         total=total,
         total_approximate=False,
-        returned=len(trades),
         limit=limit,
         has_more=has_more,
         items=trades,

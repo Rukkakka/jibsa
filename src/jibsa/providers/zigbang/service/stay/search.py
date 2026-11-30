@@ -249,7 +249,6 @@ def _search_stay_by_search_api(
         boundary=area,
         total=len(ids),
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,
@@ -303,7 +302,6 @@ def _search_stay_by_markers(
         # 지도 핀에서 빈 항목을 빼고 읽었으면 센 수가 모자랄 수 있어 모름(null)이다
         total=None if dropped else len(pins),
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,

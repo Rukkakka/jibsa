@@ -23,9 +23,12 @@ from .service.redevelopment.search import (
     list_redevelopment_areas as _list_redevelopment_areas,
 )
 from .service.region.models.regions import NaverRegionList
+from .service.region.models.resolve import NaverComplexNumberResult
 from .service.region.models.search import NaverRegion
 from .service.region.regions import list_regions as _list_regions
-from .service.region.resolve import resolve_complex_number as _resolve_complex_number
+from .service.region.resolve import (
+    resolve_complex_number_result as _resolve_complex_number_result,
+)
 from .service.school.models import NaverSchoolDetail
 from .service.school.school import get_school as _get_school
 from .service.search.listings import search_area as _search_area
@@ -44,7 +47,7 @@ get_redevelopment = with_notes('naver')(_get_redevelopment)
 list_redevelopment_areas = with_notes('naver')(_list_redevelopment_areas)
 list_redevelopment_articles = with_notes('naver')(_list_redevelopment_articles)
 list_regions = with_notes('naver')(_list_regions)
-resolve_complex_number = with_notes('naver')(_resolve_complex_number)
+resolve_complex_number = with_notes('naver')(_resolve_complex_number_result)
 get_school = with_notes('naver')(_get_school)
 search_area = with_notes('naver')(_search_area)
 get_district_trend = with_notes('naver')(_get_district_trend)

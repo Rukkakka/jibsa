@@ -115,7 +115,7 @@ def list_redevelopment_articles(
     notes += scan_null_items_notes(scan, '네이버 재개발 구역 매물')
     # 재개발 구역 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. [일부] 안내와 같은 판정이다 (단지 매물과 같다)
     return NaverListingsResult(
-        total=scan.total, total_approximate=False, returned=len(result), limit=limit,
+        total=scan.total, total_approximate=False, limit=limit,
         has_more=has_more, items=result,
         notes=notes,
     )

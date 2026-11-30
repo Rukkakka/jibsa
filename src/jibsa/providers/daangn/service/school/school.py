@@ -375,7 +375,6 @@ def get_school(
             len(complexes) + no_id_count if assigned is not None and not dropped and not unknown_count else None
         ),
         total_approximate=False,
-        returned=len(shown),
         limit=limit,
         has_more=has_more,
         items=shown if assigned is not None else None,

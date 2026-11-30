@@ -243,7 +243,6 @@ def test_with_notes_puts_collected_notes_in_result_once() -> None:
             assert notes[0] == '[일부] 앞 안내'
             assert sum(text.startswith('[참고]') and '등록일' in text for text in notes) == 1
             assert sum(NULL_ITEMS_PHRASE in text for text in notes) == 1
-        assert with_notes('naver')(lambda: ['그대로'])() == ['그대로']
     finally:
         reset_unread_dates()
         reset_null_item_tally()

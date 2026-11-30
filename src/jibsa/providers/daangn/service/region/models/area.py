@@ -8,6 +8,7 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
+    Result,
     join_address,
 )
 from jibsa.providers.daangn.service.common.models import (
@@ -113,3 +114,39 @@ class DaangnRealsaleRegion(BaseModel):
     def with_name_parts(self) -> dict[str, Any]:
         # 검색 중심 region 은 네 소스가 같은 칸이다 (`DaangnRegion` 과 같은 name·sido·sigungu·dong, 2026-11-25 사용자 결정)
         return {**region_name_parts(self.name1, self.name2, self.name3), 'region_id': self.region_id, 'level': self.level}
+
+
+class DaangnAreaResult(Result):
+    """파이썬 정문 `daangn.resolve_area` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    area: Annotated[
+        DaangnArea,
+        Field(description='찾은 법정동·구')
+    ]
+
+
+class DaangnAreaSearchResult(Result):
+    """파이썬 정문 `daangn.search_areas` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    items: Annotated[
+        list[DaangnArea],
+        Field(description='받은 지역')
+    ]
+    has_more: Annotated[
+        bool | None,
+        Field(description='서버가 다음 쪽이 있다고 했는지. 첫 쪽 페이지 정보가 없으면 null')
+    ]
+    unusable_count: Annotated[
+        int,
+        Field(description='위치·ID·시·도 이름이 없거나 단계를 몰라 뺀 지역 수')
+    ]
+    null_item_count: Annotated[
+        int,
+        Field(description='빼고 읽은 빈 항목 수')
+    ]

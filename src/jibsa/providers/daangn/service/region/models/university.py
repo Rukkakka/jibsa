@@ -6,6 +6,8 @@ from pydantic import (
     Field,
 )
 
+from jibsa.core.listing import Result
+
 from typing import (
     Annotated,
 )
@@ -42,3 +44,15 @@ class DaangnUniversity(BaseModel):
         bool,
         Field(exclude=True, description='대학 검색이 후보 상한에서 잘려 이름이 같은 캠퍼스가 더 있을 수 있다 (안내에 쓴다)')
     ] = False
+
+
+class DaangnUniversityResult(Result):
+    """파이썬 정문 `daangn.find_university` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    university: Annotated[
+        DaangnUniversity,
+        Field(description='찾은 대학 캠퍼스')
+    ]

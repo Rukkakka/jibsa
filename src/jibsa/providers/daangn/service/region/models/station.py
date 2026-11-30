@@ -6,6 +6,8 @@ from pydantic import (
     Field,
 )
 
+from jibsa.core.listing import Result
+
 from typing import (
     Annotated,
 )
@@ -45,3 +47,15 @@ class DaangnStation(BaseModel):
             description="이름이 같아 고르지 않은 다른 역 ('서울5호선 양평역'). 위치 정보가 없는 역은 이름 뒤에 `NO_LOCATION` 이 붙는다. 안내에 쓴다",
         )
     ] = []
+
+
+class DaangnStationResult(Result):
+    """파이썬 정문 `daangn.find_station` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    station: Annotated[
+        DaangnStation | None,
+        Field(description='그 이름의 지하철역. 이름이 지하철역이 아니면 null')
+    ]
