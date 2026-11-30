@@ -293,7 +293,7 @@ def read_guide(name: str = GUIDE_FILE) -> str:
     in_repo = Path(__file__).resolve().parents[3] / 'docs' / name
     if in_repo.is_file():
         return in_repo.read_text(encoding='utf-8')
-    # 일반 내부 오류 힌트(다른 소스를 쓰라는 안내)는 여기에 맞지 않는다
+    # 문서 파일이 없는 것은 다시 설치하면 풀린다. 일반 내부 오류 hint(에러를 사용자에게 보여 주라는 안내)는 여기에 맞지 않는다
     raise JibsaError(
         code='INTERNAL_ERROR',
         message=f'설치된 jibsa 에 문서 파일({name})이 없습니다',

@@ -591,7 +591,7 @@ def handle_errors(source: str) -> Generator[None, None, None]:
         emit_error(
             'INTERNAL_ERROR',
             f'{type(exc).__name__}: {exc}',
-            'jibsa 내부 오류입니다. 다른 소스를 쓰거나 jibsa --verbose <명령> 처럼 jibsa 바로 뒤에 --verbose 를 붙여 다시 실행해 보세요',
+            'jibsa 내부 오류입니다. 이 에러 JSON 을 jibsa --version 출력과 함께 사용자에게 그대로 보여 주세요',
             source=source,
         )
         raise typer.Exit(code=1)

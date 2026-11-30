@@ -296,6 +296,7 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 사이트가 서버 오류(5xx)와 함께 60초를 넘는 `Retry-After` 를 주면 재시도하지 않고 바로 `UPSTREAM_ERROR`(429 는 `RATE_LIMITED`)로 멈추고, `hint` 와 `retry_after_seconds` 로 기다릴 시간을 알림 (전에는 60초 쉬고 두 번 더 보냈다)
 - 위처럼 5xx 로 대기가 걸리면 그 시간 동안 같은 소스의 다음 명령도 요청을 보내지 않고 `UPSTREAM_ERROR`(`details` 의 `reason: "server_wait"`·`status`·`retry_after_seconds`)로 멈춤 (전에는 다음 명령이 곧바로 다시 보냈다). `jibsa limits` 의 `sources[]` 에 남은 대기 `server_wait_remaining_seconds` 가 생겼고, `jibsa limits --reset` 이 이 대기도 지운다
 - 명령 도중 대기가 걸리면 남은 덤 조회는 요청하지 않고 `[실패]` 로 알리며, 받은 결과는 돌려줌 (네 소스 모두. 전에는 남은 덤 조회도 저마다 요청을 보냈다). 대기를 건 그 덤 조회의 `[실패]` 도 '잠시 뒤 다시 시도하세요' 대신 기다릴 초를 알림
+- INTERNAL_ERROR 의 `hint` 가 `--verbose` 로 다시 부르라던 것을, 에러 JSON 을 `jibsa --version` 출력과 함께 사용자에게 그대로 보여 주라고 바꿈 (`jibsa guide` 와 같다)
 
 ### 수정
 
