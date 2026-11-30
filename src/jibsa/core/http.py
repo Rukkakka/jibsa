@@ -434,7 +434,8 @@ def retry_after_seconds(header: str) -> float | None:
 
     try:
         deadline = parsedate_to_datetime(header)
-    except ValueError:
+    except (ValueError, OverflowError):
+        # 연·일 숫자가 C long 을 넘으면 ValueError 가 아니라 OverflowError 가 난다
         return None
     if deadline.tzinfo is None:
         deadline = deadline.replace(tzinfo=timezone.utc)

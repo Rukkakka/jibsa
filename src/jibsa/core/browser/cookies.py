@@ -57,10 +57,10 @@ def state_path(source: str) -> Path:
 
 
 def load_state(source: str) -> dict[str, Any]:
-    """남긴 쿠키 상태. 없거나 깨졌으면 빈 상태라 첫 화면부터 연다. 쓰기는 원자적이라 잠그지 않고 읽는다."""
+    """남긴 쿠키 상태. 없거나 깨졌거나 너무 깊게 중첩돼 읽지 못하면 빈 상태라 첫 화면부터 연다. 쓰기는 원자적이라 잠그지 않고 읽는다."""
     try:
         data = json.loads(state_path(source).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 

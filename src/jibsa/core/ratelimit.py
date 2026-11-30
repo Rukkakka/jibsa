@@ -177,7 +177,7 @@ class RateLimiter:
         return state_dir() / 'ratelimit' / f'{self.source}.json'
 
     def _read_state(self) -> dict[str, Any]:
-        """상태 파일을 읽는다. 없거나 깨졌으면(JSON·UTF-8 해석 실패) 빈 상태.
+        """상태 파일을 읽는다. 없거나 깨졌으면(JSON·UTF-8 해석 실패, 너무 깊게 중첩돼 읽지 못함) 빈 상태.
 
         쓰기는 임시 파일을 바꿔치기해 원자적이라 잠그지 않고 읽어도 반쯤 쓴 파일을 보지 않는다.
         """
@@ -190,7 +190,7 @@ class RateLimiter:
             if any(parent.is_file() for parent in self.path.parents):
                 raise StateDirError(state_dir(), exc) from exc
             return {}
-        except ValueError:
+        except (ValueError, RecursionError):
             return {}
         except OSError as exc:
             raise StateDirError(state_dir(), exc) from exc

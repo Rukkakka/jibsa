@@ -186,7 +186,7 @@ def decode_next(token: str | None) -> dict[str, Any] | None:
             '--next',
             RESTART_HINT,
         ) from None
-    except (OSError, ValueError, LookupError, TypeError) as exc:
+    except (OSError, ValueError, LookupError, TypeError, RecursionError) as exc:
         raise HintedBadParameter(
             f'이 next 의 이어 받기 표를 읽지 못했습니다 ({type(exc).__name__}: {exc})', '--next', RESTART_HINT,
         ) from None
