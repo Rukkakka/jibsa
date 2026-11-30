@@ -123,6 +123,11 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 `compare` 의 배정 학교·주변 역 `distance_m`·`walk_minutes` 가 정수로 반올림하지 않고 당근 비교 화면처럼 값 그대로라 소수일 수 있음 (0 이면 0분). 읽는 쪽이 정수만 온다고 보았다면 소수도 받도록 고친다 (#393)
 - 사이트 첫 화면이 서버 오류(5xx, 또는 요청 제한을 끈 429)와 `Retry-After` 를 주면 그 시간만큼 쉬고 다시 엶 (전에는 1초 뒤 다시 열었다). 60초보다 길면 다시 열지 않고 `UPSTREAM_ERROR`(429 는 `RATE_LIMITED`)로 멈추며, `retry_after_seconds` 와 `hint` 가 몇 초 뒤에 다시 부를지 알림. CLI 의 `code` 는 전과 같다. 라이브러리로 쓸 때 이 경우 transport 가 `EntryStatusError`(`httpx.HTTPStatusError`) 대신 `EntryPageError`(`JibsaError`)를 던지니, `HTTPStatusError` 로 첫 화면 5xx 를 잡던 쪽은 `JibsaError` 도 잡는다 (#419, #423)
 - 사이트 첫 화면이 본문 없이 4xx·5xx 를 주면 연결 오류로 보고 브라우저를 새로 띄워 첫 화면을 세 번 연 뒤 `NETWORK_ERROR`("네트워크 상태를 확인")로 알리던 것을, 본문이 있을 때와 같게 판정함: 4xx 는 `UPSTREAM_ERROR`(401·403·451 은 `blocked: true`), 429 는 쿨다운(`RATE_LIMITED`), 5xx 는 `Retry-After` 만큼 쉬고 다시 연 뒤 `UPSTREAM_ERROR`. 이 경우를 `NETWORK_ERROR` 로 받아 다시 부르던 쪽은 `code`·`blocked` 대로 다른 소스를 쓰거나 쿨다운을 기다린다. 라이브러리로 쓸 때 transport 가 던지던 `EntryConnectError`(`httpx.ConnectError`)는 `EntryPageError`·`RateLimitedError`(`JibsaError`)나 `EntryStatusError`(`httpx.HTTPStatusError`)가 된다 (#426)
+- 라이브러리로 쓸 때: 파이썬 정문 함수 아홉 개가 `Result` 하위 모델을 돌려줌. 직방 `search_regions`(`.items`), 네이버 `resolve_complex_number`(`.complex_number`·`.is_villa`, 안내는 `.notes`), 당근 `search_complexes`(`.items`, `notes` 인자는 없어짐)·`find_address`(`.address`)·`find_station`(`.station`)·`find_university`(`.university`)·`resolve_area`(`.area`)·`search_areas`(`.items`·`.has_more`·`.unusable_count`·`.null_item_count`), 다방 `resolve_places`(`.place`). 값을 빼고 읽은 빈 항목·못 읽은 날짜 안내는 결과 `notes` 로 온다. 전에 반환값 자체를 쓰던 쪽은 위 칸에서 읽도록 고친다. CLI 출력은 그대로다. 다른 정문 함수의 `notes` 도 CLI 처럼 `[참고]` 같은 태그가 붙고 같은 안내는 한 번만 남는다. 결과 모델의 `returned` 는 `items` 수로 모델이 정한다 (`Page`)
+- 중심이 있는 검색에서 좌표가 없어 거리를 모르는 매물의 `distance_km` 를 키를 빼지 않고 `null` 로 냄 (직방 원룸·단기임대·상가, 네이버·다방 중심 있는 검색. 당근은 전부터 `null`). 쓰는 쪽은 `distance_km` 가 없을 때와 `null` 일 때를 모두 거리 모름으로 다룬다
+- 사이트가 매물(목록·상세)의 층·주소나 다방 실거래의 층을 빈 글자나 `-` 로 주면 그 글자를 내지 않고 `null` 로 냄. 쓰는 쪽은 `-`·빈 글자 대신 `null` 을 처리한다
+- 이름 인자에 따옴표 없이 남는 낱말을 막음. 위치 인자 뒤에 옵션을 준 다음 남은 낱말(`room 역삼동 -t 원룸 오피스텔` 의 `오피스텔`, `역삼동 --limit 5 719-28` 의 `719-28`)을 지역 이름에 이어 붙이던 것을 요청 전에 사용법 오류로 막고, hint 가 붙여 쓰기·따옴표·쉼표를 알린다. 목록 옵션 값 바로 뒤에 그 옵션의 값을 띄어 쓰면(`-t 원룸 오피스텔 역삼동`) 지역 이름으로 읽혀 오피스텔 조건이 말없이 빠지던 것도 요청 전에 막고 쉼표로 이으라고 알린다. `송파구 신천동` 처럼 붙어 있는 낱말은 지금처럼 잇는다. 쓰는 쪽은 이름을 붙여 쓰거나 따옴표로 묶고, 목록 옵션의 여러 값은 쉼표로 잇는다
+- `--trade ''`·`-t ''`·`--fields ''`·네이버 `--dong ''`·당근 `--region ''`·직방 `--compare ''` 처럼 목록 옵션 값이 통째로 비면 조건 없이 검색하던 것을 사용법 오류로 막음 (`원룸,` 처럼 끝 쉼표는 그대로 받는다). 쓰는 쪽은 빈 값을 넘기지 않는다
 
 ### 추가
 
@@ -288,6 +293,10 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 GraphQL 에러의 `hint` 가 매물·단지 조건을 준 조회에서만 `조건을 줄여` 를 권하고, 조건을 주지 않은 조회(`jibsa daangn search listings 역삼동`)와 조건 옵션이 없는 명령은 `잠시 뒤 다시 시도하세요` 만 말함. 웹 기본 종류처럼 jibsa 가 채운 값은 조건으로 세지 않는다. 웹 쿼리 해시가 거절된 `UPSTREAM_ERROR` 의 `hint` 는 `같은 조회가 다른 소스(직방·네이버·다방)에 있으면 그 소스를 쓰세요` 를 덧붙인다 (#393)
 - 다방 `nearby` 의 `nearest`·`schools` 항목 `distance_m` 을 다방 웹처럼 반올림함: 1m 미만은 소수 한 자리(`0.4`), 그 위는 .5 를 올려 정수 (예전에는 .5 를 짝수로 보내 `88.5` → `88`). 1m 미만 거리가 소수라 라이브러리로 읽는 쪽은 `distance_m` 이 `int` 가 아니라 `float` 일 수 있다 (#393)
 - 상태 폴더를 쓸 수 없을 때의 `INTERNAL_ERROR` 메시지를 `요청 제한 상태 폴더(<경로>)를 쓸 수 없습니다` 에서 `상태 폴더(<경로>)를 쓸 수 없습니다` 로 바꿈. 그 폴더에는 요청 제한 기록 말고 브라우저 쿠키·매물 검색 이어 받기 표도 있다. 코드·hint·details 는 그대로다
+- 사이트가 서버 오류(5xx)와 함께 60초를 넘는 `Retry-After` 를 주면 재시도하지 않고 바로 `UPSTREAM_ERROR`(429 는 `RATE_LIMITED`)로 멈추고, `hint` 와 `retry_after_seconds` 로 기다릴 시간을 알림 (전에는 60초 쉬고 두 번 더 보냈다)
+- 위처럼 5xx 로 대기가 걸리면 그 시간 동안 같은 소스의 다음 명령도 요청을 보내지 않고 `UPSTREAM_ERROR`(`details` 의 `reason: "server_wait"`·`status`·`retry_after_seconds`)로 멈춤 (전에는 다음 명령이 곧바로 다시 보냈다). `jibsa limits` 의 `sources[]` 에 남은 대기 `server_wait_remaining_seconds` 가 생겼고, `jibsa limits --reset` 이 이 대기도 지운다
+- 명령 도중 대기가 걸리면 남은 덤 조회는 요청하지 않고 `[실패]` 로 알리며, 받은 결과는 돌려줌 (네 소스 모두. 전에는 남은 덤 조회도 저마다 요청을 보냈다). 대기를 건 그 덤 조회의 `[실패]` 도 '잠시 뒤 다시 시도하세요' 대신 기다릴 초를 알림
+- INTERNAL_ERROR 의 `hint` 가 `--verbose` 로 다시 부르라던 것을, 에러 JSON 을 `jibsa --version` 출력과 함께 사용자에게 그대로 보여 주라고 바꿈 (`jibsa guide` 와 같다)
 
 ### 수정
 
@@ -381,6 +390,12 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 `search listings --complex` 가 당근이 쪽마다 요청한 건수보다 적게 줘 쪽 수 상한(6쪽)에 닿아 멈추면 안내 없이 `has_more: true` 만 나가던 문제. `[일부]` 로 알리고 `--limit` 을 늘려도 더 받지 못하니 나머지는 `url` 의 단지 페이지에서 보라고 한다 (#393)
 - 당근 `compare` 의 관리비(`manage_cost_manwon`·`manage_cost_per_m2_manwon`) 평균이 ㎡당 관리비가 비어 온 달을 건너뛰던 문제. 웹처럼 그 달을 0 으로 세어 평균에 넣는다 (받은 달이 있는데 모두 비어 오면 0) (#393)
 - 당근이 숫자 칸에 글자 `NaN`·`Infinity` 를 주면 출력 JSON 에 `NaN` 이 그대로 나가던 문제. 그 칸을 `null`(모름)로 낸다 (#393)
+- 직방 상세 입주일의 덧붙임에 괄호가 겹치면(`잔금(협의)`) 날짜를 버리고 `[참고]` 를 내던 문제
+- 프록시 주소의 비밀번호에 `#`·`/`·`?` 가 인코딩 없이 들어 있으면 에러 `message` 에 비밀번호 앞부분이 실리던 문제. 이제 주소 조각을 싣지 않고 퍼센트 인코딩을 안내한다
+- 전역 옵션(`--verbose`·`--version`)을 명령 뒤에 주면 `jibsa` 바로 뒤에 주라고 알림
+- `Retry-After` 의 날짜 숫자가 터무니없이 크거나 상태 파일 JSON 이 아주 깊게 중첩되면 `INTERNAL_ERROR` 로 끝나던 문제
+- 설치 출처 파일(`direct_url.json`)이 비어 있으면 PyPI 설치로 보던 문제 (같은 버전으로 다시 설치한 뒤 예전 `next` 를 받던 원인)
+- Windows 에서 Python 3.14 로 설치하면 lxml 6.2.1 을 소스로 빌드하다 실패하던 문제. 그 버전에 Windows·Python 3.14 휠이 없어, 휠이 있는 다른 버전을 받게 함
 
 ## 0.12.0 — 2026-11-11
 

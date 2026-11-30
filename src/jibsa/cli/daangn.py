@@ -22,6 +22,7 @@ from jibsa.cli.output import (
     ChangedUsage,
     HintedBadParameter,
     UsageHints,
+    csv_parts,
     emit,
     handle_errors,
     infer_trade_types,
@@ -745,8 +746,8 @@ def _listing_conditions(
         # 당근 웹은 거래 유형을 고르지 않으면 가격 범위만 보내 그 금액이 없는 다른 거래 매물도 나온다. 예전에는 jibsa 가 가격
         # 조건으로 거래 유형을 짐작해 넣었다. 웹처럼 짐작하지 않고 알린다 (#215, 2026-11-11 사용자 결정)
         trade_notes.append(note('참고', NO_TRADE_WITH_PRICE_NOTE))
-    approvals = split_csv([approval] if approval else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
-    deals = split_csv([deal] if deal else None, tuple(DEAL_FILTER_BY_LABEL), '--deal')
+    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
+    deals = split_csv([deal] if deal is not None else None, tuple(DEAL_FILTER_BY_LABEL), '--deal')
     if len(approvals) > 1 or len(deals) > 1:
         raise typer.BadParameter('사용승인일과 거래 방식은 하나만 받습니다', param_hint='--approval / --deal')
     conditions = DaangnListingConditions(
@@ -1615,13 +1616,13 @@ def complexes_command(
         ('price', price_min, price_max), ('area', area_min, area_max),
         ('household', household_min, household_max),
     )
-    trade_types = split_csv([trade] if trade else None, REAL_PRICE_TRADE_TYPES, '--trade')
+    trade_types = split_csv([trade] if trade is not None else None, REAL_PRICE_TRADE_TYPES, '--trade')
     if len(trade_types) > 1:
         raise typer.BadParameter('거래 유형은 하나만 받습니다 (매매, 전세, 월세 중 하나)', param_hint='--trade')
     sorts = split_csv([sort], tuple(COMPLEX_SORT_BY_LABEL), '--sort')
     if len(sorts) != 1:
         raise typer.BadParameter(f"정렬은 하나만 받습니다 ({', '.join(COMPLEX_SORT_BY_LABEL)} 중 하나)", param_hint='--sort')
-    approvals = split_csv([approval] if approval else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
+    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
     if len(approvals) > 1:
         raise typer.BadParameter('사용승인일은 하나만 받습니다', param_hint='--approval')
     trade_type = trade_types[0] if trade_types else DEFAULT_COMPLEX_TRADE_TYPE
@@ -1846,12 +1847,17 @@ def good_neighborhoods_command(
     예: jibsa daangn good-neighborhoods --lifestyle 직장인자취 --region 서울
     """
     # 반복은 공통 층 `repeated_option` 이 막고, 여기서는 쉼표로 둘 이상 준 것만 막는다
-    lifestyles = split_csv([lifestyle] if lifestyle else None, tuple(LIFESTYLE_INDICATORS), '--lifestyle')
+    lifestyles = split_csv([lifestyle] if lifestyle is not None else None, tuple(LIFESTYLE_INDICATORS), '--lifestyle')
     if len(lifestyles) != 1:
         raise typer.BadParameter(f"라이프스타일은 하나만 받습니다 ({', '.join(LIFESTYLE_INDICATORS)} 중 하나)", param_hint='--lifestyle')
-    regions = [name for item in region or [] for name in item.split(',') if name.strip()]
+    regions: list[str] = []
+    for item in region or []:
+        parts = csv_parts(item)
+        if not parts:
+            raise typer.BadParameter(f"지역 이름이 비었습니다: '{item.strip()}'", param_hint='--region')
+        regions += parts
     with handle_errors(SOURCE), DaangnClient() as client:
-        result = recommend_neighborhoods(client, lifestyles[0], regions=[name.strip() for name in regions])
+        result = recommend_neighborhoods(client, lifestyles[0], regions=regions)
         emit(result, pretty)
 
 

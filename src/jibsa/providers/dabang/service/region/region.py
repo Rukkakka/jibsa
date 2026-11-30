@@ -34,7 +34,10 @@ from jibsa.providers.dabang.api.models.response.region import (
 )
 from jibsa.providers.dabang.service.common.bbox import bbox_of
 from jibsa.providers.dabang.service.common.constants import UPSTREAM_MISSING_HINT
-from jibsa.providers.dabang.service.common.models import DabangPlace
+from jibsa.providers.dabang.service.common.models import (
+    DabangPlace,
+    DabangPlaceResult,
+)
 from jibsa.providers.dabang.service.region.constants import (
     AMBIGUOUS_CANDIDATES,
     DISTRICT_PATTERN,
@@ -285,6 +288,20 @@ def resolve_places(
             hint=hint,
         )
     raise RegionNotFoundError(text, hint=legal_dong_hint(text) or REGION_HINT)
+
+
+def resolve_places_result(
+    client: DabangClient,
+    query: str,
+    *,
+    searched: DabangLocSearchResultModel | None = None,
+    only: Literal['dong', 'station'] | None = None,
+) -> DabangPlaceResult:
+    """CLI 는 `resolve_places` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    에러는 `resolve_places` 와 같다.
+    """
+    return DabangPlaceResult(place=resolve_places(client, query, searched=searched, only=only))
 
 
 def resolve_dong(client: DabangClient, query: str, *, subject: str, elsewhere: str | None) -> DabangDong:

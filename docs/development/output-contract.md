@@ -40,7 +40,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 | --- | --- |
 | `total` | 같은 조건에 맞는 전체 수. 아는 값은 실제 값이고, 정말 모르면 `null` 이다 (소스가 전체 수를 주지 않고 끝까지 받지도 않았을 때, 조회에 실패했을 때, 응답 목록에 빈 항목(null)이 섞여 빼고 읽어 셀 수 없을 때. 이 규칙은 정확히 센 수에만 쓴다. 처음부터 대략의 수인 `total`(직방 원룸 핀 수)은 빈 항목이 섞여도 숫자로 둔다). jibsa 가 받은 뒤 거른 항목(거래 불가·ID 없음 등)은 지금처럼 `total` 에 센다 |
 | `total_approximate` | `true` 면 `total` 이 대략의 수다. 판정은 그 `total` 값의 성질로 정하고 `notes` 가 '약 N건'·'사각형 안 수'·'잘린 수' 라고 말하는 경우와 같다 (안내가 첫 쪽에만 나가는 이어 받기에서도 칸은 `total` 값으로 정한다). 서버가 숫자 자체를 잘라 주면 실제가 더 많을 수 있어 `true` (당근 지도 수 1000, 직방 지역 순위 수 200), 사이트가 목록을 N개까지만 주는 경우(당근 유치원 20곳, 대학 후보 100곳)는 그 N개가 사이트의 전부라 정확한 수라서 `false`. 정확히 센 수이거나 `total` 이 `null` 이면 `false` 이고, 공통 모델(`PageFields`)이 `total` 이 `null` 이면 `false` 로 맞춘다. 기본값이 없어 모든 `Page`·`OptionalPage` 생성자가 값을 준다 |
-| `returned` | 이 출력의 `items` 수 |
+| `returned` | 이 출력의 `items` 수. 생성자에 넘기지 않고 모델이 `items` 수로 정한다 (`PageFields`) |
 | `limit` | 그 명령의 `--limit` 값. `--limit` 옵션이 없는 명령은 `null` |
 | `has_more` | `true` 는 같은 조건으로 소스가 더 줄 수 있는 결과를 jibsa 가 받지 않았거나 잘랐다는 뜻이다 (`--limit`, 쪽 예산, jibsa 가 정한 수). `false` 는 소스가 더 주지 않거나(마지막 쪽, 더 달라는 인자가 없는 API 의 한도, 웹 순위의 끝) 전부 받았다는 뜻이다. `null` 은 소스가 더 주는지 모른다는 뜻이다 (조회 실패, 서버가 다음 쪽 표시를 주지 않음) |
 | `next` | 이어 받기 번호. CLI 가 `emit(..., next_token=...)` 으로 넘기고, 없으면 `null` |
@@ -83,6 +83,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   첫 화면이 열리지 않은 `EntryPageError` 는 `JibsaError` 라 `OPTIONAL_LOOKUP_BASE_ERRORS` 만 잡는 덤 조회는 삼키지 않는다.
   `JibsaError` 까지 잡는 소스(당근 `OPTIONAL_LOOKUP_ERRORS`)는 삼켜 `notes` 에 남기지만, 다시 열지 않는 첫 화면 실패는
   기억돼(`_failed_entries`) 같은 클라이언트의 본 요청도 같은 에러로 끝나 결과가 같다 ([브라우저 요청](architecture.md#브라우저-요청)).
+- 사이트가 5xx·429 와 함께 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 주면 재시도하지 않고, `handle_errors` 가 에러 JSON 에 `retry_after_seconds` 와 그 시간을 말하는 hint 를 싣는다. 5xx 면 그 시간을 상태 파일에 남겨 다음 명령이 요청 전에 `ServerWaitError`(`UPSTREAM_ERROR`, `details` 의 `reason: server_wait`·`status`·`retry_after_seconds`)로 멈춘다 ([요청 제한](architecture.md#요청-제한)).
 - 쓰이는 코드: `INVALID_ARGUMENT`, `REGION_NOT_FOUND`, `REGION_AMBIGUOUS`, `REGION_NOT_SUPPORTED`, `LISTING_UNAVAILABLE`,
   `NOT_FOUND`, `RATE_LIMITED`, `UPSTREAM_ERROR`, `NETWORK_ERROR`, `PARSE_ERROR`, `BROWSER_UNAVAILABLE`, `BROWSER_INSTALL_FAILED`,
   `INTERNAL_ERROR`, `INTERRUPTED`, `CLI_ERROR`. 새 코드를 만들면 공통 사용 문서의 exit code 표와 오류 대응에 추가한다.
@@ -94,7 +95,8 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   알리고 (그 옵션이 있는 다른 명령을 알리면 `real-price --limit` 처럼 같은 일을 하는 `--pages` 를 가렸다), 그룹에 없는 하위 명령이면 그 그룹의 하위 명령을 알린다 (`subcommand_hint`). 표는 각 소스 CLI 의 `USAGE_HINTS` 에 명령 경로(`jibsa naver search listings`)로 등록한다. 값을 바꿔
   받지는 않는다 (뜻이 조금 다른 조건을 멋대로 옮기지 않는다).
 - 지역·장소·학교·단지 이름을 위치 인자 하나로 받는 명령은 따옴표 없이 띄어 쓴 이름(`송파구 신천동`)을 `run()` 이 Click 에
-  넘기기 전에 한 인자로 잇는다 (`joined_name_args`). 새 명령의 이름 인자는 그 이름을 `NAME_ARGUMENTS` 에 넣는다. ID 인자는
+  넘기기 전에 한 인자로 잇는다 (`joined_name_args`). 처음 이어진 위치 낱말 묶음만 잇고, 옵션을 건너 떨어진 낱말(번지 포함)은
+  잇지 않는다 (`room 역삼동 -t 원룸 오피스텔` 의 `오피스텔` 을 이으면 목록 옵션에 값을 띄어 쓴 실수가 다른 지역 이름이 된다. 남은 낱말은 Click 이 사용법 오류로 막는다). 새 명령의 이름 인자는 그 이름을 `NAME_ARGUMENTS` 에 넣는다. ID 인자는
   넣지 않는다 (ID 두 개를 이어 찾지 않고 'unexpected extra argument' 로 알린다). 옵션 값은 잇지 않지만, 이름 위치 인자와
   함께 줄 수 없는 이름 옵션(`NAME_OPTIONS`: 당근 `search listings`·`search commute` 의 `--station`·`--university`·`--address`)은
   값 바로 뒤의 낱말을 그 값에 잇는다 (`--address 테헤란로 152`. 뒤 낱말을 위치 인자로 보면 둘을 함께 준 것이 되어 막혔다).
@@ -136,7 +138,8 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 | 알려 줬는데 비어 있음 | `[]` | 빈 리스트 |
 
 - 해당 없음 예: 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 연세의 `rent_manwon`, 연세가 아닌 거래의
-  `yearly_rent_manwon` (`NOT_APPLICABLE_PRICE_FIELDS`), 중심점 없는 조회와 상세의 `distance_km`.
+  `yearly_rent_manwon` (`NOT_APPLICABLE_PRICE_FIELDS`), 중심점 없는 조회와 상세의 `distance_km`. 중심이 있는 조회는 변환이
+  `Listing.has_center` 를 참으로 두어(`core.listing`) 거리를 모르면 키를 빼지 않고 `null`(모름)이다.
 - service 에서 "모름"과 "없음"을 섞지 않는다. 소스가 옵션 목록을 주지 않았으면 `options=None`,
   줬는데 비었으면 `options=[]`.
 - 매물 유형 `property_type` 도 소스가 유형을 주지 않으면 `null`(모름)이다 (`str | None`, 기본값 없음). 당근의 `salesTypeV3` 가 null 인 매물이 그 예다. 유형 글자로 매물을 가르는 코드(`startswith` 등)는 `None` 을 먼저 처리한다.

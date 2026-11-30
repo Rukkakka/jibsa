@@ -173,6 +173,6 @@ def get_sale_schedule(
     if table_dropped:
         notes.append(null_items_note('다방 분양 단지 표', table_dropped))
     return DabangSaleSchedule(
-        start_date=start.isoformat(), end_date=end.isoformat(), total=out_total, total_approximate=False, returned=len(shown), limit=limit, has_more=has_more,
+        start_date=start.isoformat(), end_date=end.isoformat(), total=out_total, total_approximate=False, limit=limit, has_more=has_more,
         items=shown, notes=notes,
     )

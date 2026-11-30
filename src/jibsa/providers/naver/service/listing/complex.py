@@ -186,7 +186,6 @@ def list_complex_articles(
     return NaverListingsResult(
         total=total,
         total_approximate=False,
-        returned=len(result),
         limit=limit,
         # 단지 매물은 이어 받지 않는다 (next 없음). 더 있는지만 알린다. [일부] 안내와 같은 판정이다 (받은 수가 네이버가 센 수에
         # 닿았으면 false, 요청 상한이나 네이버가 새 매물을 주지 않아 덜 받았으면 true)

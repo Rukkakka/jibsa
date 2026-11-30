@@ -9,8 +9,12 @@ from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
     UPDATE_NEEDED,
     note,
+    server_wait_text,
 )
-from jibsa.core.ratelimit import RateLimitedError
+from jibsa.core.ratelimit import (
+    RateLimitedError,
+    ServerWaitError,
+)
 from jibsa.providers.daangn.api.models.response.common import (
     DaangnGraphQLResponseModel,
     DaangnPageInfoModel,
@@ -104,6 +108,8 @@ def partial_failure_note(exc: Exception, what: str, missing: str) -> str:
     """
     if isinstance(exc, FeedQueryRejectedError):
         return f'당근 {what} API 가 바뀌어(웹 쿼리 해시 거절) {missing} 받지 못했습니다. {UPDATE_NEEDED}'
+    if isinstance(exc, ServerWaitError):
+        return f'{missing} 받지 못했습니다. {exc.message}'
     if isinstance(exc, RateLimitedError):
         return f'요청 제한에 걸려 {missing} 받지 못했습니다. {exc.message}'
     if isinstance(exc, JibsaError) and exc.code == 'UPSTREAM_ERROR':
@@ -122,6 +128,8 @@ def partial_failure_note(exc: Exception, what: str, missing: str) -> str:
             f'당근이 {what} 요청을 거절해(HTTP {exc.response.status_code}) {missing} 받지 못했습니다. '
             f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'
         )
+    if (wait_text := server_wait_text(exc)) is not None:
+        return f'당근 {what} 요청이 실패해 {missing} 받지 못했습니다. {wait_text}'
     return f'당근 {what} 요청이 실패해 {missing} 받지 못했습니다 ({type(exc).__name__}). 잠시 뒤 다시 시도하세요'
 
 

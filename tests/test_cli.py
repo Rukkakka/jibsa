@@ -149,10 +149,9 @@ def test_joined_options_are_caught_without_blocking_plain_values(arg: str, joine
             ['zigbang', 'search', 'listings', 'apt', '송파구', '신천동', '--trade', '전세', '--compact'],
             ['zigbang', 'search', 'listings', 'apt', '송파구 신천동', '--trade', '전세', '--compact'],
         ),
-        (
-            ['naver', 'search', 'listings', '-t', '원룸', '역삼동', '--limit=5', '719-28'],
-            ['naver', 'search', 'listings', '-t', '원룸', '역삼동 719-28', '--limit=5'],
-        ),
+        # 옵션을 건너 떨어진 낱말(번지 포함)은 잇지 않는다. 목록 옵션에 값을 띄어 쓴 실수(-t 원룸 오피스텔)를 지역 이름으로 읽지 않게 (2026-11-30)
+        (['naver', 'search', 'listings', '-t', '원룸', '역삼동', '--limit=5', '719-28'], None),
+        (['zigbang', 'search', 'listings', 'room', '역삼동', '-t', '원룸', '오피스텔'], None),
         # 지역 인자와 함께 줄 수 없는 이름 옵션은 값 바로 뒤 낱말을 그 값에 잇는다
         (
             ['daangn', 'search', 'listings', '--address', '테헤란로', '152', '-t', '원룸'],

@@ -33,6 +33,8 @@ from jibsa.core.errors import JibsaError
 from jibsa.core.ratelimit import (
     RateLimitedError,
     RateLimiter,
+    wait_hint,
+    whole_seconds,
 )
 from jibsa.core.state import (
     StateDirError,
@@ -56,7 +58,8 @@ DISCARD_STATE_STATUSES: frozenset[int] = frozenset({403})
 COUNTED_RESOURCE_TYPES: frozenset[str] = frozenset({'xhr', 'fetch'})
 # 다시 열어도 같은 첫 화면 실패(`BrowserState.remember_if_fatal`)를 소스별로 기억하는 시간. 같은 명령 안에서 실패를 삼킨
 # 덤 조회 뒤의 요청이나 새로 만든 같은 소스 클라이언트가 브라우저를 다시 띄워 첫 화면 요청을 또 보내고 40초를 또 기다리지
-# 않게 한다. 라이브러리로 오래 쓰는 프로세스는 이 시간이 지나면 다시 연다
+# 않게 한다. 라이브러리로 오래 쓰는 프로세스는 이 시간이 지나면 다시 연다. 단 사이트가 이보다 오래 기다리라고 한 첫 화면
+# 에러(`retry_after_seconds` 가 있는 `EntryPageError`)는 그 초만큼 기억한다 (`raise_if_entry_failed`)
 FAILED_ENTRY_MEMORY_SECONDS: float = 60
 # 첫 화면 문서가 이 상태면 사이트가 이 접속(IP·봇)을 막은 것으로 보고 에러에 `blocked: true` 를 붙인다
 # (`BrowserState.finish_entry`). 업데이트로 풀리지 않으니 에이전트는 업데이트를 권하지 않고, 매일 API 감시
@@ -261,31 +264,19 @@ class BrowserState:
                 # 새 방문자로 열었다 (2026-11-10 로컬 실측: 503 한 번에 vid=old 를 지우고 재시도가 vid=new 를 받음)
                 self.leave_saved = True
             # 순환 import 를 피하려고 여기서 가져온다 (core.http 가 이 모듈을 불러온다)
-            from jibsa.core.http import (
-                RETRY_MAX_WAIT_SECONDS,
-                retry_after_seconds,
-            )
+            from jibsa.core.http import long_retry_after
 
-            wait = retry_after_seconds(retry_after) if retry_after else None
-            if wait is not None and wait > RETRY_MAX_WAIT_SECONDS:
+            wait = long_retry_after(retry_after)
+            if wait is not None:
                 # 재시도는 상한(60초)까지만 쉬어, 더 오래 기다리라는 사이트에 첫 화면 요청(20건쯤)을 그보다 일찍 다시 보냈다.
                 # 다시 열지 않고 멈춘다 (2026-11-23 리뷰)
-                seconds = int(wait + 0.999)
-                raise EntryPageError(
-                    code='RATE_LIMITED' if status == 429 else 'UPSTREAM_ERROR',
-                    message=(
-                        f'{self.options.source} 첫 화면({self.options.entry_url}) 응답이 HTTP {status} 이고 '
-                        f'{seconds}초 뒤에 다시 오라고 합니다'
-                    ),
-                    # 5xx 는 `handle_errors` 의 첫 화면 5xx hint 처럼 사이트 장애라고 밝힌다. docs/llm.md 가 UPSTREAM_ERROR 에
-                    # 업데이트를 권하되 hint 가 사이트 장애를 가리키면 권하지 않게 한다
-                    hint=(
-                        f'사이트 첫 화면이 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {seconds}초가 지난 뒤 다시 부르고, '
-                        '그사이에는 다른 소스를 쓰세요'
-                        if status >= 500 else f'{seconds}초가 지난 뒤 다시 부르고, 그사이에는 다른 소스를 쓰세요'
-                    ),
-                    details={'status': status, 'retry_after_seconds': seconds},
-                )
+                seconds = whole_seconds(wait)
+                if status >= 500:
+                    # 한 명령 안은 여기서 멈추지만 다음 명령(새 프로세스)은 바로 다시 열어 20건쯤 보낸다. 상태 파일에 남겨 그 시간 동안
+                    # 요청 전에 막는다 (429 는 위에서 쿨다운으로 처리했다)
+                    if self.options.rate_limiter is not None:
+                        self.options.rate_limiter.record_server_wait(wait, status)
+                raise _server_wait_entry_error(self.options.source, self.options.entry_url, status, seconds)
             request = Request('GET', self.options.entry_url)
             # 문서의 Retry-After 를 실어 재시도(`wait_retry_after`)가 그만큼 쉬게 한다. 싣지 않으면 1초 간격으로 첫 화면을 다시 열었다 (2026-11-23 리뷰)
             # ASCII 가 아닌 값은 httpx 가 헤더로 받지 않아(UnicodeEncodeError) 싣지 않고 1초 쉰다 (같은 날 리뷰)
@@ -355,11 +346,24 @@ class BrowserState:
 
         같은 소스라도 proxy(주지 않았으면 환경 변수 프록시)·verify 가 다른 클라이언트는 따로 본다 (`_failure_key`). 프록시를
         고쳐 새로 만든 클라이언트가 앞 클라이언트의 ProxyError 를 받았다 (2026-11-09 리뷰). 기억해 둔 예외 객체가 아니라 같은
-        내용의 새 객체로 던진다 (이유는 본문 주석).
+        내용의 새 객체로 던진다 (이유는 본문 주석). 단 사이트가 60초보다 오래 기다리라고 한 첫 화면 에러(`retry_after_seconds` 가
+        있는 `EntryPageError`)는 그 초만큼 기억하고, 처음 값 대신 남은 초를 실은 새 에러를 낸다 (`_server_wait_entry_error`).
         """
         failed = _failed_entries.get(self._failure_key())
-        if failed is not None and time.monotonic() - failed[0] < FAILED_ENTRY_MEMORY_SECONDS:
-            error = failed[1]
+        if failed is None:
+            return
+        error = failed[1]
+        elapsed = time.monotonic() - failed[0]
+        details = error.details if isinstance(error, EntryPageError) else None
+        retry_after = details.get('retry_after_seconds') if details else None
+        if details and isinstance(retry_after, int):
+            # 사이트가 정한 대기(60초 넘는 5xx·429 첫 화면)는 그만큼 기억하고, 처음 값이 아니라 남은 초를 실은 새 에러를 낸다.
+            # 처음 값을 그대로 실으면 대기가 줄어드는데도 같은 초를 알렸다
+            if elapsed < max(FAILED_ENTRY_MEMORY_SECONDS, retry_after):
+                raise _server_wait_entry_error(
+                    self.options.source, self.options.entry_url, details['status'], max(whole_seconds(retry_after - elapsed), 1)
+                )
+        elif elapsed < FAILED_ENTRY_MEMORY_SECONDS:
             # 기억해 둔 에러(`_failed_entries`)와 같은 종류·속성의 새 객체를 `__init__` 을 거치지 않고 만들어 던진다. 같은 객체를
             # 다시 던지면 던질 때마다 traceback 에 프레임이 이어 붙어 길어지고(2026-11-09 확인: 2·4·6개), 앞에서 붙은
             # `__context__` 가 남아 관계없는 에러가 이어지며, 여러 스레드가 함께 던지면 `__traceback__` 이 섞였다 (2026-11-10 리뷰:
@@ -478,3 +482,18 @@ class BrowserState:
             '브라우저 준비 %.2f초 (%s, 쿠키 %d개%s, 첫 화면을 연 지 %d분)',
             time.perf_counter() - started, how, len(cookies), ready, (time.time() - self.opened_at) // 60,
         )
+
+
+def _server_wait_entry_error(source: str, entry_url: str, status: int, seconds: int) -> EntryPageError:
+    """첫 화면 문서가 5xx(또는 요청 제한을 끈 429)이고 `seconds` 초 뒤에 다시 오라고 할 때의 에러 (`finish_entry`, `raise_if_entry_failed`)."""
+    return EntryPageError(
+        code='RATE_LIMITED' if status == 429 else 'UPSTREAM_ERROR',
+        message=f'{source} 첫 화면({entry_url}) 응답이 HTTP {status} 이고 {seconds}초 뒤에 다시 오라고 합니다',
+        # 5xx 는 `handle_errors` 의 첫 화면 5xx hint 처럼 사이트 장애라고 밝힌다. docs/llm.md 가 UPSTREAM_ERROR 에
+        # 업데이트를 권하되 hint 가 사이트 장애를 가리키면 권하지 않게 한다
+        hint=(
+            f'사이트 첫 화면이 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {wait_hint(seconds)}'
+            if status >= 500 else wait_hint(seconds)
+        ),
+        details={'status': status, 'retry_after_seconds': seconds},
+    )

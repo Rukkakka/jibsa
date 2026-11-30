@@ -1,5 +1,6 @@
 """환경 변수·OS 프록시 설정을 Chromium 프록시 설정으로 바꾼다."""
 
+import re
 import urllib.request
 from urllib.parse import (
     unquote,
@@ -14,6 +15,11 @@ from typing import Literal
 # Chromium 이 받는 프록시 스킴과, curl·httpx 에서 쓰던 스킴을 Chromium 스킴으로 바꾸는 표 (`proxy_settings`)
 BROWSER_PROXY_SCHEMES: frozenset[str] = frozenset({'http', 'https', 'socks4', 'socks5'})
 PROXY_SCHEME_ALIASES: dict[str, str] = {'socks5h': 'socks5', 'socks4a': 'socks4'}
+# 프록시 주소를 해석하지 못했을 때의 ProxyError 메시지. 주소·파이썬 오류 문구를 싣지 않는다 (비밀번호 조각이 에러 JSON 으로 나간다)
+PROXY_UNPARSED_MESSAGE: str = (
+    '프록시 주소를 해석하지 못했습니다. 포트가 숫자인지, IPv6 주소를 대괄호([ ])로 바르게 감쌌는지, '
+    '아이디·비밀번호의 #·/·? 를 퍼센트 인코딩했는지 확인하세요 (예: # → %23)'
+)
 
 
 def proxy_settings(proxy: str | None, target_url: str) -> dict[str, str] | Literal['direct'] | None:
@@ -31,7 +37,7 @@ def proxy_settings(proxy: str | None, target_url: str) -> dict[str, str] | Liter
     Raises:
         ProxyError: 프록시 주소를 해석할 수 없거나(포트가 숫자가 아님 등), Chromium 이 받지 않는 스킴이거나, SOCKS 프록시에
             아이디·비밀번호가 있을 때 (Chromium 이 지원하지 않아 띄우다 실패하고 BROWSER_UNAVAILABLE 이 됐다, 같은 날 실측).
-            메시지에 비밀번호는 넣지 않는다.
+            메시지에 비밀번호는 넣지 않는다 (아이디·비밀번호가 잘려 읽힌 주소는 주소 없이 안내만 한다).
     """
     bypass: list[str] = []
     # 빈 문자열(`proxy=''`)은 '프록시 없음'이 아니라 잘못된 주소로 보고 아래에서 ProxyError 를 낸다. 0.10.0 의 httpx
@@ -54,15 +60,28 @@ def proxy_settings(proxy: str | None, target_url: str) -> dict[str, str] | Liter
             # curl·httpx 처럼 example.com 이 하위 도메인까지 덮게 한다 (Chromium 은 그 호스트만 뺀다)
             if entry[0].isalpha() and entry != 'localhost' and not entry.startswith('.'):
                 bypass.append(f'*.{entry}')
-    parts = urlsplit(proxy if '://' in proxy else f'http://{proxy}')
+    address = proxy if '://' in proxy else f'http://{proxy}'
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        # IPv6 대괄호가 닫히지 않은 주소 등. 파이썬이 내는 오류 문구에 주소 조각이 들어 있을 수 있어 싣지 않는다
+        raise ProxyError(PROXY_UNPARSED_MESSAGE) from None
+    # 비밀번호에 인코딩하지 않은 `#`·`/`·`?` 가 있으면 `urlsplit` 이 그 앞(`://` 뒤 처음 나오는 `/`·`?`·`#`)에서 netloc 을 잘라,
+    # 아이디·비밀번호를 끝내는 `@` 가 netloc 뒤로 밀린다. 잘린 조각이 호스트나 포트 해석 오류 문구로 에러 JSON 에 실리거나, 엉뚱한
+    # 호스트의 프록시로 조용히 가지 않게 여기서 멈춘다. netloc 에 `@` 가 없는지로 보면 비밀번호에 `@` 도 있을 때(`u:p@ss#1@host`)
+    # 지나쳐 비밀번호 조각 `ss` 가 호스트로 읽혔다 (2026-11-30 리뷰). 이 뒤로는 netloc 에 `@` 가 없으면 받은 주소에도 아이디·비밀번호가 없다
+    after_netloc = re.search(r'[/?#].*', address.partition('://')[2], re.DOTALL)
+    if after_netloc and '@' in after_netloc.group():
+        raise ProxyError(PROXY_UNPARSED_MESSAGE)
     # 아이디·비밀번호를 뺀 주소. 에러 메시지에 쓴다
     shown = f'{parts.scheme}://{parts.netloc.rpartition("@")[2]}'
     scheme = PROXY_SCHEME_ALIASES.get(parts.scheme.lower(), parts.scheme.lower())
     hostname = parts.hostname
     try:
         port = parts.port
-    except ValueError as error:
-        raise ProxyError(f'프록시 주소를 해석하지 못했습니다 ({shown}): {error}') from None
+    except ValueError:
+        # 파이썬이 내는 오류 문구에 netloc 의 일부(비밀번호 조각)가 들어 있어 싣지 않는다
+        raise ProxyError(PROXY_UNPARSED_MESSAGE) from None
     if scheme not in BROWSER_PROXY_SCHEMES or not hostname:
         raise ProxyError(
             f'브라우저가 쓸 수 없는 프록시 주소입니다 ({shown}). http·https·socks4·socks5 프록시만 쓸 수 있습니다'

@@ -1,6 +1,7 @@
 """네이버 service 공통 상수: 여러 기능이 쓰는 거래·유형 코드표, 정렬·한도, 안내 문구, 모델 설명 글."""
 
 from jibsa.core.http import OPTIONAL_LOOKUP_BASE_ERRORS
+from jibsa.core.ratelimit import ServerWaitError
 from jibsa.providers.naver.api.client import NAVER_WEB_URL
 from jibsa.providers.naver.api.models.request.common import (
     NaverArticleSortType,
@@ -132,12 +133,13 @@ MARKET_PRICE_PROVIDER_NAMES: dict[str, str] = {'kab': '한국부동산원', 'kbs
 
 
 # 부가 정보 조회에서 그 값만 모름(None)으로 두는 오류: 세 소스 공통 범위(`OPTIONAL_LOOKUP_BASE_ERRORS`, 압축이 깨진
-# 응답도 HTTPError)만 잡는다. 요청 제한(RateLimitedError)은 JibsaError 라 잡지 않아 그대로 올라간다.
+# 응답도 HTTPError)에 사이트가 정한 대기(ServerWaitError, 5xx 의 긴 Retry-After)를 더해 잡는다. 대기 중이라 요청을 보내지 않고
+# 받은 본 결과는 돌려준다. 429 쿨다운(RateLimitedError)은 지금처럼 잡지 않아 그대로 올라간다.
 # 제한을 끈 정책(RateLimitPolicy(enabled=False))이면 429 가 HTTPStatusError 로 와 여기서 모름이 되지만, 그 정책은
 # 라이브러리로 직접 만들 때만 쓰이고 CLI 는 늘 켜 둔다 (core/ratelimit.py on_rate_limited, 2026-10-11 확인).
 # ValidationError 는 람다 안에서 만드는 요청 모델 오류도 잡지만, 요청 값은 CLI 가 검증한 값이나 네이버 응답 값
 # (법정동 코드 10자리, 단지 유형 코드 등)이라 사용자 입력으로는 생기지 않는다 (2026-10-10 확인)
-OPTIONAL_LOOKUP_ERRORS: tuple[type[Exception], ...] = OPTIONAL_LOOKUP_BASE_ERRORS
+OPTIONAL_LOOKUP_ERRORS: tuple[type[Exception], ...] = (*OPTIONAL_LOOKUP_BASE_ERRORS, ServerWaitError)
 
 
 # 단지형 빌라(연립·다세대·도시형생활주택 단지). 학교는 이 유형이면 villa 로 묻는다

@@ -17,6 +17,7 @@ from jibsa.cli.output import (
     HintedUsageError,
     UsageHints,
     check_choice,
+    csv_parts,
     emit,
     handle_errors,
     infer_trade_types,
@@ -1417,10 +1418,12 @@ def price_trend_command(
     # `--compare apt-1 --compare apt-2` 와 `--compare apt-1,apt-2` 를 모두 받는다 (형식만 본다)
     compare_ids: list[str] = []
     for value in compare or []:
-        for part in value.split(','):
-            if part.strip():
-                _require_complex_id(part, param_hint='--compare')
-                compare_ids.append(part.strip())
+        parts = csv_parts(value)
+        if not parts:
+            raise typer.BadParameter(f"비교할 단지 ID 가 비었습니다: '{value.strip()}'", param_hint='--compare')
+        for part in parts:
+            _require_complex_id(part, param_hint='--compare')
+            compare_ids.append(part)
     if pyeong is not None and compare_ids:
         raise HintedUsageError('--compare 와 --pyeong 은 함께 쓸 수 없습니다', '단지끼리 견주려면 --pyeong 을 빼세요')
     if chosen_trade is not None and pyeong is None:

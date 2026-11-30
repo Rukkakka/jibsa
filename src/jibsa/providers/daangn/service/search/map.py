@@ -245,7 +245,6 @@ def search_dong(
         region=region,
         total=total,
         total_approximate=False,
-        returned=len(converted),
         limit=limit,
         has_more=has_more,
         next_position={'after': cursor, 'total': total, 'received': received} if resumable else None,
@@ -343,7 +342,6 @@ def search_map_area(
         height_km=height_km,
         total=total,
         total_approximate=total is not None and total >= COUNT_CAP,
-        returned=len(converted),
         limit=limit,
         has_more=has_more,
         next_position=(

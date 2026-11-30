@@ -1,11 +1,14 @@
 """법정동 매물 수·호가·거래 추이의 조회·변환 함수. 모델은 같은 폴더의 models 에 있다."""
 
+from collections.abc import Callable
+
 from jibsa.core.errors import JibsaError
 from jibsa.core.listing import (
     number_range,
     won_to_manwon,
 )
 from jibsa.core.notes import null_items_note
+from jibsa.core.ratelimit import ServerWaitError
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.trend import (
     NaverLegalDivisionArticleCountWeeklyInfoV1RequestParameterModel,
@@ -32,6 +35,11 @@ from jibsa.providers.naver.service.trend.models import (
     NaverWeeklyPrice,
 )
 
+from typing import TypeVar
+
+
+T = TypeVar('T')
+
 
 def get_district_trend(
     client: NaverClient,
@@ -53,6 +61,7 @@ def get_district_trend(
 
     Raises:
         JibsaError: 셋 다 조회에 실패하면 UPSTREAM_ERROR.
+        ServerWaitError: 셋 다 실패했고 그중 하나라도 사이트가 정한 대기 때문이었을 때 (처음 걸린 대기 에러).
     """
     query = {
         'legal_division_number': legal_division_code,
@@ -62,18 +71,33 @@ def get_district_trend(
         'pyeong_range_upper': None if pyeong_range is None else pyeong_range + TREND_PYEONG_RANGE_WIDTH,
     }
     # 동·구뿐 아니라 시·도 코드(서울 1100000000, 2026-10-10)와 전국 코드도 세 엔드포인트가 200 으로 답한다. 429 는 응답 훅이
-    # RateLimitedError 로 바꿔 result_or_none 이 삼키지 않으므로, 셋 다 실패한 UPSTREAM_ERROR 는 일시 장애다
+    # RateLimitedError 로 바꿔 삼키지 않는다. 사이트가 정한 대기(ServerWaitError)는 덤 조회가 삼키므로, 셋 다 실패했고 대기였으면
+    # 그 에러를 낸다. 그 밖에 셋 다 실패한 UPSTREAM_ERROR 는 일시 장애다
     notes: list[str] = []
-    counts = result_or_none(lambda: client.run_request_legal_division_article_count_weekly_info_v1(
+    waits: list[ServerWaitError] = []
+
+    def watch_wait(request: Callable[[], T]) -> Callable[[], T]:
+        def run() -> T:
+            try:
+                return request()
+            except ServerWaitError as exc:
+                waits.append(exc)
+                raise
+
+        return run
+
+    counts = result_or_none(watch_wait(lambda: client.run_request_legal_division_article_count_weekly_info_v1(
         NaverLegalDivisionArticleCountWeeklyInfoV1RequestParameterModel(**query)
-    ), notes=notes, what='매물 수 추이', unknown='모름(null)으로 낸 칸: listing_count_trend')
-    prices, price_nulls = result_with_null_items(lambda: client.run_request_legal_division_pyeong_price_weekly_list_v1(
+    )), notes=notes, what='매물 수 추이', unknown='모름(null)으로 낸 칸: listing_count_trend')
+    prices, price_nulls = result_with_null_items(watch_wait(lambda: client.run_request_legal_division_pyeong_price_weekly_list_v1(
         NaverLegalDivisionPyeongPriceWeeklyListV1RequestParameterModel(**query)
-    ), notes=notes, what='평당가 추이', unknown='모름(null)으로 낸 칸: asking_price_per_pyeong')
-    trades = result_or_none(lambda: client.run_request_legal_division_real_trade_count_weekly_list_v1(
+    )), notes=notes, what='평당가 추이', unknown='모름(null)으로 낸 칸: asking_price_per_pyeong')
+    trades = result_or_none(watch_wait(lambda: client.run_request_legal_division_real_trade_count_weekly_list_v1(
         NaverLegalDivisionRealTradeCountWeeklyListV1RequestParameterModel(**query)
-    ), notes=notes, what='실거래 수 추이', unknown='모름(null)으로 낸 칸: trade_count_trend')
+    )), notes=notes, what='실거래 수 추이', unknown='모름(null)으로 낸 칸: trade_count_trend')
     if counts is None and prices is None and trades is None:
+        if waits:
+            raise waits[0]
         raise JibsaError(
             code='UPSTREAM_ERROR',
             message='네이버 동네 추이를 받지 못했습니다',

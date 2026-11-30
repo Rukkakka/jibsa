@@ -384,10 +384,34 @@ def describe_failed_attempt(exc: BaseException | None) -> str:
     )
 
 
+def long_retry_after(header: str | None) -> float | None:
+    """`Retry-After` 헤더가 재시도 대기 상한(`RETRY_MAX_WAIT_SECONDS`)보다 길면 그 초, 아니면 None.
+
+    헤더가 없거나 비었거나 못 읽거나 60초 이하면 None 이다. 사이트가 60초보다 오래 기다리라고 한 응답을 가르는 한 곳이라,
+    재시도 술어(`retry_after_too_long`)·5xx 대기 기록(`RateLimiter.on_server_wait`)·첫 화면(`BrowserState.finish_entry`)·
+    에러 출력(`handle_errors`)이 모두 이것을 쓴다.
+    """
+    if not header:
+        return None
+    seconds = retry_after_seconds(header)
+    if seconds is None or seconds <= RETRY_MAX_WAIT_SECONDS:
+        return None
+    return seconds
+
+
+def retry_after_too_long(exc: BaseException) -> bool:
+    """HTTP 에러 응답의 `Retry-After` 가 재시도 대기 상한(`RETRY_MAX_WAIT_SECONDS`)보다 긴지. 헤더가 없거나 못 읽으면 거짓.
+
+    사이트가 60초보다 오래 기다리라고 하면 상한까지만 쉬고 다시 보내지 않고 재시도를 멈추게 하는 술어가 쓴다 (첫 화면은
+    `BrowserState.finish_entry` 가 같은 기준으로 멈춘다).
+    """
+    return isinstance(exc, HTTPStatusError) and long_retry_after(exc.response.headers.get('Retry-After')) is not None
+
+
 def should_retry_idempotent(exc: BaseException) -> bool:
     if isinstance(exc, HTTPStatusError):
         code = exc.response.status_code
-        return code >= 500 or code == 429
+        return (code >= 500 or code == 429) and not retry_after_too_long(exc)
     return isinstance(exc, RETRYABLE_TRANSPORT_ERRORS)
 
 
@@ -410,7 +434,8 @@ def retry_after_seconds(header: str) -> float | None:
 
     try:
         deadline = parsedate_to_datetime(header)
-    except ValueError:
+    except (ValueError, OverflowError):
+        # 연·일 숫자가 C long 을 넘으면 ValueError 가 아니라 OverflowError 가 난다
         return None
     if deadline.tzinfo is None:
         deadline = deadline.replace(tzinfo=timezone.utc)
@@ -420,7 +445,8 @@ def retry_after_seconds(header: str) -> float | None:
 def wait_retry_after(retry_state: RetryCallState) -> float:
     """Honour a rate-limit `Retry-After` header, capped at 60 seconds.
 
-    Waits 1 second when the failure carries no usable header.
+    Waits 1 second when the failure carries no usable header. A `Retry-After` over 60
+    seconds never gets here: the retry predicates stop first (`retry_after_too_long`).
     """
     outcome = retry_state.outcome
     if outcome is None:

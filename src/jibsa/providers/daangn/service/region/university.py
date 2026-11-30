@@ -28,7 +28,10 @@ from jibsa.providers.daangn.service.region.constants import (
     NO_LOCATION,
     UNIVERSITY_CANDIDATES,
 )
-from jibsa.providers.daangn.service.region.models.university import DaangnUniversity
+from jibsa.providers.daangn.service.region.models.university import (
+    DaangnUniversity,
+    DaangnUniversityResult,
+)
 
 
 def same_university_notes(university: DaangnUniversity) -> list[str]:
@@ -162,3 +165,11 @@ def find_university(client: DaangnClient, name: str) -> DaangnUniversity:
     return DaangnUniversity(
         name=university_label(poi), address=poi.jibun_address, lat=point[0], lng=point[1], university_id=poi.id, cut=cut,
     )
+
+
+def find_university_result(client: DaangnClient, name: str) -> DaangnUniversityResult:
+    """CLI 는 `find_university` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    에러는 `find_university` 와 같다.
+    """
+    return DaangnUniversityResult(university=find_university(client, name))

@@ -5,6 +5,7 @@ from collections.abc import (
     Generator,
     Iterable,
     Mapping,
+    Sequence,
 )
 from contextlib import contextmanager
 from difflib import get_close_matches
@@ -36,6 +37,7 @@ from jibsa.core.browser import (
 from jibsa.core.dates import reset_unread_dates
 from jibsa.core.errors import JibsaError
 from jibsa.core.geo import in_korea
+from jibsa.core.http import long_retry_after
 from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
     PAGE_FIELDS,
@@ -49,6 +51,10 @@ from jibsa.core.listing import (
 from jibsa.core.notes import (
     note,
     tagged_notes,
+)
+from jibsa.core.ratelimit import (
+    wait_hint,
+    whole_seconds,
 )
 from jibsa.core.schema import (
     is_request_validation_error,
@@ -67,6 +73,8 @@ from typing import (
 # 지금 도는 명령의 소스. `handle_errors` 가 명령이 도는 동안만 정해 두고, `emit` 이 읽는다 (명령 코드 85곳이 소스를 다시 넘기지 않게).
 # 명령 밖에서 부른 `emit` 은 소스를 몰라 공통 안내를 붙이지 않는다
 _command_source: str | None = None
+# 목록 옵션 값 바로 뒤에 띄어 쓴 낱말: (옵션 긴 이름, 그 옵션에 준 마지막 값, 뒤에 띄어 쓴 위치 낱말들). `remember_spaced_value` 참고
+_spaced_value: tuple[str, str, tuple[str, ...]] | None = None
 # 출력 좌표의 소수 자리. 일곱째 자리가 약 1cm 라 원본 정밀도를 잃지 않는다
 COORDINATE_DECIMALS: int = 7
 # 1억 (만원). 이만큼 이상 금액이 있으면 notes 에 억 환산 예시를 붙인다 (`manwon_note`)
@@ -113,7 +121,7 @@ class UsageHints(NamedTuple):
     def hint(self, option: str, value: str | None) -> str | None:
         """`option` 에 `value`(쉼표로 여럿)를 줘 틀렸을 때의 힌트. 표에 없으면 None."""
         option_values = self.by_option_value.get(option, {})
-        parts = [part.strip() for part in (value or '').split(',') if part.strip()]
+        parts = csv_parts(value or '')
         usages = list(dict.fromkeys(
             usage for part in parts if (usage := option_values.get(part) or self.by_value.get(part))
         ))
@@ -193,19 +201,41 @@ def _tidy_numbers(value: Any) -> Any:
     return value
 
 
+FIELDS_HINT = (
+    '결과 JSON 의 매물 키 이름을 그대로 쓰세요 (예: --fields id,trade_type,deposit_manwon,rent_manwon,area_m2,floor,address,url). '
+    'notes 와 결과의 total·has_more·next 같은 칸은 --fields 로 거르지 않습니다'
+)
+
+
+def csv_parts(value: str) -> list[str]:
+    """목록 옵션 값 하나를 쉼표로 나눠 앞뒤 공백을 지우고 빈 조각을 뺀다 (`'원룸, 투룸,'` → `['원룸', '투룸']`).
+
+    값이 통째로 비면(`''`, `' , '`) 빈 목록이다. 막을지와 그 message 는 부르는 쪽이 정한다.
+    """
+    return [part.strip() for part in value.split(',') if part.strip()]
+
+
 def check_fields(values: list[str] | None) -> list[str] | None:
-    """`--fields` 의 필드 이름을 검증한다 (Typer 옵션 콜백). 요청 전에 막아, 틀린 이름이 빠진 키(해당 없음)로 읽히지 않게 한다."""
+    """`--fields` 의 필드 이름을 검증한다 (Typer 옵션 콜백). 요청 전에 막아, 틀린 이름이 빠진 키(해당 없음)로 읽히지 않게 한다.
+
+    값 하나가 통째로 비면(`--fields ''`) 막는다. 끝에 쉼표가 붙은 값(`id,`)은 빈 조각만 건너뛴다.
+    """
     if not values:
         return None
     known = listing_field_names()
-    fields = list(dict.fromkeys(part.strip() for value in values for part in value.split(',') if part.strip()))
+    fields: list[str] = []
+    for value in values:
+        parts = csv_parts(value)
+        if not parts:
+            raise HintedBadParameter('필드 이름이 비었습니다', '--fields', FIELDS_HINT)
+        fields += parts
+    fields = list(dict.fromkeys(fields))
     unknown = [field for field in fields if field not in known]
     if unknown:
         raise HintedBadParameter(
             f"매물에 없는 필드입니다: {', '.join(unknown)}",
             '--fields',
-            '결과 JSON 의 매물 키 이름을 그대로 쓰세요 (예: --fields id,trade_type,deposit_manwon,rent_manwon,area_m2,floor,address,url). '
-            'notes 와 결과의 total·has_more·next 같은 칸은 --fields 로 거르지 않습니다',
+            FIELDS_HINT,
         )
     return fields
 
@@ -488,11 +518,21 @@ def handle_errors(source: str) -> Generator[None, None, None]:
                 else '요청이 너무 잦습니다. 잠시 후 다시 시도하세요'
             ),
         }.get(status, '비공식 API 라 스펙이 바뀌었을 수 있습니다')
-        if isinstance(exc, EntryStatusError) and status >= 500:
+        retry_after: int | None = None
+        if status >= 500 or status == 429:
+            # 사이트가 60초를 넘게 기다리라고 한 응답은 재시도하지 않고 여기로 온다. 스펙 변경이나 잠시 뒤 재시도로 안내하지 않는다
+            seconds = long_retry_after(exc.response.headers.get('Retry-After'))
+            if seconds is not None:
+                retry_after = whole_seconds(seconds)
+                hint = (
+                    wait_hint(retry_after) if status == 429
+                    else f'사이트가 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {wait_hint(retry_after)}'
+                )
+        if isinstance(exc, EntryStatusError) and status >= 500 and retry_after is None:
             # 사이트 첫 화면 문서의 5xx 는 API 스펙 변경이 아니라 사이트 장애다 (재시도한 뒤에도 같았다). 스펙 변경으로 안내하면
             # 에이전트가 업데이트를 권했다 (2026-11-10 리뷰: 다방 홈 500 을 재현하니 '스펙이 바뀌었을 수 있다')
             hint = '사이트 첫 화면이 서버 오류를 줬습니다. 사이트 장애일 수 있으니 잠시 뒤 한 번만 다시 부르고, 같으면 다른 소스를 쓰세요'
-        emit_error(code, str(exc), hint, source=source, status=status)
+        emit_error(code, str(exc), hint, source=source, status=status, retry_after_seconds=retry_after)
         raise typer.Exit(code=1)
     except CorsBlockedError as exc:
         # 사이트 CORS 설정이 바뀌어 응답을 읽지 못했다. 다시 불러도 같아 다른 소스로 돌린다
@@ -551,7 +591,7 @@ def handle_errors(source: str) -> Generator[None, None, None]:
         emit_error(
             'INTERNAL_ERROR',
             f'{type(exc).__name__}: {exc}',
-            'jibsa 내부 오류입니다. 다른 소스를 쓰거나 jibsa --verbose <명령> 처럼 jibsa 바로 뒤에 --verbose 를 붙여 다시 실행해 보세요',
+            'jibsa 내부 오류입니다. 이 에러 JSON 을 jibsa --version 출력과 함께 사용자에게 그대로 보여 주세요',
             source=source,
         )
         raise typer.Exit(code=1)
@@ -605,10 +645,7 @@ def check_choice(
     if ',' not in text:
         return match(text)
     chosen: list[OptionT] = []
-    for part in text.split(','):
-        part = part.strip()
-        if not part:
-            continue
+    for part in csv_parts(text):
         choice = match(part)
         if choice not in chosen:
             chosen.append(choice)
@@ -616,6 +653,23 @@ def check_choice(
         raise typer.BadParameter(f"하나만 주세요: {', '.join(map(str, chosen))}{suffix}", param_hint=option)
     # 조각이 모두 비면 다듬은 값 그대로 허용 밖으로 알린다
     return chosen[0] if chosen else match(text)
+
+
+def remember_spaced_value(option: str, given: str, words: Sequence[str]) -> None:
+    """목록 옵션 값 바로 뒤에 띄어 쓴 위치 낱말을 기억해 둔다 (`-t 원룸 오피스텔 역삼동` 의 `--type`, `원룸`, `오피스텔`·`역삼동`).
+
+    이름 잇기(`cli.app.joined_name_args`)는 Click 이 인자를 읽기 전에 하고 옵션의 허용값은 명령 본문의 `split_csv` 만 안다.
+    그래서 잇기는 기록만 하고, 낱말이 그 옵션의 허용값이면 `split_csv` 가 막는다. `-t 원룸 송파구 신천동` 처럼 허용값이 아닌
+    낱말은 지역 이름이라 그대로 지나간다.
+    """
+    global _spaced_value
+    _spaced_value = (option, given, tuple(words))
+
+
+def forget_spaced_value() -> None:
+    """기억해 둔 띄어 쓴 낱말을 지운다. 인자를 읽기 전과 명령이 끝난 뒤에 부른다 (`cli.app.run`)."""
+    global _spaced_value
+    _spaced_value = None
 
 
 def split_csv(
@@ -627,13 +681,24 @@ def split_csv(
     """`-t 원룸 -t 빌라` 와 `-t 원룸,빌라` 를 모두 받아 검증된 목록으로 만든다. 값의 타입은 `allowed` 를 따른다.
 
     허용 밖의 값이 `hints` 에 있으면 이 명령에서 주는 법을 에러 힌트로 알린다 (`UsageHints`). 값을 바꿔 받지는 않는다.
+    값 하나가 통째로 비면(`--trade ''`) 막는다. 끝에 쉼표가 붙은 값(`전세,`)은 빈 조각만 건너뛴다.
+    값 바로 뒤에 그 옵션의 허용값을 띄어 썼으면(`-t 원룸 오피스텔 역삼동`, `remember_spaced_value`) 지역 이름으로 읽혀 조건이
+    말없이 빠지므로 막고 쉼표로 이으라고 알린다.
     """
+    if _spaced_value is not None and _spaced_value[0] == option:
+        spaced = [word for word in _spaced_value[2] if word in allowed]
+        if spaced:
+            given = _spaced_value[1]
+            raise typer.BadParameter(
+                f"{option} 값을 띄어 썼습니다 ({', '.join(spaced)}). 여러 값은 쉼표로 잇습니다 (예: {option} {given},{','.join(spaced)})",
+                param_hint=option,
+            )
     result: list[ChoiceT] = []
     for value in values or []:
-        for part in value.split(','):
-            part = part.strip()
-            if not part:
-                continue
+        parts = csv_parts(value)
+        if not parts:
+            _reject_choice(not_allowed_message(value.strip(), allowed), option, hints, value.strip())
+        for part in parts:
             if part not in allowed:
                 # 틀린 값 하나만 본다. 쉼표로 함께 준 맞는 값까지 다른 옵션으로 안내하지 않게
                 _reject_choice(not_allowed_message(part, allowed), option, hints, part)
@@ -643,17 +708,17 @@ def split_csv(
 
 
 def split_ints(values: list[str] | None, option: str) -> list[int] | None:
-    """`--pyeong 7 --pyeong 8` 과 `--pyeong 7,8` 을 모두 받아 1 이상 정수 목록으로 만든다 (중복은 한 번). 없으면 None.
+    """`--pyeong 7 --pyeong 8` 과 `--pyeong 7,8` 을 모두 받아 1 이상 정수 목록으로 만든다 (중복은 한 번). 없으면 None. 값 하나가 통째로 비면(`--pyeong ''`) 막는다.
 
     다른 목록 옵션(`split_csv`)처럼 쉼표를 받는다. 정수만 받으면 평형 13개(헬리오시티 84㎡)를 고르려던 에이전트가 쉼표로
     줬다가 막히고, 셸 변수에 옵션을 묶다가 인자 하나로 넘겨 다시 틀렸다 (2026-10-24 에이전트 검증: 8명 중 4명).
     """
     result: list[int] = []
     for value in values or []:
-        for part in value.split(','):
-            part = part.strip()
-            if not part:
-                continue
+        parts = csv_parts(value)
+        if not parts:
+            raise typer.BadParameter(f"1 이상의 정수를 주세요: '{value.strip()}'", param_hint=option)
+        for part in parts:
             if not (part.isascii() and part.isdigit()) or int(part) < 1:
                 raise typer.BadParameter(f"1 이상의 정수를 주세요: '{part}'", param_hint=option)
             if int(part) not in result:

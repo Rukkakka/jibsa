@@ -181,6 +181,16 @@
     없음' 으로 보면 그 쪽의 `[제외]`·빈 항목 안내가 사라진다. 확인: 번호를 모르는 항목만, null 만 있는 쪽을 넣어 멈추지 않고 세는지 본다.
     예: `providers/naver/service/common/paging.py` `scan_pages` (2026-11-24).
     언제: 쪽 넘김 루프의 멈춤·되풀이 판정을 바꾼 diff.
+27. **명령줄 인자를 다시 짜는 코드가 옵션을 건너 떨어진 낱말을 잇지 않는가.** 위치 인자 잇기(`joined_name_args`)가 처음 이어진 위치 낱말
+    묶음 뒤에 옵션이 나오면 그 뒤 낱말은 잇지 않아야 한다. 이으면 목록 옵션에 값을 띄어 쓴 실수(`-t 원룸 오피스텔`)가 '역삼동 오피스텔' 같은
+    다른 조건으로 바뀐다. 확인: `역삼동 -t 원룸 오피스텔`·순서를 바꾼 `-t 원룸 오피스텔 역삼동`·`송파구 신천동`·`역삼동 --limit 5 719-28` 을 넣어 잇는 것과 사용법 오류로 막는 것을 가른다.
+    예: `cli/app.py:525` `joined_name_args` (2026-11-30).
+    언제: `joined_name_args`·`run()` 의 인자 전처리를 바꾼 diff.
+28. **빈 글자를 None 으로 바꿔 검사를 건너뛰지 않는가.** `split_csv([x] if x else None, …)` 처럼 참거짓으로 가르면 `''` 가 `None` 이 되어
+    빈 값 검사(`--trade ''` 를 사용법 오류로 막기)를 지나 '조건 없음' 으로 조회한다. 같은 옵션을 `split_csv([x], …)` 로 받는 명령과 결과가 갈린다.
+    확인: `if x else` 로 사용자 값을 고르는 자리를 grep 해 `''` 를 넣어 본다 (`is not None` 으로 가른다).
+    예: `cli/daangn.py:1619` `search complexes --trade ''` 가 기본 매매로 조회했다 (2026-11-30).
+    언제: 빈 값·공백 값을 막는 검사를 더하거나, 옵션 값을 검사 함수에 넘기는 꼴을 바꾼 diff.
 
 ## `contract` 출력 계약
 
@@ -289,7 +299,7 @@
 21. **명령 단위로 모으는 안내가 출력에 없는 항목까지 세지 않는가.** `read_date`·`read_month`·`null_item_tally` 처럼 명령 안에서 모았다가 `emit` 이 한 줄로 알리는 안내는, 변환한 뒤에 거르거나(반경·중복) 자르는(`[:limit]`) 목록이면 출력에 없는 항목의 것까지 센다. 확인: 그 변환 뒤에 거르기·자르기·`continue` 가 있는지 보고, 있으면 변환을 `holding_unread_dates` 블록 안에서 하고 남은 항목의 것만 `keep_unread_dates` 로 넣는지(`--limit 1`·결과 0건·반경 밖 항목에 못 읽은 날짜를 넣어 안내 건수가 출력과 같은지) 본다.
     예: `providers/naver/service/common/listing.py` `listing_keeper` (2026-11-26 리뷰: 반경 밖으로 걸러져 매물이 0건인데 "등록일 30건" 안내가 나왔다).
     언제: 날짜·연월을 읽는 변환(`read_date`·`read_month`)이나 notes 에 건수를 모으는 변환 뒤에 거르기·자르기를 더하거나 순서를 바꾼 diff.
-22. **목록 결과 모델이 페이지 칸을 따로 만들지 않고 값이 맞는가.** 목록 결과는 `Page`·`OptionalPage` 를 물려받고 목록 칸은 `items` 이며 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 모델에 따로 선언하지 않는다. 응답 목록에 빈 항목이 섞이면 정확히 센 수인 `total` 은 `null` 이다 (처음부터 대략의 수인 직방 원룸 핀 수는 숫자). 끝까지 받은 목록(`has_more: false`, 멈춤·쪽 상한 아님, 빈 항목 없음)은 `total` 이 받은 수다. 소스가 전체 수를 주지 않는다고 `total=None` 으로 고정하지 않고, 반대로 빈 항목을 뺀 목록의 길이를 `total` 로 넘기지도 않는다. 사이트(API)가 더 주지 않아 멈춘 목록(당근 유치원 20곳·대학 후보 100곳·역 후보 50곳, 다방 장소 후보 종류마다 50곳. 대학 100곳만 안내하고 짝인 역·다방을 빠뜨렸던 적이 있다, 2026-11-29 리뷰)은 `has_more: false` 이고 안내 태그는 `[참고]` 며 그 N 은 정확한 수라 `total_approximate` 도 `false` 다. jibsa 가 정한 상한(당근 `nearby-complexes` 1200곳)은 결과에서 빼는 것(기준 단지·기타 유형)을 뺀 뒤 세고, 넘으면 jibsa 가 자른 것이라 `has_more: true` 이고 `[일부]` 다 (2026-11-29 재현: 상한 259 에서 259곳을 받고 258곳만 내며 `[일부]` 였다). `total_approximate` 는 안내의 '약' 과 같은 조건이다 (서버가 숫자를 잘라 주면 `true`).
+22. **목록 결과 모델이 페이지 칸을 따로 만들지 않고 값이 맞는가.** 목록 결과는 `Page`·`OptionalPage` 를 물려받고 목록 칸은 `items` 이며 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 모델에 따로 선언하지 않는다. 응답 목록에 빈 항목이 섞이면 정확히 센 수인 `total` 은 `null` 이다 (처음부터 대략의 수인 직방 원룸 핀 수는 숫자). 끝까지 받은 목록(`has_more: false`, 멈춤·쪽 상한 아님, 빈 항목 없음)은 `total` 이 받은 수다. 소스가 전체 수를 주지 않는다고 `total=None` 으로 고정하지 않고, 반대로 빈 항목을 뺀 목록의 길이를 `total` 로 넘기지도 않는다. 사이트(API)가 더 주지 않아 멈춘 목록(당근 유치원 20곳·대학 후보 100곳·역 후보 50곳, 다방 장소 후보 종류마다 50곳. 대학 100곳만 안내하고 짝인 역·다방을 빠뜨렸던 적이 있다, 2026-11-29 리뷰)은 `has_more: false` 이고 안내 태그는 `[참고]` 며 그 N 은 정확한 수라 `total_approximate` 도 `false` 다. jibsa 가 정한 상한(당근 `nearby-complexes` 1200곳)은 결과에서 빼는 것(기준 단지·기타 유형)을 뺀 뒤 세고, 넘으면 jibsa 가 자른 것이라 `has_more: true` 이고 `[일부]` 다 (2026-11-29 재현: 상한 259 에서 259곳을 받고 258곳만 내며 `[일부]` 였다). `total_approximate` 는 안내의 '약' 과 같은 조건이다 (서버가 숫자를 잘라 주면 `true`). 파이썬 정문(`providers/<source>/__init__.py`)의 `<함수>_result` 결과(`ZigbangRegionSearchResult`·`DaangnComplexCandidatesResult`·`DaangnAreaSearchResult` 등, CLI 출력이 아닌 후보 묶음)는 전체 수·`--limit` 이 없어 `Page` 를 물려받지 않는다. 받은 칸(`items`, 서버가 준 `has_more`)만 둔다 (2026-11-30 사용자 결정).
     확인: 결과 모델의 부모와 생성자의 `total_approximate=` 를 grep 하고, `total=` 을 넘기는 생성자마다 끝까지 받은 응답(`has_more` false)·빈 항목을 섞은 응답·더 주지 않는 API 의 한도·jibsa 상한을 넘는 응답으로 `total`·`has_more`·태그를 본다.
     예: `providers/daangn/service/compare/nearby.py:95` (jibsa 가 정한 1200곳 상한을 넘어도 더 있는지 몰라 `has_more: null` 이었다. 넉넉히 받아 뺄 것을 뺀 뒤 넘는지 본다, 2026-11-28).
     언제: 목록 결과 모델·`Page`/`OptionalPage` 생성자를 더하거나 고친 diff, `total` 을 `null` 로 두는 조건을 바꾼 diff, `total=None` 을 고정으로 넘기는 생성자, 빈 항목을 뺀 목록 길이를 `total` 로 넘기는 생성자, jibsa 가 상한을 정해 자르는 목록의 `has_more`·안내 태그.
@@ -298,6 +308,16 @@
     확인: `null_items_note(` 의 셋째 인자를 grep 해 그 결과 JSON 에 그 경로가 있는지 본다.
     예: `cli/daangn.py` search locations (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
     언제: `null_items_note`·칸 이름을 문구에 넣는 `+` 줄, 결과 모양(칸 이동·묶음)을 바꾼 diff.
+24. **해석에 실패한 사용자 입력의 조각을 에러 `message` 에 싣지 않는가.** 프록시 주소처럼 비밀값(비밀번호·토큰)이 든 입력을 해석하다
+    실패하면 그 입력의 조각이나 파이썬 예외 문구(`ValueError` 의 `Port could not be cast to integer value as '...'`)를 싣지 않는다. 비밀번호의
+    `#`·`/`·`?` 로 주소가 잘려 앞부분이 그대로 실린다. 확인: 비밀번호에 `#`·`/`·`?` 가 든 입력과, 거기에 `@` 도 함께 든 입력(`u:p@ss#1@host`. 잘린 netloc 에 `@` 가 남아 '잘리지 않음' 으로 읽혔다, 2026-11-30 리뷰)으로 실패 갈래를 따라가 `message`·`hint`·`details` 와 고른 호스트를 본다.
+    예: `core/browser/proxy.py` `proxy_settings` (2026-11-30 공통 리뷰).
+    언제: 사용자가 준 주소·토큰·설정값을 해석하다 실패하는 갈래를 바꾼 diff.
+25. **새 대기·제한 종류를 더하면 덤 조회 안내가 그 대기를 건 원래 예외도 다루는가.** 덤 요청이 받은 5xx 의 긴 `Retry-After` 는 응답 훅이 대기를 남기고
+    그 덤 자신은 `HTTPStatusError` 로 잡힌다. 안내 함수가 뒤 요청의 `ServerWaitError` 만 다루면 그 덤이 마지막일 때 '잠시 뒤 다시 시도하세요' 만 나가는데,
+    다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
+    예: `core/notes.py` `server_wait_text` (2026-11-30).
+    언제: 요청 제한·대기 종류(`RateLimitedError` 하위, 상태 파일 칸)를 더하거나 덤 조회 실패 안내를 바꾼 diff.
 
 ## `web` 웹 대응
 
@@ -377,6 +397,7 @@
    언제: 입력 검사·에러를 요청 뒤에 두는 `+` 줄.
 5. **transport 밖 요청과 서버 신호 (`core/`).** CORS 사전 요청·redirect·첫 화면도 세는가, `Retry-After` 보다 짧게 쉬지 않는가,
    429 에 쿠키를 버려 첫 화면 요청을 다시 쏟지 않는가. 예: `core/browser/transport.py:435`·`:397`.
+   서버가 정한 시간은 다음 명령(새 프로세스)도 지키는가: 5xx 의 60초 넘는 `Retry-After` 는 상태 파일의 `server_wait_until` 에 남아 `reserve` 가 막는다.
    언제: `core/browser/`·`core/http.py`·`core/ratelimit.py`·`core/state.py` 를 바꾼 diff.
 
 ## `design` 구조·중복·단순화
@@ -529,4 +550,4 @@
 10. **"응답 모델 칸의 자료형이 바뀌면 그 응답을 같이 읽는 다른 명령까지 `PARSE_ERROR` 가 된다".** 글자 칸에 숫자가 오는 것처럼 응답 형식이 바뀌는 일은 [매일 API 감시](README.md#매일-api-감시)가 잡는 고장이라 칸마다 받는 형식을 미리 넓혀 두지 않는다 ([코드 리뷰](agents.md#코드-리뷰) 2단계). 서버가 소수·0 처럼 지금 값의 연장을 줄 수 있는 칸(`correctness` 6)과는 다르다. 예: 직방 단지 상세 `relateDanji`·`landTradePermit` (2026-11-21).
 11. **웹이 만원 정수로만 보여 주는 금액을 원 단위로 반올림하는 식을 웹 `Math.round` 와 견주지 않는다.** 금액은 원 단위까지 내는
     것이 규약이고(`convention` 4), 견줄 웹 값이 없다. 예: `providers/daangn/service/compare/complexes.py:272` 관리비 (2026-11-19 리뷰 오탐).
-12. **파이썬 정문의 한 줄 포장.** `providers/<source>/__init__.py` 가 `with_notes` 로 내보내는 함수의 한 줄 포장은 부르는 곳이 하나뿐이어도 반환형을 지키려는 것이라 지적하지 않는다. 예: 당근 `search_complexes` (`providers/daangn/service/complex/common.py:41`, 리뷰 오탐 2026-11-29).
+12. **파이썬 정문의 한 줄 포장.** `providers/<source>/__init__.py` 가 `with_notes` 로 내보내는 함수의 한 줄 포장은 부르는 곳이 하나뿐이어도 반환형을 지키려는 것이라 지적하지 않는다. 정문은 `Result` 하위 모델을 돌려주는 `<함수>_result` 포장을 감싸고(`with_notes` 는 `Result` 만 받는다), CLI 가 쓰는 원래 함수는 그대로 둔다. 예: 당근 `search_complexes_result` (`providers/daangn/service/complex/common.py:53`, 2026-11-30).

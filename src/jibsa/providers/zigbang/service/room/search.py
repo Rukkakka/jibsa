@@ -279,7 +279,7 @@ def search_listings(
     summaries = {summary.item_id: summary for summary in tradeable.items}
     # 요약 응답 순서에 기대지 않고 고른 순서로 세운다. 원룸 목록에 섞여 온 원룸형 오피스텔도 그대로 둔다
     listings: list[Listing] = [
-        summary_to_listing(summaries[item_id], scan.distances.get(item_id), scan.buildings.get(item_id))
+        summary_to_listing(summaries[item_id], scan.distances.get(item_id), scan.buildings.get(item_id), has_center=True)
         for item_id in ids
         if item_id in summaries
     ]
@@ -524,7 +524,6 @@ def _search_result(
         boundary=boundary.name if boundary is not None else None,
         total=in_scope,
         total_approximate=True,
-        returned=len(listings),
         limit=limit,
         items=listings,
         notes=notes,

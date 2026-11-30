@@ -385,7 +385,7 @@ jibsa 는 사이트를 대체하는 도구가 아니라, 사이트가 로그인 
    `api/client.py` 에 ClassVar + sync/async 메서드.
 3. 필요하면 [나누는 기준](#service-모듈을-나누는-기준)에 맞는 service 모듈에서 조합한다. 자주 쓰는 공개 진입점이면
    provider `__init__.py` 에 re-export 한다 (`service/__init__.py` 에는 하지 않는다). 함수는 `core.listing.with_notes('<source>')` 로 감싸
-   내놓는다 (파이썬에서 불러도 결과 `notes` 에 못 읽은 날짜·뺀 빈 항목 안내가 들어간다. service 함수 정의에는 쓰지 않는다: CLI 는 감싸지 않은
+   내놓는다. `with_notes` 는 `Result` 를 돌려주는 함수만 받으므로 목록·튜플을 돌려주는 service 함수는 `Result` 모델을 돌려주는 `<함수>_result` 포장을 만들어 그것을 감싼다 (안내는 `notes` 인자 없이 결과 `notes` 로 받는다) (파이썬에서 불러도 결과 `notes` 에 못 읽은 날짜·뺀 빈 항목 안내가 들어간다. service 함수 정의에는 쓰지 않는다: CLI 는 감싸지 않은
    함수를 쓰고 명령 하나가 여러 함수를 부르므로, 감싸면 뒤 호출이 앞의 안내를 지우고 `emit` 이 같은 안내를 또 붙인다).
 4. CLI 직접 조회로 실제 동작을 확인한다. 테스트는 [추가 기준](README.md#검증과-테스트)에 맞을 때만
    픽스처 + `httpx.MockTransport` 로 추가한다. 픽스처는 그 테스트가 읽을 때만

@@ -104,7 +104,6 @@ def list_preschools(client: DaangnClient, complex_id: int) -> DaangnPreschoolsRe
         # 빈 항목을 빼고 읽었으면 시설 수를 알 수 없다
         total=len(preschools) if nearby is not None and not dropped else None,
         total_approximate=False,
-        returned=len(preschools),
         limit=None,
         # 리뷰 오탐 (2026-11-28): 20곳이 당근 API 의 끝이다. 요청에 받을 수·다음 쪽 인자가 없고(complexId 하나) 당근이 늘 20곳까지 준다.
         # 당근이 더 주지 않는 한도라 has_more 는 false 이고 꽉 차도 total 은 받은 수다 (jibsa 가 정한 상한인 nearby-complexes 1200곳과 다른 까닭)

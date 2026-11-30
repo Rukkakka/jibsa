@@ -12,7 +12,7 @@
 
   | 상태 | 표현 | 예 |
   |---|---|---|
-  | 해당 없음 (그 거래·조회에 원래 없는 항목) | **키를 뺀다** | 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 당근 연세의 `rent_manwon`, 상세 조회의 `distance_km` |
+  | 해당 없음 (그 거래·조회에 원래 없는 항목) | **키를 뺀다** | 월세의 `price_manwon`, 매매의 `deposit_manwon`·`rent_manwon`, 당근 연세의 `rent_manwon`, 검색 중심이 없는 조회와 상세 조회의 `distance_km` (중심이 있는 검색에서 거리를 모르면 `null`) |
   | 모름 (해당은 되지만 소스가 알려 주지 않음) | **`null`** | 당근 목록의 `manage_cost_manwon`·투룸 이상 `room_type`, 네이버 목록의 `room_type`, 네이버 상세에서 교통 정보가 없는 매물의 `nearby_stations`·`bus_routes`, 단지가 없는 매물의 `schools` |
   | 알려 줬는데 비어 있음 | `[]` | 옵션이 하나도 없는 매물의 `options` |
 - 지역이 모호하거나(같은 이름이 여러 곳) 너무 넓으면(시·도·구 단위), 또는 가격 조건으로 거래 유형을 좁혔으면 `notes` 로 안내한다. 안내할 게 없으면 `notes` 는 `[]` 이다
@@ -23,7 +23,7 @@
 - 가격 조건은 그 금액이 있는 거래에만 걸린다: 월세(`--rent-*`)는 월세·단기임대, 매매가(`--price-*`)는 매매, 보증금(`--deposit-*`)은 전세·월세·단기임대 (당근은 연세도. 연세 금액은 당근만 있는 `--yearly-rent-*`, [당근 연세](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md#2-search-listings--현재-매물-찾기)). `--trade` 를 줬는데 가격 조건이 걸릴 거래 유형이 하나도 없으면(전세 + `--rent-max`, 매매 + `--deposit-max`) 서버가 조건을 무시해 조건 없는 결과가 나오므로 `INVALID_ARGUMENT` 로 막는다. 일부만 겹치면(`--trade 전세,월세 --rent-max 50`) 해당 거래에만 걸고 나머지는 그대로 둔다
 - `--lat/--lng` 가 한국 밖이거나 둘 중 하나만 주면 `INVALID_ARGUMENT` 로 막는다
 - 인자 하나에 공백과 옵션이 함께 들면(`'--complex 111515 --pyeong 8,9'`, `'대치동 --limit 5'`) 셸이 옵션을 나누지 않은 것이라 요청 전에 `INVALID_ARGUMENT` 로 막는다. 셸 변수에 옵션을 담아 넘길 때 생기며, zsh 는 따옴표 없는 `$VAR` 도 나누지 않는다. 옵션을 명령에 바로 쓰거나 zsh 는 `${=VAR}` 로 넘긴다. `guide` 의 절 이름(`'search listings --complex'`)은 막지 않는다
-- 지역·장소·학교·단지 이름을 받는 명령은 따옴표 없이 띄어 쓴 이름(`송파구 신천동`, `역삼동 719-28`)을 한 이름으로 잇는다. 옵션 값은 잇지 않는다 (당근 `--station`·`--university`·`--address` 만 예외, [당근 옵션 읽는 법](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md#옵션-읽는-법)). ID 만 받는 명령(`listing` 등)은 잇지 않아 인자가 남으면 `INVALID_ARGUMENT` 다
+- 지역·장소·학교·단지 이름을 받는 명령은 따옴표 없이 띄어 쓴 이름(`송파구 신천동`, `역삼동 719-28`)을 한 이름으로 잇는다. 붙어 있는 낱말만 잇고, 옵션을 사이에 두고 떨어진 낱말은 잇지 않고 요청 전에 사용법 오류다 (`-t 원룸 오피스텔` 처럼 목록 옵션에 값을 띄어 쓴 실수를 지역 이름으로 읽지 않는다). 목록 옵션 값 바로 뒤에 그 옵션의 값을 띄어 쓰면(`-t 원룸 오피스텔 역삼동`) 지역 이름으로 읽혀 조건이 빠지므로 요청 전에 막고 쉼표로 이으라고 알린다. 남는 낱말은 `INVALID_ARGUMENT` 이고 hint 가 붙여 쓰기·따옴표·쉼표를 알린다. 옵션 값은 잇지 않는다 (당근 `--station`·`--university`·`--address` 만 예외, [당근 옵션 읽는 법](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md#옵션-읽는-법)). ID 만 받는 명령(`listing` 등)은 잇지 않아 인자가 남으면 `INVALID_ARGUMENT` 다
 - 숫자 범위(`--area-min/max` 등)의 하한이 상한보다 크거나, 숫자 옵션(범위·`--radius`)에 `inf`·`nan` 을 주면 모든 소스가 요청 전에 `INVALID_ARGUMENT` 로 막는다
 - 에러는 **항상** stderr 에 `{"error": {"code", "message", "hint", ...}}` JSON 으로 쓴다. 사용법 오류(없는 옵션·잘못된 값·인자 누락)도 마찬가지
 - **금액은 소스와 무관하게 전부 만원 단위**로 정규화 (`price_manwon`, `deposit_manwon`, `rent_manwon`, `manage_cost_manwon`, 당근 연세 `yearly_rent_manwon`). 네이버 원본은 원 단위라 환산한다
@@ -183,9 +183,9 @@
 | `REGION_NOT_SUPPORTED` | 소스가 해당 지역을 다루지 않음 | 다른 소스 또는 주변 지역 조회 |
 | `NOT_FOUND` | 단지·학교·평형·동 등 조회 대상 없음 | 이전 검색 결과의 ID와 후보 확인 |
 | `LISTING_UNAVAILABLE` | 삭제·만료·거래 완료·숨김 등 현재 거래 불가 | 다른 소스에서 받은 ID 면 그 소스의 명령으로 부르고, 아니면 해당 매물 제외 후 다시 검색 |
-| `RATE_LIMITED` | 로컬 요청 예산 초과 또는 429 이후 쿨다운 | `retry_after_seconds`가 있으면 해당 시간만큼 대기. 없으면 `hint`와 `jibsa limits` 확인 |
+| `RATE_LIMITED` | 로컬 요청 예산 초과 또는 429 이후 쿨다운. 사이트가 429 와 60초 넘는 `Retry-After` 를 주면 재시도하지 않고 이 에러로 멈춘다 | `retry_after_seconds`가 있으면 해당 시간만큼 대기. 없으면 `hint`와 `jibsa limits` 확인 |
 | `NETWORK_ERROR` | 연결·타임아웃 등 전송 실패. 사이트 첫 화면 문서가 40초 안에 오지 않은 경우, 프록시 설정 문제(`hint` 가 프록시 설정을 가리킨다), 브라우저가 사이트 인증서를 믿지 못한 경우(`hint` 가 인증서를 OS 에 설치하라고 안내한다)도 포함 | 네트워크 상태 확인 후 재시도. 프록시·인증서 문제면 다시 불러도 같으니 설정을 고친다 |
-| `UPSTREAM_ERROR`, `PARSE_ERROR` | API 거절·응답 구조 변경·파싱 실패. 사이트 첫 화면의 차단 응답(401·403·451 이면 `blocked: true`)이나 보안 확인 화면 같은 다른 주소로 넘어간 경우, 사이트가 응답을 브라우저에서 읽지 못하게 막은 경우(CORS), 첫 화면이 재시도 뒤에도 서버 오류(5xx)인 경우(`hint` 가 사이트 장애를 가리킨다)도 포함. 첫 화면 서버 오류가 60초 넘게 기다리라고 하면 다시 열지 않고 바로 이 에러이고, `retry_after_seconds` 가 기다릴 초다 | 힌트 확인, 다른 소스 사용 또는 버전 갱신. 사이트 장애면 버전 갱신 대신 잠시 뒤 다시, `blocked: true` 면 버전 갱신 대신 다른 소스 |
+| `UPSTREAM_ERROR`, `PARSE_ERROR` | API 거절·응답 구조 변경·파싱 실패. 사이트 첫 화면의 차단 응답(401·403·451 이면 `blocked: true`)이나 보안 확인 화면 같은 다른 주소로 넘어간 경우, 사이트가 응답을 브라우저에서 읽지 못하게 막은 경우(CORS), 첫 화면이 재시도 뒤에도 서버 오류(5xx)인 경우(`hint` 가 사이트 장애를 가리킨다)도 포함. 첫 화면이나 API 가 서버 오류(5xx)와 함께 60초 넘게 기다리라고 하면 다시 보내지 않고 바로 이 에러이고, `retry_after_seconds` 가 기다릴 초다. 그 시간 동안은 같은 소스의 다음 명령도 요청 없이 `details.reason: "server_wait"` 로 이 에러가 나고 `retry_after_seconds` 는 남은 초다. 명령 도중이면 대기를 건 덤 조회와 남은 덤 조회를 `[실패]` 로 알리고(남은 것은 요청하지 않는다. 안내가 기다릴 초를 말한다) 받은 결과는 돌려준다 | 힌트 확인, 다른 소스 사용 또는 버전 갱신. 사이트 장애면 버전 갱신 대신 잠시 뒤 다시, `blocked: true` 면 버전 갱신 대신 다른 소스. `retry_after_seconds` 가 있으면 그 초가 지난 뒤 다시 부르고 그사이 다른 소스를 쓴다 |
 | `BROWSER_UNAVAILABLE` | 요청을 보낼 Chromium 이 없거나(설치·업데이트 뒤 미설치), 리눅스에서 시스템 라이브러리가 없거나, jibsa 설치가 깨져 브라우저 드라이버를 실행하지 못하거나, 그 밖의 이유로 띄우지 못함(`message` 에 원인). 모든 소스가 같은 이유로 실패한다 | 다른 소스로 돌지 말고 `hint` 대로 `jibsa install-browser` (리눅스 라이브러리는 안내된 `sudo` 명령, 드라이버 실행 실패는 jibsa 재설치)를 사용자에게 안내 |
 | `BROWSER_INSTALL_FAILED` | `jibsa install-browser` 가 Chromium 을 내려받지 못함. 원인(네트워크·권한 등)은 에러의 `output` | 네트워크(회사망·프록시 차단 등)면 확인 후 다시 실행, 권한 오류(`PermissionError` 등)면 보안 프로그램 차단이나 깨진 설치라 jibsa 재설치를 사용자에게 안내 |
 | `INTERNAL_ERROR` | 처리하지 못한 실행 오류 | 에러 내용을 보존해 원인 확인 |
@@ -204,6 +204,7 @@
 
 - 슬롯이 날 때까지 기다리되, 60초 넘게 기다려야 하면 기다리지 않고 `RATE_LIMITED` (`reason: budget`) 를 낸다
 - 429 를 받으면 쿨다운 동안 그 소스로 요청을 아예 보내지 않고 `RATE_LIMITED` (`reason: cooldown`, `retry_after_seconds`) 를 낸다. `Retry-After` 가 더 길면 그 값을 따른다
+- 서버 오류(5xx)가 60초를 넘는 `Retry-After` 를 주면 재시도하지 않고 그 시간 동안 같은 소스로 요청을 보내지 않으며, 다음 명령은 `UPSTREAM_ERROR` (`reason: server_wait`, `status`, `retry_after_seconds`) 로 멈춘다 (명령 도중이면 대기를 건 덤 조회와 남은 덤 조회를 `[실패]` 로 알리고 안내가 기다릴 초를 말하며, 받은 결과는 돌려준다). `limits --reset` 이 지운다
 - jibsa 는 사이트 화면을 연 Chromium 으로 요청한다. 화면을 처음 열 때(30분에 한 번) 그 화면이 스스로 부르는 사이트 API 와, 브라우저가 다른 출처 API 에 보내는 CORS 사전 요청(OPTIONS, 직방·당근)도 요청 수에 든다. 사이트가 심은 쿠키는 `<상태 폴더>/browser/<source>.json` 에 남겨 다음 명령이 이어 쓴다 (로그인 쿠키가 아니다)
 - `jibsa limits` 로 상태를 보고, `jibsa limits --reset naver` 로 초기화한다
 
@@ -221,6 +222,7 @@ jibsa limits --reset daangn
 | `sources[].source` | 소스 이름 |
 | `sources[].requests_last_minute` | 최근 60초 요청 슬롯 수 |
 | `sources[].cooldown_remaining_seconds` | 남은 쿨다운 시간 |
+| `sources[].server_wait_remaining_seconds` | 사이트가 정한 대기(서버 오류의 `Retry-After`)의 남은 시간 |
 | `sources[].policy` | 간격·분당 상한·쿨다운·최대 대기·활성화 정책 |
 
 상태 파일 권한·디스크 오류도 stderr 에러 JSON으로 반환한다. 상태 폴더에 쓸 수 없으면(권한, 쓰기를 막은 샌드박스) 모든 소스가 `INTERNAL_ERROR` 로 실패하므로 다른 소스로 돌지 말고 `JIBSA_STATE_DIR` 로 쓸 수 있는 폴더를 지정한다. `--pretty` / `--compact`는 소스별 명령과 `limits`·`install-browser`에서 동일하게 사용할 수 있다. 전역 `--verbose`는 진행 로그를 stderr에 추가하므로 에러 JSON만 파싱하는 호출에서는 사용하지 않는다.

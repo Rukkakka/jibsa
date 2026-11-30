@@ -91,6 +91,8 @@ def summary_to_listing(
     summary: ZigbangItemSummaryModel,
     distance_km: float | None = None,
     building_id: int | None = None,
+    *,
+    has_center: bool = False,
 ) -> ZigbangListing:
     """요약 응답 한 건을 `ZigbangListing` 으로 바꾼다.
 
@@ -101,6 +103,7 @@ def summary_to_listing(
     (공급면적) 대신 `전용면적` 을 쓴다. 단기임대는 `trade_type_of` 로 구분한다.
     요약에는 오피스텔 건물 ID 가 없어 지도 핀의 `buildingId` 를 `building_id` 로 받는다. HUG 안심임대인·실매물 확인은 웹 목록 카드처럼
     카드의 배지 목록(`listed_badges`: `itemSummaries[].badges`, 키가 없으면 `items[].badges`)으로 정한다 (`badge_flag`).
+    `has_center` 는 검색 중심에서 거리를 재는 조회인지다 (참이면 거리를 모를 때 `distance_km` 가 null).
     """
     is_sale = summary.sales_type == '매매'
     # `size_m2` 는 공급면적이라(오피스텔은 전용의 2배 넘게 나오기도 한다) 전용면적을 우선한다.
@@ -138,6 +141,7 @@ def summary_to_listing(
         complex_id=officetel_complex_id(building_id) if building_id else None,
         hug_lessor=badge_flag(summary.listed_badges, HUG_BADGE),
         actual_listing_checked=badge_flag(summary.listed_badges, VERIFICATION_BADGE),
+        has_center=has_center,
     )
 
 

@@ -195,6 +195,6 @@ def list_area_complexes(
     )
     notes += scan_null_items_notes(scan, '네이버 지역 단지')
     return NaverAreaComplexesResult(
-        total=total, total_approximate=bool(area.total_basis), returned=len(result), limit=limit, has_more=has_more, items=result,
+        total=total, total_approximate=bool(area.total_basis), limit=limit, has_more=has_more, items=result,
         notes=notes,
     )

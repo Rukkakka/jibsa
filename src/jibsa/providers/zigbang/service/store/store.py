@@ -342,6 +342,7 @@ def search_store_listings(
                 business=summary.business,
                 key_money_manwon=summary.key_money,
                 vacant_section=(item_id in vacant) if (business_conditions or vacant) else None,
+                has_center=True,
             )
             # 거래 유형은 서버가 걸었으므로 다시 거르지 않는다 (2026-10-10 실측: 역삼역·성수동 임대·매매 662건 모두 조건 안)
             if not _store_price_matches(listing, bounds):
@@ -427,7 +428,6 @@ def search_store_listings(
         total_approximate=False,
         inspected_in_radius=inspected if filter_price else None,
         price_matched_in_radius=matched if filter_price else None,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,

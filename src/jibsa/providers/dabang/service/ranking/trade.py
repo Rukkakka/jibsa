@@ -76,7 +76,6 @@ def get_trade_rankings(
         base_period=result.format_base_period if result else None,
         total=None if unknown or dropped else received,
         total_approximate=False,
-        returned=len(rankings),
         limit=limit,
         has_more=has_more,
         items=None if unknown else rankings,

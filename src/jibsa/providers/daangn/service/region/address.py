@@ -23,7 +23,10 @@ from jibsa.providers.daangn.service.region.constants import (
     ADDRESS_CANDIDATES,
     AMBIGUOUS_CANDIDATES_SHOWN,
 )
-from jibsa.providers.daangn.service.region.models.address import DaangnAddress
+from jibsa.providers.daangn.service.region.models.address import (
+    DaangnAddress,
+    DaangnAddressResult,
+)
 
 
 def search_addresses(client: DaangnClient, query: str) -> tuple[list[DaangnAddressModel], bool | None]:
@@ -162,3 +165,11 @@ def find_address(client: DaangnClient, query: str) -> DaangnAddress:
         lat=point[0],
         lng=point[1],
     )
+
+
+def find_address_result(client: DaangnClient, query: str) -> DaangnAddressResult:
+    """CLI 는 `find_address` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    에러는 `find_address` 와 같다.
+    """
+    return DaangnAddressResult(address=find_address(client, query))

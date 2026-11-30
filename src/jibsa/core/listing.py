@@ -31,6 +31,7 @@ from jibsa.core.dates import (
 from jibsa.core.notes import (
     NULL_ITEMS_PHRASE,
     null_items_total_note,
+    tagged_notes,
 )
 from jibsa.core.schema import (
     drop_unset_fields,
@@ -51,13 +52,13 @@ from typing import (
 
 
 P = ParamSpec('P')
-R = TypeVar('R')
+ResultT = TypeVar('ResultT', bound='Result')
 ItemT = TypeVar('ItemT')
 # 목록 결과의 페이지 칸 (`Page`·`OptionalPage`). `emit` 이 이 여섯 칸을 맨 앞에, 목록 `items` 를 맨 끝에 세운다
 PAGE_FIELDS: tuple[str, ...] = ('total', 'total_approximate', 'returned', 'limit', 'has_more', 'next')
 SQUARE_METERS_PER_PYEONG: float = 3.305785
-# 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)')
-MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(([^()]*)\)$')
+# 입주 가능일 문구 끝의 괄호 설명 ('2026.10.15 이후 입주 가능 (입주협의)'). 괄호 안에 한 겹의 괄호(중개사 글 '잔금(협의)')까지 받는다
+MOVE_IN_PAREN_PATTERN: re.Pattern[str] = re.compile(r'^(.*?)\s*\(((?:[^()]|\([^()]*\))*)\)$')
 MOVE_IN_NOW: str = '즉시입주'
 # 입주 문구 괄호 안에서 협의 가능으로 읽는 설명 (띄어쓰기를 지우고 견준다). 다른 설명은 그대로 붙인다 (`move_in_label`)
 MOVE_IN_NEGOTIABLE: str = '협의가능'
@@ -225,7 +226,7 @@ class PageFields(Result):
       등)은 `total` 에 센다.
     - `total_approximate`: `total` 이 대략의 수(근사값: '약 N건', 사각형 안 수, 서버가 잘라 준 수)이면 true, 정확히 센 수이거나
       `total` 이 null 이면 false. 사이트가 목록을 N개까지만 주는 경우는 그 N개가 사이트의 전부라 정확한 수(false)다.
-    - `returned`: 이 출력의 `items` 수.
+    - `returned`: 이 출력의 `items` 수. `items` 로 정해지므로 생성자에 넘기지 않는다.
     - `limit`: 그 명령의 `--limit` 값. `--limit` 옵션이 없는 명령은 null.
     - `has_more`: true 는 같은 조건으로 소스가 더 줄 수 있는 결과를 jibsa 가 받지 않았거나 잘랐다는 뜻(`--limit`, 쪽 예산,
       jibsa 가 정한 수)이고 `notes` 에 `[일부]` 안내가 있다. false 는 소스가 더 주지 않거나(마지막 쪽, 더 달라는 인자가 없는
@@ -245,7 +246,7 @@ class PageFields(Result):
     returned: Annotated[
         int,
         Field(description='이 출력의 items 수')
-    ]
+    ] = 0
     limit: Annotated[
         int | None,
         Field(description='요청한 --limit. 옵션이 없는 명령은 null')
@@ -266,11 +267,21 @@ class PageFields(Result):
             self.total_approximate = False
         return self
 
+    @model_validator(mode='after')
+    def _returned_is_items_count(self) -> 'PageFields':
+        """`returned` 를 `items` 수로 정한다 (`items` 가 null 이면 0). `Page`·`OptionalPage` 가 같은 칸 이름을 쓰므로 여기서 읽는다.
+
+        `model_copy(update=...)` 는 검증기를 돌리지 않으므로 그렇게 `items` 를 바꾸는 곳은 `returned` 도 직접 넘긴다.
+        """
+        self.returned = len(getattr(self, 'items', None) or [])
+        return self
+
 
 class Page(PageFields, Generic[ItemT]):
     """목록 결과의 공통 부모. 페이지 칸 여섯 개(`PageFields`)와 목록 `items` 를 가진다.
 
     하위 모델은 `Page[목록 원소 타입]` 을 물려받고 자기 클래스에서 `total`·`returned`·`has_more`·목록 칸을 다시 선언하지 않는다.
+    `returned` 는 `items` 수로 정해져 생성자에 넘기지 않는다 (`model_copy(update=...)` 로 `items` 를 바꾸면 검증기가 돌지 않으므로 `returned` 도 함께 넘긴다).
     목록 칸을 `SerializeAsAny[...]` 로 선언했던 모델은 `Page[SerializeAsAny[...]]` 처럼 그대로 타입 인자로 준다.
     """
 
@@ -281,11 +292,11 @@ class Page(PageFields, Generic[ItemT]):
 
     @classmethod
     def of(cls, items: list[ItemT], *, total: int | None, has_more: bool | None, limit: int | None) -> Self:
-        """결과 안쪽 목록 하나(`search locations` 의 후보 종류마다)를 작은 틀로 만든다. `returned` 는 `items` 수, `total_approximate` 는 false 다.
+        """결과 안쪽 목록 하나(`search locations` 의 후보 종류마다)를 작은 틀로 만든다. `total_approximate` 는 false 다.
 
         세 소스의 `search locations` 가 같은 틀을 따로 만들던 것을 모았다 (2026-11-28 리뷰).
         """
-        return cls(total=total, total_approximate=False, returned=len(items), limit=limit, has_more=has_more, items=items)
+        return cls(total=total, total_approximate=False, limit=limit, has_more=has_more, items=items)
 
 
 class OptionalPage(PageFields, Generic[ItemT]):
@@ -344,6 +355,7 @@ class Listing(BaseModel):
             명칭으로 맞춘다 (`normalize_address`). Defaults to None.
         lat: 위도. 거리 계산용이며 출력하지 않는다. Defaults to None.
         lng: 경도. 거리 계산용이며 출력하지 않는다. Defaults to None.
+        has_center: 검색 중심에서 거리를 재는 조회인지. 출력하지 않는다. Defaults to False.
         distance_km: 검색 중심점에서의 거리(km). Defaults to None.
         registered_date: 등록·노출 시작일 (YYYY-MM-DD). Defaults to None.
         approved_date: 사용승인일 (YYYY-MM-DD).
@@ -434,6 +446,10 @@ class Listing(BaseModel):
         float | None,
         Field(exclude=True, description='경도. 거리 계산용, 출력 안 함')
     ] = None
+    has_center: Annotated[
+        bool,
+        Field(exclude=True, description='검색 중심에서 거리를 재는 조회인지. 출력하지 않는다. 참이면 거리를 모를 때 distance_km 가 null(모름), 거짓이면 distance_km 키를 뺀다(해당 없음)')
+    ] = False
     distance_km: Annotated[
         float | None,
         Field(description='검색 중심점에서의 거리 (km)')
@@ -450,21 +466,25 @@ class Listing(BaseModel):
     @field_validator('address')
     @classmethod
     def official_sido_name(cls, value: str | None) -> str | None:
+        if value is None or value.strip() in ('', '-'):
+            return None
         return normalize_address(value)
 
     @field_validator('floor')
     @classmethod
     def unified_floor_label(cls, value: str | None) -> str | None:
+        if value is None or value.strip() in ('', '-'):
+            return None
         return normalize_floor(value)
 
     def not_applicable_fields(self) -> frozenset[str]:
         """이 매물에 원래 존재하지 않는 필드. 출력에서 키째 뺀다.
 
-        거래 유형에 없는 가격 필드와, 검색 중심점 없이 조회해 거리가 없는
+        거래 유형에 없는 가격 필드와, 중심 없는 조회(`has_center` 거짓)라 거리가 없는
         경우(단지 매물 목록 등)의 `distance_km`, 예약 상태를 알려 주지 않는 소스의 `status` 다.
         """
         fields = NOT_APPLICABLE_PRICE_FIELDS.get(self.trade_type, frozenset())
-        if self.distance_km is None:
+        if self.distance_km is None and not self.has_center:
             fields = fields | {'distance_km'}
         if self.status is None:
             fields = fields | {'status'}
@@ -792,9 +812,9 @@ def collected_notes(site: str, notes: Sequence[str], fields: Container[str] | No
     return collected
 
 
-def with_notes(source: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """정문(`jibsa.providers.<source>`) 함수를 감싼다. 부르기 전에 못 읽은 날짜·뺀 빈 항목 모음을 비우고, 결과가 `Result` 면
-    `collected_notes` 를 결과 `notes` 끝에 붙인다. 파이썬에서 바로 불러도 CLI 출력과 같은 안내를 받고, 앞 호출의 안내가 섞이지 않는다.
+def with_notes(source: str) -> Callable[[Callable[P, ResultT]], Callable[P, ResultT]]:
+    """정문(`jibsa.providers.<source>`) 함수를 감싼다. 부르기 전에 못 읽은 날짜·뺀 빈 항목 모음을 비우고,
+    `collected_notes` 를 결과 `notes` 끝에 붙인다. 감싸는 함수는 `Result` 를 돌려준다. 결과 `notes` 를 CLI 출력의 `notes` 와 같게(태그·중복 제거) 맞춘다. 파이썬에서 바로 불러도 CLI 출력과 같은 안내를 받고, 앞 호출의 안내가 섞이지 않는다.
 
     service 함수 정의에는 쓰지 않는다: CLI 는 감싸지 않은 service 함수를 쓰고 명령 하나가 여러 함수를 부르므로, 감싸면 뒤 호출이 앞의 안내를
     지우고 `emit` 이 같은 안내를 또 붙인다. 모음이 전역이라 여러 스레드에서 동시에 부르면 안내가 섞일 수 있다.
@@ -804,24 +824,18 @@ def with_notes(source: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
     site = SITE_NAMES[source]
 
-    def wrap(func: Callable[P, R]) -> Callable[P, R]:
+    def wrap(func: Callable[P, ResultT]) -> Callable[P, ResultT]:
         @wraps(func)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResultT:
             reset_unread_dates()
             reset_null_item_tally()
             result = func(*args, **kwargs)
-            if isinstance(result, Result):
-                result.notes = [*result.notes, *collected_notes(site, result.notes)]
+            result.notes = tagged_notes([*result.notes, *collected_notes(site, result.notes)])
             return result
 
         return wrapper
 
     return wrap
-
-
-def by_distance(listing: 'Listing') -> tuple[bool, float]:
-    """가까운 순 정렬 키. 거리를 모르는 매물은 가장 가깝다고 내보내지 않도록 맨 뒤로 보낸다."""
-    return listing.distance_km is None, listing.distance_km or 0
 
 
 def number_range(lowest: int | float | None, highest: int | float | None) -> NumberRange | None:
@@ -849,5 +863,6 @@ def listing_as(model: type[ListingT], listing: Listing, **extra: Any) -> Listing
     """`listing` 을 필드를 더한 하위 모델(역 도보 시간·통근 시간·순위·상세·건물 용도)로 옮긴다.
 
     `model_dump()` 는 출력에서 빼는 필드(`lat`·`lng` 처럼 `exclude=True`)를 버리므로 쓰지 않고 필드 값을 그대로 옮긴다.
+    `extra` 는 옮긴 칸을 덮어쓴다.
     """
-    return model(**{name: getattr(listing, name) for name in type(listing).model_fields}, **extra)
+    return model(**{**{name: getattr(listing, name) for name in type(listing).model_fields}, **extra})

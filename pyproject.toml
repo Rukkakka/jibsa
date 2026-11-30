@@ -69,6 +69,9 @@ dependencies = [
     'anyio>=4.14.0',
     'protego>=0.6.2',
     'click>=8.3.0',
+    # scrapling 이 받는 lxml(>=6.2.0) 중 6.2.1 만 뺀다. Windows·Python 3.14 휠(cp314-win*)이 없어 소스 빌드로 가다
+    # libxml2 헤더가 없어 설치가 실패했다 (2026-11-30 CI, lxml/lxml#621). lxml 이 휠을 올리거나 고친 버전을 내면 지운다
+    'lxml!=6.2.1',
     # core/browser/ 가 직접 import 한다. 버전마다 맞는 Chromium 빌드가 달라 올리면 Chromium 을 다시 설치해야 하므로,
     # 확인한 버전으로 묶는다
     'patchright>=1.64,<1.65',

@@ -495,7 +495,7 @@ def get_region_ranking(
     ranking_result = DabangRegionRanking(
         scope=scope, unit=unit, metric=metric_label, tab=tab, complex_type=shown_type, property_type=shown_building, kind=shown_kind,
         comparison=spec.comparison if isinstance(spec, MetricSpec) else None, base_month=base_month, total=total, total_approximate=False,
-        returned=len(entries), limit=limit, has_more=None if failed else has_more, items=None if failed else entries, notes=notes,
+        limit=limit, has_more=None if failed else has_more, items=None if failed else entries, notes=notes,
     )
     ranking_result._base_month_unread = bool(unread_base)
     return ranking_result

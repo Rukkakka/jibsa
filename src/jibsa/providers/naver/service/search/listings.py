@@ -190,7 +190,7 @@ def _search_listing_pages(
     notes += scan_null_items_notes(scan, '네이버 매물')
     # 멈추면 커서가 None 이라 next_position 도 None 이다. has_more 는 true 이고 next 는 없다 (CLI 는 next_position 이 있을 때만 next 를 붙인다)
     return NaverListingsResult(
-        total=total, total_approximate=bool(area.total_basis), returned=len(result), limit=limit,
+        total=total, total_approximate=bool(area.total_basis), limit=limit,
         has_more=has_more, next_position=next_position,
         items=result, notes=notes,
     )

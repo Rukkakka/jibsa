@@ -98,7 +98,7 @@ def list_complex_listings(
     if trade_types and not tran_types:
         # 아파트에는 단기임대가 없다 (CLI 가 먼저 막는다). 조건을 비워 보내면 전체가 오므로 조회하지 않는다.
         # 없는 단지가 0건 성공으로 보이지 않도록 단지를 확인한 뒤에 돌려준다
-        return ZigbangComplexListingsResult(complex_id=complex_id, total=0, total_approximate=False, returned=0, limit=limit, has_more=False, items=[])
+        return ZigbangComplexListingsResult(complex_id=complex_id, total=0, total_approximate=False, limit=limit, has_more=False, items=[])
     listings: list[Listing] = []
     total = 0
     offset = 0
@@ -180,7 +180,6 @@ def list_complex_listings(
         complex_id=complex_id,
         total=total,
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=offset < total,
         items=listings,
@@ -237,7 +236,6 @@ def _list_officetel_building_listings(
         # 핀·섹션에서 빈 항목을 빼고 읽었으면 센 수가 모자랄 수 있어 모름(null)이다
         total=None if pin_notes else total,
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,

@@ -79,14 +79,7 @@ class DaangnRegion(BaseModel):
 
 
 class DaangnNearbyListing(Listing):
-    """검색 중심(동 중심·역·대학·지도 화면 가운데·회사)에서 거리를 재는 당근 매물. 거리를 모르면 키를 빼지 않고 null(모름)로 낸다.
-
-    공통 `Listing` 은 `distance_km` 가 None 이면 중심 없는 조회로 보고 키를 뺀다 (해당 없음). 중심이 있는데 매물 위치를
-    모르면(주소를 숨긴 매물, `article_to_listing`) 해당 없음이 아니라 모름이다.
-    """
-
-    def not_applicable_fields(self) -> frozenset[str]:
-        return super().not_applicable_fields() - {'distance_km'}
+    """검색 중심에서 거리를 재는 당근 매물. 거리를 모르면 null 인 것은 변환이 `has_center` 로 정한다(`core.listing.Listing.has_center`)."""
 
 
 class DaangnKbEstimatedPrices(BaseModel):

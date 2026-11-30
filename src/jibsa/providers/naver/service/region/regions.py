@@ -91,7 +91,7 @@ def _region_list(
     `total_known` 이 거짓이면(빈 항목을 빼고 읽어 셀 수 없다) `total` 은 null 이다.
     """
     return NaverRegionList(
-        total=len(entries) if total_known else None, total_approximate=False, returned=len(entries), limit=None,
+        total=len(entries) if total_known else None, total_approximate=False, limit=None,
         has_more=False,
         parent=parent, parent_legal_division_code=parent_legal_division_code, items=entries, notes=notes or [],
     )

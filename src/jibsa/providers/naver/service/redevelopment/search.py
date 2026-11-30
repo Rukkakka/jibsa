@@ -217,5 +217,5 @@ def list_redevelopment_areas(
     )
     notes += scan_null_items_notes(scan, '네이버 재개발 구역')
     return NaverRedevelopmentAreasResult(
-        total=scan.total, total_approximate=bool(area_text.total_basis), returned=len(result), limit=limit, has_more=has_more, items=result, notes=notes,
+        total=scan.total, total_approximate=bool(area_text.total_basis), limit=limit, has_more=has_more, items=result, notes=notes,
     )

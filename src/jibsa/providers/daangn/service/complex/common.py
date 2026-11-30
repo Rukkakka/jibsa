@@ -30,14 +30,15 @@ from jibsa.providers.daangn.service.complex.constants import (
     COMPLEX_CANDIDATE_LIMIT,
     COMPLEX_PAGE_SIZE,
 )
-from jibsa.providers.daangn.service.complex.models.common import DaangnComplexCandidate
+from jibsa.providers.daangn.service.complex.models.common import (
+    DaangnComplexCandidate,
+    DaangnComplexCandidatesResult,
+)
 
 
 logger = logging.getLogger(__name__)
 
 
-# 리뷰 오탐 (2026-11-29): 부르는 곳이 하나뿐인 한 줄 포장이지만 파이썬 정문(providers/daangn/__init__.py)이 내보내는 함수라,
-# 후보 목록만 돌려주는 반환형을 지키려고 남긴다
 def search_complexes(
     client: DaangnClient,
     name: str,
@@ -47,6 +48,21 @@ def search_complexes(
 ) -> list[DaangnComplexCandidate] | None:
     """단지 이름으로 단지 후보를 찾는다. 받은 후보만 돌려주고 '더 있는지' 는 `search_complex_candidates` 가 함께 준다."""
     return search_complex_candidates(client, name, limit, notes=notes, total_field=None)[0]
+
+
+def search_complexes_result(
+    client: DaangnClient,
+    name: str,
+    limit: int = COMPLEX_CANDIDATE_LIMIT,
+) -> DaangnComplexCandidatesResult:
+    """CLI 는 `search_complexes` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    Returns:
+        `search_complexes` 의 후보를 `items` 에, 그 함수가 `notes` 로 알린 안내를 결과 `notes` 에 담은 결과.
+    """
+    notes: list[str] = []
+    candidates = search_complexes(client, name, limit, notes=notes)
+    return DaangnComplexCandidatesResult(items=candidates, notes=notes)
 
 
 def search_complex_candidates(

@@ -7,6 +7,7 @@ from pydantic import (
 
 from jibsa.core.listing import (
     Listing,
+    Result,
     TradeType,
 )
 from jibsa.core.schema import RequestModel
@@ -184,6 +185,18 @@ class DabangPlace(BaseModel):
         int | None,
         Field(exclude=True, description='다방 역 검색 반경 (m)')
     ] = None
+
+
+class DabangPlaceResult(Result):
+    """파이썬 정문 `dabang.resolve_places` 의 결과.
+
+    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`.
+    """
+
+    place: Annotated[
+        DabangPlace,
+        Field(description='찾은 위치 (동·역·대학)')
+    ]
 
 
 class DabangPricePerPyeong(BaseModel):

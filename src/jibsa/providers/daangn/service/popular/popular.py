@@ -80,7 +80,6 @@ def list_popular_listings(
         # 더 있을 수 있거나 빈 항목을 뺐으면 순위 수를 알 수 없다
         total=None if has_more or dropped else len(articles),
         total_approximate=False,
-        returned=len(listings),
         limit=limit,
         has_more=has_more,
         items=listings,

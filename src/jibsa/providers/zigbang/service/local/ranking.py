@@ -250,7 +250,6 @@ def get_region_ranking(
         updated_at=updated_at,
         total=total,
         total_approximate=total is not None and total >= RANKING_COUNT_CAP,
-        returned=len(rankings),
         limit=limit,
         has_more=has_more,
         items=rankings,

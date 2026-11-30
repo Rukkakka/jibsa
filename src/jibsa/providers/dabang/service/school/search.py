@@ -89,7 +89,6 @@ def search_schools(
         establishment=establishment or '전체',
         total=pages.total,
         total_approximate=False,
-        returned=len(schools),
         limit=limit,
         has_more=None if pages.failed else pages.has_more,
         items=None if pages.failed else schools,

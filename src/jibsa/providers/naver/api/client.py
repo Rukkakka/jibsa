@@ -18,6 +18,7 @@ from jibsa.core.http import (
     create_base_url,
     log_retry_before_sleep,
     raise_for_status,
+    retry_after_too_long,
     wait_retry_after,
 )
 from jibsa.core.ratelimit import RateLimitPolicy
@@ -229,10 +230,11 @@ def should_retry_naver(exc: BaseException) -> bool:
     """5xx 와 다시 보내면 나을 수 있는 전송 오류(`RETRYABLE_TRANSPORT_ERRORS`)만 재시도한다.
 
     네이버의 429(`TOO_MANY_REQUESTS`)는 짧은 rate limit 이 아니라 수 분 이상
-    이어지는 봇 차단이라, 1초 뒤 재시도는 차단을 연장할 뿐이다.
+    이어지는 봇 차단이라, 1초 뒤 재시도는 차단을 연장할 뿐이다. 5xx 라도 `Retry-After` 가 재시도 대기 상한(60초)보다 길면
+    다시 보내지 않는다 (`retry_after_too_long`).
     """
     if isinstance(exc, HTTPStatusError):
-        return exc.response.status_code >= 500
+        return exc.response.status_code >= 500 and not retry_after_too_long(exc)
     return isinstance(exc, RETRYABLE_TRANSPORT_ERRORS)
 
 

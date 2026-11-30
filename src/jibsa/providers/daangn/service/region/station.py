@@ -28,7 +28,10 @@ from jibsa.providers.daangn.service.region.constants import (
     NO_LOCATION,
     NUMBER_ONLY_LINE_PATTERN,
 )
-from jibsa.providers.daangn.service.region.models.station import DaangnStation
+from jibsa.providers.daangn.service.region.models.station import (
+    DaangnStation,
+    DaangnStationResult,
+)
 
 
 def _station_label(lines: list[str], name: str) -> str:
@@ -154,3 +157,11 @@ def find_station(client: DaangnClient, name: str) -> DaangnStation | None:
             station_label(station) + ('' if has_location(station) else NO_LOCATION) for station in same[1:]
         ],
     )
+
+
+def find_station_result(client: DaangnClient, name: str) -> DaangnStationResult:
+    """CLI 는 `find_station` 을 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    에러는 `find_station` 과 같다.
+    """
+    return DaangnStationResult(station=find_station(client, name))

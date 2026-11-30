@@ -24,6 +24,7 @@ from jibsa.providers.naver.service.region.common import (
     search_complexes,
     stop_unless_only,
 )
+from jibsa.providers.naver.service.region.models.resolve import NaverComplexNumberResult
 
 
 def resolve_complex_number(client: NaverClient, name: str) -> tuple[int, bool | None, list[str]]:
@@ -58,6 +59,20 @@ def resolve_complex_number(client: NaverClient, name: str) -> tuple[int, bool | 
         dropped=dropped,
     )
     return best.complex_number, complex_is_villa(best.type), notes
+
+
+def resolve_complex_number_result(client: NaverClient, name: str) -> NaverComplexNumberResult:
+    """CLI 는 `resolve_complex_number` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+
+    Returns:
+        `resolve_complex_number` 의 단지 번호·빌라 단지인지, 안내(`notes`).
+
+    Raises:
+        JibsaError: `resolve_complex_number` 와 같다.
+        RegionAmbiguousError: `resolve_complex_number` 와 같다.
+    """
+    complex_number, is_villa, notes = resolve_complex_number(client, name)
+    return NaverComplexNumberResult(complex_number=complex_number, is_villa=is_villa, notes=notes)
 
 
 def complex_is_villa(code: str | None) -> bool | None:

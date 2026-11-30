@@ -169,5 +169,5 @@ def search_complexes(
         )
     # 사각형(bbox)으로 받은 검색(아파트 동·반경·좌표·아파트 대학)의 total 은 사각형 안 수라 근사값이다
     return DabangComplexListResult(
-        region=place, scope=scope, total=total, total_approximate=search_type == 'bbox', returned=len(complexes), limit=limit, has_more=has_more, items=None if pages.failed else complexes, notes=notes,
+        region=place, scope=scope, total=total, total_approximate=search_type == 'bbox', limit=limit, has_more=has_more, items=None if pages.failed else complexes, notes=notes,
     )
