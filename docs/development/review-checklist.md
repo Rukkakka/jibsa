@@ -308,6 +308,11 @@
     확인: `null_items_note(` 의 셋째 인자를 grep 해 그 결과 JSON 에 그 경로가 있는지 본다.
     예: `cli/daangn.py` search locations (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
     언제: `null_items_note`·칸 이름을 문구에 넣는 `+` 줄, 결과 모양(칸 이동·묶음)을 바꾼 diff.
+24. **해석에 실패한 사용자 입력의 조각을 에러 `message` 에 싣지 않는가.** 프록시 주소처럼 비밀값(비밀번호·토큰)이 든 입력을 해석하다
+    실패하면 그 입력의 조각이나 파이썬 예외 문구(`ValueError` 의 `Port could not be cast to integer value as '...'`)를 싣지 않는다. 비밀번호의
+    `#`·`/`·`?` 로 주소가 잘려 앞부분이 그대로 실린다. 확인: 비밀번호에 `#`·`/`·`?` 가 든 입력과, 거기에 `@` 도 함께 든 입력(`u:p@ss#1@host`. 잘린 netloc 에 `@` 가 남아 '잘리지 않음' 으로 읽혔다, 2026-11-30 리뷰)으로 실패 갈래를 따라가 `message`·`hint`·`details` 와 고른 호스트를 본다.
+    예: `core/browser/proxy.py` `proxy_settings` (2026-11-30 공통 리뷰).
+    언제: 사용자가 준 주소·토큰·설정값을 해석하다 실패하는 갈래를 바꾼 diff.
 25. **새 대기·제한 종류를 더하면 덤 조회 안내가 그 대기를 건 원래 예외도 다루는가.** 덤 요청이 받은 5xx 의 긴 `Retry-After` 는 응답 훅이 대기를 남기고
     그 덤 자신은 `HTTPStatusError` 로 잡힌다. 안내 함수가 뒤 요청의 `ServerWaitError` 만 다루면 그 덤이 마지막일 때 '잠시 뒤 다시 시도하세요' 만 나가는데,
     다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
