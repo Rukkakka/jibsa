@@ -1,9 +1,9 @@
 from jibsa.providers.daangn.api.client import DAANGN_WEB_URL
 
 
-"""동네 후기 요약(region-reviews)의 상수: --top 기본값·최대값과 후기 페이지가 주는 단지 수."""
+"""동네 후기 요약(region-reviews)의 상수: --limit 기본값·최대값과 후기 페이지가 주는 단지 수."""
 
-# `--top`(후기 많은 단지·건물 수)의 기본값과 최대값. 동 후기 페이지가 단지를 500곳까지 준다
+# `--limit`(후기 많은 단지·건물 수)의 기본값과 최대값. 동 후기 페이지가 단지를 500곳까지 준다
 TOP_DEFAULT: int = 20
 
 

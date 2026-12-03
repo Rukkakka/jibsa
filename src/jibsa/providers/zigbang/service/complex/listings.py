@@ -86,7 +86,7 @@ def list_complex_listings(
             raise JibsaError(
                 code='INVALID_ARGUMENT',
                 message='오피스텔 건물에는 평형 조건이 없습니다',
-                hint='--pyeong 을 빼고 다시 조회하세요. 평형은 아파트 단지(apt-...)에만 있습니다',
+                hint='--pyeong-id 옵션을 빼고 다시 조회하세요. 평형은 아파트 단지(apt-...)에만 있습니다',
             )
         return _list_officetel_building_listings(
             client, complex_id, number, conditions=conditions, limit=limit, filters=building_filters,
@@ -146,7 +146,7 @@ def list_complex_listings(
                     raise JibsaError(
                         code='INVALID_ARGUMENT',
                         message=f"{complex_id} 단지에 없는 평형 ID 입니다: {', '.join(map(str, unknown))}",
-                        hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong 에 주세요',
+                        hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong-id 에 주세요',
                     )
         total = response.total_count
         # 직방 offset 은 빈 항목(null)도 한 자리로 센다. 빈 항목을 빼고 읽었어도 받은 자리 수에 더해야 같은 매물을 다시 받거나 일찍 멈추지 않는다
@@ -174,7 +174,7 @@ def list_complex_listings(
     if room_types_unknown:
         notes.append(note(
             '참고',
-            f'직방이 단지 평형 목록을 주지 않아 --pyeong 평형 ID 가 이 단지의 것인지 확인하지 못했습니다. {UNEXPECTED_FORMAT_TEXT}',
+            f'직방이 단지 평형 목록을 주지 않아 --pyeong-id 평형 ID 가 이 단지의 것인지 확인하지 못했습니다. {UNEXPECTED_FORMAT_TEXT}',
         ))
     return ZigbangComplexListingsResult(
         complex_id=complex_id,
@@ -247,7 +247,7 @@ def _list_officetel_building_listings(
             )
             # 요약을 받은 핀 수(inspected)로 limit 에 닿았는지 본다. 받은 뒤 거래 불가로 뺀 만큼 다시 채우지 않아, 돌려준 수로
             # 보면 1건만 빠져도 안내가 사라진다. 단지 하나라 지역·반경 대신 단지 매물의 조건만 좁히라고 한다. 오피스텔 건물에는
-            # 평형 조건이 없어(--pyeong 은 INVALID_ARGUMENT) 오피스텔에만 있는 방 구조·면적 조건을 권한다 (2026-11-10 실측:
+            # 평형 조건이 없어(--pyeong-id 옵션은 INVALID_ARGUMENT) 오피스텔에만 있는 방 구조·면적 조건을 권한다 (2026-11-10 실측:
             # officetel-2795 --limit 5 에 '평형' 을 권했다)
             + limit_notes(
                 None if pin_notes else total, len(listings), limit, max_limit=MAX_LIST_LIMIT, order='직방 목록',

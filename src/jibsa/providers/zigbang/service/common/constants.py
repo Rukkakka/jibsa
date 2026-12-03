@@ -75,7 +75,7 @@ APT_LISTING_KIND_DESCRIPTION: str = (
 )
 # 아파트 매물 줄·상세가 함께 쓰는 평형 필드 설명. 이름 규칙은 real-price 의 pyeong_name(평 기준)과 같다
 APT_PYEONG_ID_DESCRIPTION: str = (
-    '평형 ID (complex 의 pyeongs[].pyeong_id 와 같은 번호). search listings --complex <단지> --pyeong·real-price <단지> --pyeong 에 넘긴다. 모르면 null'
+    '평형 ID (complex 의 pyeongs[].pyeong_id 와 같은 번호). search listings --complex <단지> --pyeong-id·real-price <단지> --pyeong-id 에 넘긴다. 모르면 null'
 )
 APT_PYEONG_NAME_DESCRIPTION: str = '평형 이름 (평 기준, 예: 34A. complex 의 pyeongs[].pyeong_name 과 같다). 모르면 null'
 # 단지·건물이 있는 유형(아파트·오피스텔)의 상세에만 있는 필드, 아파트 상세에만 있는 필드, 원룸·빌라·오피스텔 상세에만 있는 필드.

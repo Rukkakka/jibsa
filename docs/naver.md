@@ -15,12 +15,12 @@
 | `real-price` | 단지 평형별 **실거래가** | 단지 번호 | — |
 | `market-price` | 단지 평형별 **기관 시세 추이** | 단지 이름 또는 번호 | `real-price` |
 | `listing` | 매물 하나 **상세** | 매물 ID | `school` |
-| `search redevelopment` | 지역의 재개발 구역 | 지역 또는 좌표 | `redevelopment`, `search listings --redevelopment` |
+| `search redevelopments` | 지역의 재개발 구역 | 지역 또는 좌표 | `redevelopment`, `search listings --redevelopment` |
 | `redevelopment` | 재개발 구역 하나의 정보 | 구역 번호 또는 이름 | `search listings --redevelopment` |
 | `search listings --redevelopment` | 구역 안 현재 매물 | 구역 번호 또는 이름 | `listing` |
-| `trend` | 동·구·전국 아파트 주간 추이 | 지역·좌표 또는 `전국` | — |
-| `regions` | 시·도·구의 **하위 지역** 목록 | 시·도 또는 시·군·구 이름 | `search listings`, `search complexes`, `trend` |
-| `school` | 초등학교 하나 **상세**, 그 학교에 배정되는 **단지** | 학교 코드 | `complex`, `search listings --complex` (`--complexes` 의 단지) |
+| `region-trend` | 동·구·전국 아파트 주간 추이 | 지역·좌표 또는 `전국` | — |
+| `regions` | 시·도·구의 **하위 지역** 목록 | 시·도 또는 시·군·구 이름 | `search listings`, `search complexes`, `region-trend` |
+| `school` | 초등학교 하나 **상세**, 그 학교에 배정되는 **단지** | 학교 코드 | `complex`, `search listings --complex` (`--assigned-complexes` 의 단지) |
 
 ### 보통 이렇게 이어서 쓴다
 
@@ -29,9 +29,9 @@
 지역으로 단지 고르기   search complexes ─▶ complex ─┬─▶ search listings --complex ──────▶ listing
                                              ├─▶ real-price / market-price
                                              └─▶ school (schools[].school_code)
-재개발 구역 고르기     search redevelopment ─▶ redevelopment ─▶ search listings --redevelopment ─▶ listing
-학교 배정 단지 보기    school --complexes ─▶ complex ─▶ search listings --complex ─▶ listing
-동네 흐름 보기         trend
+재개발 구역 고르기     search redevelopments ─▶ redevelopment ─▶ search listings --redevelopment ─▶ listing
+학교 배정 단지 보기    school --assigned-complexes ─▶ complex ─▶ search listings --complex ─▶ listing
+동네 흐름 보기         region-trend
 동네 하나씩 훑기       regions <구> ─▶ (동마다) search listings / search complexes
 ```
 
@@ -70,7 +70,7 @@
 | | `--manage-cost-min` / `--manage-cost-max` | 관리비 |
 | | `--loan` | 융자금: 없음, 30%이하 |
 | 방·면적 | `--room` | 원룸, 투룸, 쓰리룸, 포룸이상 |
-| | `--one-room-shape` | 오픈형, 분리형 |
+| | `--structure` | 오픈형, 분리형 |
 | | `--area-min` / `--area-max` | 면적 (㎡) |
 | | `--area-basis` | 전용(기본), 공급 |
 | | `--bathroom` | 1개, 2개, 3개, 4개이상 |
@@ -79,10 +79,10 @@
 | 시설 | `--facility` | 엘리베이터, 주차, 보안시설, 풀옵션, 에어컨, 테라스, 베란다, 마당, 복층 (**모두** 갖춘 매물만) |
 | 입주 | `--move-in` | 바로입주, 90일내 |
 | 단지 | `--household-min` / `--household-max` | 세대수 |
-| | `--parking` | 세대당1대, 세대당1.5대, 전기차충전 |
+| | `--complex-parking` | 세대당1대, 세대당1.5대, 전기차충전 |
 | 건물 | `--building-age-min` / `--building-age-max` | 사용승인 후 햇수 (min 5 → 5년 이상, max 5 → 5년 이내) |
 | | `--entrance` | 계단식, 복도식, 복합식 |
-| 기타 | `--subway-minutes` | 역까지 걸어서 N분 안 (1~25) |
+| 기타 | `--walk-minutes-max` | 역까지 걸어서 N분 안 (1~25) |
 | | `--owner-verified` | 집주인 확인 매물만 |
 | | `--photo-only` | 사진 있는 매물만 |
 | 결과 | `--sort` | 랭킹순(기본), 가격낮은순, 가격높은순, 최신순, 면적좁은순, 면적넓은순 |
@@ -104,7 +104,7 @@ jibsa naver search listings 역삼동 -t 오피스텔 --trade 월세 --deposit-m
 
 **오류와 대응**
 
-모호한 주소·동은 `REGION_AMBIGUOUS`(시·구를 붙여 다시 찾는다), 위치 미발견은 `REGION_NOT_FOUND`. 동 이름을 끝말 없이 줘도(`송정`, `신흥`, `수정구 신흥` 은 끝 단어 `신흥`) `송정동`처럼 같은 이름 동이 여러 곳인지 보고 멈춘다 (요청 1회 더 들 수 있다). 이름이 맞는 동이 검색창 첫 쪽에 하나뿐이어도 다음 쪽이 남았으면 이름 전체 주소 검색으로 하나뿐인지 확인하고(주소 검색이 준 한 곳이 찾은 동과 같은 곳일 때만), 확인할 수 없으면 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 알린다. 검색창 동·역 후보에 이름이 맞는 곳이 없으면 첫 후보를 쓰지 않는다. 후보가 여럿이면 `REGION_AMBIGUOUS` 로 후보(동은 전체 주소, 역은 `역이름(노선)`)를 알리고 (`서울대` → 서울대입구역·서울대벤처타운역), 하나뿐이면 그곳으로 찾고 `[참고]` 로 알린다. 역 후보는 역 이름 그대로(`서울대입구역`) 다시 찾는다. 이름이 같은 역이 여러 곳이면(`시청역` → 서울·대전·부산) 하나를 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 좌표와 함께(`시청역(1호선) --lat 36.351677 --lng 127.386736`, 좌표가 없으면 `(좌표 없음)`) 알린다. 역 이름·노선이 같은 역이 있어 고를 역의 `--lat/--lng` 로 다시 찾는다. 같은 이름 역이 검색창 첫 쪽 끝까지 이어지면 다음 쪽을 최대 2회 더 받아 세고, 그래도 남으면 `candidate_count` 는 `null` 이다. `○가` 로 나뉜 동의 앞 이름(`성수동`·`성수` → 성수동1가·성수동2가, `부민` → 부민동1가~3가)은 한 곳을 고르지도, 합치지도 않고 `REGION_AMBIGUOUS` 로 다른 시·구의 것까지 `○가` 동을 모두 후보(`candidates`, 전체 주소)로 알린다 (`충정로` → 중구 충정로1가·서대문구 충정로2가·3가). 시·구를 붙이면(`서대문구 충정로`) 그 시·구의 `○가` 동만 센다. `--radius` 를 줘도 같고, 요청이 더 든다: 주소 검색이 1가를 찾은 `성수동` 은 검색창 동 후보 1회(다음 쪽이 있으면 하위 지역 목록 1회 더), 검색창 동 후보로 찾은 `충정로` 는 받은 동 후보를 다시 써 더 들지 않고, `부민` 은 다음 쪽이 없을 때만 다시 쓰고 남았으면 `부민동` 동 후보 1회 더 (둘 다 다음 쪽이 있으면 하위 지역 목록 1회 더). 후보 하나(`성수동1가`)로 다시 찾는다. 검색창 동 후보에 다음 쪽이 남아 다른 시·구의 `○가` 동을 다 보지 못했으면 `○가` 동이 한 곳만 모여도 고르지 않고 `REGION_AMBIGUOUS` 다 (`candidate_count` 는 `null`). 단지 이름을 위치로 줬는데 여러 단지에 맞아도 `REGION_AMBIGUOUS` 다 (후보 꼴은 [3절](#3-complex--단지-하나-정보)). `hint` 대로 단지 안 매물은 후보의 단지 번호를 `--complex` 에 넣고, 단지 둘레는 `jibsa naver complex <후보의 단지 번호>` 의 `address`(번지 주소)로 다시 찾는다 (후보의 동 이름으로 찾으면 단지 둘레가 아니라 동 전체다). 단지 이름으로 정한 단지에 네이버가 좌표를 주지 않으면 `REGION_NOT_FOUND` 다. `message` 가 찾은 단지를 알리고, `hint` 대로 단지 안 매물은 단지 번호(`--complex`)로, 둘레는 `complex <단지 번호>` 의 `address`(번지 주소)나 `--lat/--lng` 로 찾는다. 동·역 이름으로 정한 곳도 후보로는 좌표 없는 곳까지 세지만, 정한 곳에 네이버가 좌표를 주지 않으면 다른 후보로 바꾸지 않고 `REGION_NOT_FOUND` 다 (`message` 가 찾은 곳을 알리고 `hint` 가 번지·도로명 주소나 `--lat/--lng` 를 알린다). `--sort 가까운순` 은 `INVALID_ARGUMENT` 다 (네이버 정렬에는 거리순이 없다. 지역 검색이면 `hint` 가 다른 방법을 알린다). 목록 옵션에 없는 값이나 다른 소스의 옵션을 옮겨 쓰면(`--bathroom 1`, `--room 2`, `--condition 엘리베이터`, `--room-count 2개`) 에러 `hint` 가 맞는 옵션(`--bathroom 1개`, `--room 투룸`, `--facility 엘리베이터`, `--room 투룸`)이나 네이버에 그 조건이 없다는 것(`--option 반려동물가능`, `--city`)을 알려 준다. `--next` 가 다른 지역·조건의 값이면 `INVALID_ARGUMENT` 다. 좌표 누락·옵션 범위·모드 충돌, 공백뿐인 지역 이름은 `INVALID_ARGUMENT`.
+모호한 주소·동은 `REGION_AMBIGUOUS`(시·구를 붙여 다시 찾는다), 위치 미발견은 `REGION_NOT_FOUND`. 동 이름을 끝말 없이 줘도(`송정`, `신흥`, `수정구 신흥` 은 끝 단어 `신흥`) `송정동`처럼 같은 이름 동이 여러 곳인지 보고 멈춘다 (요청 1회 더 들 수 있다). 이름이 맞는 동이 검색창 첫 쪽에 하나뿐이어도 다음 쪽이 남았으면 이름 전체 주소 검색으로 하나뿐인지 확인하고(주소 검색이 준 한 곳이 찾은 동과 같은 곳일 때만), 확인할 수 없으면 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 알린다. 검색창 동·역 후보에 이름이 맞는 곳이 없으면 첫 후보를 쓰지 않는다. 후보가 여럿이면 `REGION_AMBIGUOUS` 로 후보(동은 전체 주소, 역은 `역이름(노선)`)를 알리고 (`서울대` → 서울대입구역·서울대벤처타운역), 하나뿐이면 그곳으로 찾고 `[참고]` 로 알린다. 역 후보는 역 이름 그대로(`서울대입구역`) 다시 찾는다. 이름이 같은 역이 여러 곳이면(`시청역` → 서울·대전·부산) 하나를 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 좌표와 함께(`시청역(1호선) --lat 36.351677 --lng 127.386736`, 좌표가 없으면 `(좌표 없음)`) 알린다. 역 이름·노선이 같은 역이 있어 고를 역의 `--lat/--lng` 로 다시 찾는다. 같은 이름 역이 검색창 첫 쪽 끝까지 이어지면 다음 쪽을 최대 2회 더 받아 세고, 그래도 남으면 `candidate_count` 는 `null` 이다. `○가` 로 나뉜 동의 앞 이름(`성수동`·`성수` → 성수동1가·성수동2가, `부민` → 부민동1가~3가)은 한 곳을 고르지도, 합치지도 않고 `REGION_AMBIGUOUS` 로 다른 시·구의 것까지 `○가` 동을 모두 후보(`candidates`, 전체 주소)로 알린다 (`충정로` → 중구 충정로1가·서대문구 충정로2가·3가). 시·구를 붙이면(`서대문구 충정로`) 그 시·구의 `○가` 동만 센다. `--radius` 를 줘도 같고, 요청이 더 든다: 주소 검색이 1가를 찾은 `성수동` 은 검색창 동 후보 1회(다음 쪽이 있으면 하위 지역 목록 1회 더), 검색창 동 후보로 찾은 `충정로` 는 받은 동 후보를 다시 써 더 들지 않고, `부민` 은 다음 쪽이 없을 때만 다시 쓰고 남았으면 `부민동` 동 후보 1회 더 (둘 다 다음 쪽이 있으면 하위 지역 목록 1회 더). 후보 하나(`성수동1가`)로 다시 찾는다. 검색창 동 후보에 다음 쪽이 남아 다른 시·구의 `○가` 동을 다 보지 못했으면 `○가` 동이 한 곳만 모여도 고르지 않고 `REGION_AMBIGUOUS` 다 (`candidate_count` 는 `null`). 단지 이름을 위치로 줬는데 여러 단지에 맞아도 `REGION_AMBIGUOUS` 다 (후보 꼴은 [3절](#3-complex--단지-하나-정보)). `hint` 대로 단지 안 매물은 후보의 단지 번호를 `--complex` 에 넣고, 단지 둘레는 `jibsa naver complex <후보의 단지 번호>` 의 `address`(번지 주소)로 다시 찾는다 (후보의 동 이름으로 찾으면 단지 둘레가 아니라 동 전체다). 단지 이름으로 정한 단지에 네이버가 좌표를 주지 않으면 `REGION_NOT_FOUND` 다. `message` 가 찾은 단지를 알리고, `hint` 대로 단지 안 매물은 단지 번호(`--complex`)로, 둘레는 `complex <단지 번호>` 의 `address`(번지 주소)나 `--lat/--lng` 로 찾는다. 동·역 이름으로 정한 곳도 후보로는 좌표 없는 곳까지 세지만, 정한 곳에 네이버가 좌표를 주지 않으면 다른 후보로 바꾸지 않고 `REGION_NOT_FOUND` 다 (`message` 가 찾은 곳을 알리고 `hint` 가 번지·도로명 주소나 `--lat/--lng` 를 알린다). `--sort 가까운순` 은 `INVALID_ARGUMENT` 다 (네이버 정렬에는 거리순이 없다. 지역 검색이면 `hint` 가 다른 방법을 알린다). 목록 옵션에 없는 값이나 다른 소스의 옵션을 옮겨 쓰면(`--bathroom 1`, `--room 2`, `--condition 엘리베이터`, `--room 2개`) 에러 `hint` 가 맞는 옵션(`--bathroom 1개`, `--room 투룸`, `--facility 엘리베이터`, `--room 투룸`)이나 네이버에 그 조건이 없다는 것(`--condition 반려동물가능`, `--city`)을 알려 준다. `--next` 가 다른 지역·조건의 값이면 `INVALID_ARGUMENT` 다. 좌표 누락·옵션 범위·모드 충돌, 공백뿐인 지역 이름은 `INVALID_ARGUMENT`.
 
 **주의사항**
 
@@ -122,9 +122,9 @@ jibsa naver search listings 역삼동 -t 오피스텔 --trade 월세 --deposit-m
 - `--lat`·`--lng`는 둘 다 필요하고 대한민국 좌표만 받는다.
 - 네이버 원룸 분류는 건물 분류라 방이 여러 개인 매물도 포함될 수 있다. 방 하나만 찾으려면 `--room 원룸`을 함께 준다.
 - `-t 빌라` 에는 일반 빌라 외에 네이버가 단지로 따로 분류한 연립·다세대(도시형생활주택 포함)도 들어간다.
-- `--one-room-shape`(오픈형·분리형)는 중개사가 원룸 구조를 입력한 매물에만 걸린다. 단지로 등록된 매물(아파트·오피스텔·단지형 빌라)은 구조 값이 없어 모두 빠지고, 원룸·빌라·상가주택 등도 구조를 입력하지 않은 매물은 빠진다 (역삼동 원룸 전세 35건 중 9건). 이 옵션을 주면 `notes` 로 알린다. 빠짐없이 보려면 `--room 원룸` 으로 찾고 `listing` 의 `room_type` 으로 구조를 확인한다.
+- `--structure`(오픈형·분리형)는 중개사가 원룸 구조를 입력한 매물에만 걸린다. 단지로 등록된 매물(아파트·오피스텔·단지형 빌라)은 구조 값이 없어 모두 빠지고, 원룸·빌라·상가주택 등도 구조를 입력하지 않은 매물은 빠진다 (역삼동 원룸 전세 35건 중 9건). 이 옵션을 주면 `notes` 로 알린다. 빠짐없이 보려면 `--room 원룸` 으로 찾고 `listing` 의 `room_type` 으로 구조를 확인한다.
 - 세대수·단지 주차 조건은 단지가 없는 빌라 등을 제외할 수 있다. 현관 구조 조건은 현관 구조가 등록되지 않은 매물을 뺀다 (현관 구조만 주면 단지가 아닌 빌라도 등록돼 있으면 나온다. 세대수·단지 주차와 함께 주면 단지 매물만 남는다).
-- `--facility`, `--parking` 만 "모두 해당"(AND)이고, 나머지 여러 값은 "하나라도 해당"(OR)이다.
+- `--facility`, `--complex-parking` 만 "모두 해당"(AND)이고, 나머지 여러 값은 "하나라도 해당"(OR)이다.
 
 ## 2. `search complexes` — 지역 안 단지 목록
 
@@ -158,7 +158,7 @@ jibsa naver search complexes 역삼동 --sort 세대수순
 
 **주의사항**
 
-동·구·군·구 없는 시 이름과 세종 이름은 그 경계 안(`boundary`), 구가 있는 시 이름·그 밖의 시·도 이름·주소·역·단지·좌표는 반경 안에서 찾는다. 동·구·군·구 없는 시 이름과 세종에 `--radius`를 주면 중심 반경을 사용한다. 아파트·오피스텔·단지형 빌라와 재건축·분양권·오피스텔분양권 단지를 지원하며 모든 일반 건물을 검색하는 명령은 아니다. 기본 `-t 아파트` 에는 재건축 단지(대치동 은마 등)가 들지 않으니 `-t 재건축` 으로 따로 찾는다. 오피스텔분양권 단지는 확인한 네 지역에서 모두 0곳이었으니 빈 결과를 오류로 읽지 않는다. 유형은 반복하거나 쉼표로 지정할 수 있다. 재개발 구역은 `search redevelopment` 로 찾는다.
+동·구·군·구 없는 시 이름과 세종 이름은 그 경계 안(`boundary`), 구가 있는 시 이름·그 밖의 시·도 이름·주소·역·단지·좌표는 반경 안에서 찾는다. 동·구·군·구 없는 시 이름과 세종에 `--radius`를 주면 중심 반경을 사용한다. 아파트·오피스텔·단지형 빌라와 재건축·분양권·오피스텔분양권 단지를 지원하며 모든 일반 건물을 검색하는 명령은 아니다. 기본 `-t 아파트` 에는 재건축 단지(대치동 은마 등)가 들지 않으니 `-t 재건축` 으로 따로 찾는다. 오피스텔분양권 단지는 확인한 네 지역에서 모두 0곳이었으니 빈 결과를 오류로 읽지 않는다. 유형은 반복하거나 쉼표로 지정할 수 있다. 재개발 구역은 `search redevelopments` 로 찾는다.
 
 ## 3. `complex` — 단지 하나 정보
 
@@ -167,23 +167,23 @@ jibsa naver search complexes 역삼동 --sort 세대수순
 | 넣는 것 | 설명 |
 | --- | --- |
 | 단지 (필수) | 단지 이름 (`개포자이`) 또는 번호 |
-| `--pyeong` | 평형 번호 (평형 ID, 평수 아님). 그 평형만으로 매물 수·호가를 센다. **하나만** 주면 관리비·시세·최근 3년(없으면 5년) 실거래 요약과 3개월 평균 실거래·평당가도 붙는다 (요청 최대 8회 추가) |
-| `--dong` | 동 (`104` 또는 `104동`). 그 동만으로 센다 |
+| `--pyeong-id` | 평형 번호 (평형 ID, 평수 아님). 그 평형만으로 매물 수·호가를 센다. **하나만** 주면 관리비·시세·최근 3년(없으면 5년) 실거래 요약과 3개월 평균 실거래·평당가도 붙는다 (요청 최대 8회 추가) |
+| `--building-dong` | 동 (`104` 또는 `104동`). 그 동만으로 센다 |
 
 **사용 예시**
 
 ```bash
-jibsa naver complex 개포자이 --pyeong 1
+jibsa naver complex 개포자이 --pyeong-id 1
 ```
 
 **반환값**
 
 - 기본: 단지 번호, 단지명, 주소(지번·도로명), 세대수, 동 수, 사용승인일, 시공사, 세대당 주차, 용적률, 거래 유형별 매물 수 `listing_counts`, 거래 유형별 호가 범위 `asking_ranges` (뜻은 [소스별 반환 필드](#소스별-반환-필드와-해석))
-- `pyeongs[]`: 평형 번호 (평형 ID, 평수 아님), 전용·공급·계약면적, 방·욕실 수, 세대수 → **이 번호를 `search listings --complex`, `real-price` 의 `--pyeong` 에 넣는다**
-- `pyeong_groups[]`: 네이버가 비슷한 평형을 대표 평수로 묶은 목록 (평형이 많은 단지에서 평수를 고를 때 쓴다). 묶음마다 `name`(대표 평수, 예: `33평`), `representative_pyeong_id`(대표 평형 번호 → **`--pyeong`·`real-price --pyeong` 에 넣는다**), `household_count`(묶음 세대수), `pyeong_ids`(묶음에 든 평형 번호, 번호순이라 대표 번호가 첫 항목이 아닐 수 있다. 네이버가 그 묶음의 평형 목록을 주지 않으면 그 묶음만 `null`). `--pyeong` 을 몇 개 주든 붙고 요청 1회를 더 한다. 빌라 단지는 키가 없고, 네이버가 묶음을 주지 않으면(성공 응답의 `result` 가 빈 목록이거나 null) `[]`, 조회에 실패하면 `null`
+- `pyeongs[]`: 평형 번호 (평형 ID, 평수 아님), 전용·공급·계약면적, 방·욕실 수, 세대수 → **이 번호를 `search listings --complex`, `real-price` 의 `--pyeong-id` 에 넣는다**
+- `pyeong_groups[]`: 네이버가 비슷한 평형을 대표 평수로 묶은 목록 (평형이 많은 단지에서 평수를 고를 때 쓴다). 묶음마다 `name`(대표 평수, 예: `33평`), `representative_pyeong_id`(대표 평형 번호 → **`--pyeong-id`·`real-price --pyeong-id` 에 넣는다**), `household_count`(묶음 세대수), `pyeong_ids`(묶음에 든 평형 번호, 번호순이라 대표 번호가 첫 항목이 아닐 수 있다. 네이버가 그 묶음의 평형 목록을 주지 않으면 그 묶음만 `null`). `--pyeong-id` 를 몇 개 주든 붙고 요청 1회를 더 한다. 빌라 단지는 키가 없고, 네이버가 묶음을 주지 않으면(성공 응답의 `result` 가 빈 목록이거나 null) `[]`, 조회에 실패하면 `null`
 - `schools[]`: 배정 초등학교. 학교마다 `school_code`(→ `naver school` 에 넣는다), `name`, `assignment`(배정·선택. 배정 방식 코드를 모르면 `알 수 없는 값 (코드)`, 네이버가 `-`·빈 글자로 주면 `null`), `operation_type`(공립·혁신 등), `walk_minutes`, `distance_m`, `students_per_class`, `students_per_teacher`. 이름이 없는 학교는 넣지 않고 `[제외]` 로 알린다. 요청을 1회 더 해 붙이고, 단지형 빌라도 준다. 조회에 실패하면 `null`, 배정 정보가 없으면 `[]`
 - `reconstruction`: **재건축 단지만** 키가 있다. 현재 사업 단계와 그 날짜(`current_step`, `current_step_date`. 날짜로 읽지 못하면 `null` 이고 `[참고]` 로 알린다), 선정된 시공사, 재건축 후 계획 세대수(`planned_household_count`), 계획 용적률(`planned_floor_area_ratio_percent`), 지나온 단계와 날짜(`steps[]`, 날짜가 있는 단계만. 날짜를 읽지 못하면 그 단계의 `date` 는 `null` 이고 `[참고]` 로 알린다). 요청을 1회 더 한다. 조회에 실패하면 `null`
-- `--pyeong` 을 하나만 주면 추가로: 월 관리비(최근·평균·여름·겨울), 기관별 시세(한국부동산원·KB 등, 매매·전세 평균과 범위), 최근 3년(거래가 없으면 5년) 매매·전세 실거래 요약(평균·최저·최고·3개월 평균), 매매·전세 평당 호가와 같은 동·구·시 평균(`asking_price_per_pyeong`). 필드는 [선택 평형 부가 정보](#선택-평형-부가-정보-complex---pyeong)
+- `--pyeong-id` 를 하나만 주면 추가로: 월 관리비(최근·평균·여름·겨울), 기관별 시세(한국부동산원·KB 등, 매매·전세 평균과 범위), 최근 3년(거래가 없으면 5년) 매매·전세 실거래 요약(평균·최저·최고·3개월 평균), 매매·전세 평당 호가와 같은 동·구·시 평균(`asking_price_per_pyeong`). 필드는 [선택 평형 부가 정보](#선택-평형-부가-정보-complex---pyeong-id)
 
 **오류와 대응**
 
@@ -191,7 +191,7 @@ jibsa naver complex 개포자이 --pyeong 1
 
 **주의사항**
 
-`--pyeong`(평형 번호, 결과의 `pyeongs[].pyeong_id`)과 `--dong`(동 이름)은 반복 또는 쉼표로 지정한다. 주면 `listing_counts` 와 호가 범위를 그 평형·동 매물만으로 세고 `notes` 로 알린다 (단지 정보와 `pyeongs`·`pyeong_groups` 는 그대로 단지 전체). 주지 않으면 단지 전체로 센다.
+`--pyeong-id`(평형 번호, 결과의 `pyeongs[].pyeong_id`)와 `--building-dong`(동 이름)은 반복 또는 쉼표로 지정한다. 주면 `listing_counts` 와 호가 범위를 그 평형·동 매물만으로 세고 `notes` 로 알린다 (단지 정보와 `pyeongs`·`pyeong_groups` 는 그대로 단지 전체). 주지 않으면 단지 전체로 센다.
 
 단지 이름은 네이버 검색창의 단지 검색으로 찾는다. 검색창 단지 후보는 첫 쪽 10건만 받고 다음 쪽은 부르지 않는다. 다음 쪽이 없을 때(네이버가 다음 쪽이 있다고 하지 않고 후보 전체 수 `candidate_count` 가 10건 안일 때) 그중 이름이 정확히 같은 단지가 하나이거나 후보가 하나뿐일 때만 그 단지로 찾고 (이름이 다른 한 곳이면 `notes` 로 어느 단지인지 알린다), 그 밖에는 정확히 같은 이름이 하나여도 고르지 않고 `REGION_AMBIGUOUS` 로 후보(`candidates`, `"이름 (주소, 단지 번호 N)"` 꼴로 최대 10곳)와 네이버 검색 결과 전체 수(`candidate_count`. 다음 쪽이 남았는데 네이버가 전체 수를 주지 않으면 `null` 이고 `message` 는 `"N곳 이상"`)를 알린다. 흔한 이름(`한양`·`현대`)은 후보가 10건을 넘어 늘 이렇게 알리고, 구체적인 이름(`래미안대치팰리스`·`잠실엘스`·`반포자이`)은 그대로 찾아진다. 후보의 단지 번호로 다시 조회한다. 위치로 준 단지 이름도 같은 규칙으로 정하고, 정한 단지에 좌표가 없으면 `REGION_NOT_FOUND` 로 멈추고 단지 번호·동 이름·좌표로 찾으라고 알린다 ([매물 검색](#1-search-listings--매물-찾기)의 오류). 단지 이름을 받는 `complex`·`search listings --complex`·`market-price`·`school --complex` 모두 같다. 단지 번호는 이 결과, `fin.land.naver.com/complexes/{번호}`, 매물 상세(`listing`)에서도 얻는다. 단지로 등록된 빌라(연립·다세대, 빌라 매물의 `complex_id`)도 `complex`·`search listings --complex`·`real-price` 로 볼 수 있다 (빌라 단지에는 동 수·건설사·방 수가 없다).
 
@@ -205,8 +205,8 @@ jibsa naver complex 개포자이 --pyeong 1
 | --- | --- |
 | `--complex` (필수) | 단지 이름 또는 번호 |
 | `--trade` | 매매, 전세, 월세, 단기임대 |
-| `--pyeong` | 평형 번호 (평형 ID, 평수 아님) (`complex` 결과의 `pyeongs[].pyeong_id`). 반복하거나 쉼표로 구분 (`--pyeong 7,8,19`) |
-| `--dong` | 동 (`104`, `104동`). 요청이 1~2회 늘어난다 |
+| `--pyeong-id` | 평형 번호 (평형 ID, 평수 아님) (`complex` 결과의 `pyeongs[].pyeong_id`). 반복하거나 쉼표로 구분 (`--pyeong-id 7,8,19`) |
+| `--building-dong` | 동 (`104`, `104동`). 요청이 1~2회 늘어난다 |
 | `--sort` | 랭킹순(기본), 가격낮은순, 가격높은순, 최신순, 면적좁은순, 면적넓은순 |
 | `--deposit-min` / `--deposit-max` | 보증금·전세금 |
 | `--rent-min` / `--rent-max` | 월세 |
@@ -216,7 +216,7 @@ jibsa naver complex 개포자이 --pyeong 1
 **사용 예시**
 
 ```bash
-jibsa naver search listings --complex 개포자이 --trade 매매 --dong 104 --price-max 300000 --sort 가격낮은순
+jibsa naver search listings --complex 개포자이 --trade 매매 --building-dong 104 --price-max 300000 --sort 가격낮은순
 ```
 
 **반환값**
@@ -225,11 +225,11 @@ jibsa naver search listings --complex 개포자이 --trade 매매 --dong 104 --p
 
 **오류와 대응**
 
-지역·좌표·지원하지 않는 지역 필터와 `--complex` 동시 지정은 `INVALID_ARGUMENT`. 단지 이름이 여러 단지에 맞으면 `REGION_AMBIGUOUS` 다 ([단지 이름 해석](#3-complex--단지-하나-정보)). `--sort 가까운순` 은 `INVALID_ARGUMENT` 다 (`message` 가 고를 수 있는 정렬을 알린다. 단지 안 매물은 거리가 없어 `--radius` 를 권하지 않는다). 없는 단지·동은 `NOT_FOUND`이며, 동이면 그 단지의 동 이름을 `hint` 로 준다. 단지 번호로 찾았는데 0건이면 단지가 있는지 확인한다(요청 1~2회 추가). `--pyeong` 을 주었는데 0건이면 평형 번호를 확인해(요청 1~2회 추가), 그 단지에 없는 번호면 `NOT_FOUND` 와 함께 이 단지의 평형 번호를 `hint` 로 준다.
+지역·좌표·지원하지 않는 지역 필터와 `--complex` 동시 지정은 `INVALID_ARGUMENT`. 단지 이름이 여러 단지에 맞으면 `REGION_AMBIGUOUS` 다 ([단지 이름 해석](#3-complex--단지-하나-정보)). `--sort 가까운순` 은 `INVALID_ARGUMENT` 다 (`message` 가 고를 수 있는 정렬을 알린다. 단지 안 매물은 거리가 없어 `--radius` 를 권하지 않는다). 없는 단지·동은 `NOT_FOUND`이며, 동이면 그 단지의 동 이름을 `hint` 로 준다. 단지 번호로 찾았는데 0건이면 단지가 있는지 확인한다(요청 1~2회 추가). `--pyeong-id` 를 주었는데 0건이면 평형 번호를 확인해(요청 1~2회 추가), 그 단지에 없는 번호면 `NOT_FOUND` 와 함께 이 단지의 평형 번호를 `hint` 로 준다.
 
 **주의사항**
 
-`--complex`에서는 거래 유형·평형·동·가격·정렬·결과 수 옵션만 지원한다. 지역 인자·좌표·반경·유형·방 수·면적·관리비·시설·연식 등 지역 검색 옵션은 쓸 수 없다. `--pyeong`·`--dong` 은 반복하거나 쉼표로 지정한다. 단지는 이름 또는 번호로 넣는다 ([단지 번호 얻는 곳](#3-complex--단지-하나-정보)).
+`--complex`에서는 거래 유형·평형·동·가격·정렬·결과 수 옵션만 지원한다. 지역 인자·좌표·반경·유형·방 수·면적·관리비·시설·연식 등 지역 검색 옵션은 쓸 수 없다. `--pyeong-id`·`--building-dong` 은 반복하거나 쉼표로 지정한다. 단지는 이름 또는 번호로 넣는다 ([단지 번호 얻는 곳](#3-complex--단지-하나-정보)).
 
 가격은 지역 검색처럼 네이버 서버 필터로 걸고, 그 금액이 없는 거래는 거르지 않는다. `--trade` 없이 월세·매매가 조건만 주면 그 거래 유형으로 좁히고 `notes` 로 알린다.
 
@@ -244,48 +244,48 @@ jibsa naver search listings --complex 개포자이 --trade 매매 --dong 104 --p
 | 옵션 | 넣을 수 있는 값 |
 | --- | --- |
 | 단지 번호 (필수) | 숫자 (이름 안 됨) |
-| `--pyeong` | 평형 번호 (평형 ID, 평수 아님) (필수) |
+| `--pyeong-id` | 평형 번호 (평형 ID, 평수 아님) (필수) |
 | `--trade` | 매매(기본), 전세, 월세 |
-| `--pages` | 몇 페이지 받을지 (1~10, 페이지당 10건, 기본 1) |
-| `--period` | 기간: 3개월, 1년, 3년, 5년. 주면 페이지 대신 그 기간 안 거래를 **모두** 준다. `--pages`·`--group` 과 함께 쓸 수 없다 |
-| `--group` | 그 평형이 든 평형 묶음(`complex` 결과의 `pyeong_groups`)의 거래를 함께 받는다. 거래마다 어느 평형인지는 알 수 없다. `--period`·`--around-km` 과 함께 쓸 수 없다 |
-| `--around-km` | 빌라 단지의 주변 실거래(`nearby_trades`) 범위 (km, 0.1~1.0). 단지 중심에서 사방으로 이만큼 간 정사각형이다. 빼면 네이버 웹 작은 지도 크기(서울에서 남북 약 188m·동서 약 365m, 남쪽일수록 조금 넓다). 아파트 단지에는 쓸 수 없고 `--group` 과 함께 쓸 수 없다 |
+| `--limit` | 받을 거래 수 (1~100, 기본 10). 네이버가 10건씩 줘서 10건마다 요청 1회 |
+| `--period` | 기간: 3개월, 1년, 3년, 5년. 주면 `--limit` 대신 그 기간 안 거래를 **모두** 준다. `--limit`·`--group` 과 함께 쓸 수 없다 |
+| `--group` | 그 평형이 든 평형 묶음(`complex` 결과의 `pyeong_groups`)의 거래를 함께 받는다. 거래마다 어느 평형인지는 알 수 없다. `--period`·`--radius` 와 함께 쓸 수 없다 |
+| `--radius` | 빌라 단지의 주변 실거래(`nearby_trades`) 범위 (km, 0.1~1.0). 단지 중심에서 사방으로 이만큼 간 정사각형이다. 빼면 네이버 웹 작은 지도 크기(서울에서 남북 약 188m·동서 약 365m, 남쪽일수록 조금 넓다). 아파트 단지에는 쓸 수 없고 `--group` 과 함께 쓸 수 없다 |
 
 **사용 예시**
 
 ```bash
-jibsa naver real-price 12345 --pyeong 2 --trade 전세 --pages 3
-jibsa naver real-price 12345 --pyeong 2 --period 3년
-jibsa naver real-price 12345 --pyeong 2 --group --pages 2
-jibsa naver real-price 572549 --pyeong 4 --trade 전세 --around-km 0.5
+jibsa naver real-price 12345 --pyeong-id 2 --trade 전세 --limit 30
+jibsa naver real-price 12345 --pyeong-id 2 --period 3년
+jibsa naver real-price 12345 --pyeong-id 2 --group --limit 20
+jibsa naver real-price 572549 --pyeong-id 4 --trade 전세 --radius 0.5
 ```
 
 **반환값**
 
-페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 늘 `null`), `complex_id`, `pyeong_id`, `trade_type`, `items[]`를 준다. `limit` 은 늘 `null` 이다 (`--limit` 옵션이 없고 `--pages`·`--period` 로 받는다). `total` 은 끝까지 받았고 거래 목록에서 빈 항목을 빼고 읽지 않았을 때만 거래 수이고, 아니면 `null`(모름)이다. `--pages` 로 받다가 네이버가 더 오래된 거래가 있다고 하면(`has_more: true`) 끝까지 받은 것이 아니고, 다음 쪽이 있는지 주지 않아도(`has_more: null`) 모르고 `[참고]` 로 알린다. `--period` 는 아파트·오피스텔 단지면 한 번에 다 받아 끝까지 받은 것이고(`has_more: false`), 빌라 단지는 쪽 수 상한에서 멈췄는데 네이버가 다음 쪽이 있다고 하면 `has_more: true`, 다음 쪽이 있는지 주지 않으면 `null`(모름)이다. `--period` 를 주면 `period`·`start_date`(기간 시작일)가, `--group` 을 주면 `pyeong_group`(`name`: 묶음 이름, `pyeong_ids`: 묶음에 든 평형 번호, 번호순)이 붙는다 (`--group` 이 아니면 `pyeong_group` 키가 없다). 거래마다 계약일, 층(`floor` 글자와 숫자 `floor_number`), 가격(매매가 또는 보증금·월세), 중개거래/직거래(`deal_type`), 해제(취소) 여부, 갱신 계약 여부가 있다. 계약일 `trade_date` 는 네이버가 주지 않았거나 빈 값·`-` 로 주면 `null`(모름)이고, 날짜로 읽지 못하는 글자면 `null` 이며 `[참고]` 가 원래 글자를 알린다. 전세·월세 거래가 갱신 계약(`renewal: true`)이면 종전 보증금 `prev_deposit_manwon`(만원)도, 월세 거래면 종전 월세 `prev_rent_manwon`(만원)도 붙는다. 갱신이 아니거나 매매면 두 키가 없고, 전세 갱신에는 종전 월세 키가 없으며(네이버 웹도 전세는 종전 보증금만 보여 준다), 갱신이어도 네이버가 준 종전 보증금·월세가 둘 다 0 이거나 없으면 두 키가 없다(네이버 웹도 그때는 '기존' 금액을 보여 주지 않는다). 빌라 단지 실거래는 `renewal` 대신 `renewal_right`(계약갱신요구권을 쓴 거래만 `true`, 아니면 `null`, 매매는 키가 없다)를 주고, 같은 규칙으로 `renewal_right: true` 인 거래에 종전 금액이 붙는다 (합의로 갱신한 거래는 종전 금액 키가 없다). 국토부 신고 기준이고 최근 순이다.
+페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`, `next` 는 늘 `null`), `complex_id`, `pyeong_id`, `trade_type`, `items[]`를 준다. `limit` 은 받은 `--limit` 이고, `--period` 로 받으면 `null` 이다. `total` 은 끝까지 받았고 거래 목록에서 빈 항목을 빼고 읽지 않았을 때만 거래 수이고, 아니면 `null`(모름)이다. `--limit` 으로 받다가 네이버가 더 오래된 거래가 있다고 하거나 받은 쪽에서 `--limit` 건을 넘겨 잘랐으면(`has_more: true`) 끝까지 받은 것이 아니고, 다음 쪽이 있는지 주지 않아도(`has_more: null`) 모르고 `[참고]` 로 알린다. `--period` 는 아파트·오피스텔 단지면 한 번에 다 받아 끝까지 받은 것이고(`has_more: false`), 빌라 단지는 쪽 수 상한에서 멈췄는데 네이버가 다음 쪽이 있다고 하면 `has_more: true`, 다음 쪽이 있는지 주지 않으면 `null`(모름)이다. `--period` 를 주면 `period`·`start_date`(기간 시작일)가, `--group` 을 주면 `pyeong_group`(`name`: 묶음 이름, `pyeong_ids`: 묶음에 든 평형 번호, 번호순)이 붙는다 (`--group` 이 아니면 `pyeong_group` 키가 없다). 거래마다 계약일, 층(`floor` 글자와 숫자 `floor_number`), 가격(매매가 또는 보증금·월세), 중개거래/직거래(`deal_type`), 해제(취소) 여부, 갱신 계약 여부가 있다. 계약일 `trade_date` 는 네이버가 주지 않았거나 빈 값·`-` 로 주면 `null`(모름)이고, 날짜로 읽지 못하는 글자면 `null` 이며 `[참고]` 가 원래 글자를 알린다. 전세·월세 거래가 갱신 계약(`renewal: true`)이면 종전 보증금 `prev_deposit_manwon`(만원)도, 월세 거래면 종전 월세 `prev_rent_manwon`(만원)도 붙는다. 갱신이 아니거나 매매면 두 키가 없고, 전세 갱신에는 종전 월세 키가 없으며(네이버 웹도 전세는 종전 보증금만 보여 준다), 갱신이어도 네이버가 준 종전 보증금·월세가 둘 다 0 이거나 없으면 두 키가 없다(네이버 웹도 그때는 '기존' 금액을 보여 주지 않는다). 빌라 단지 실거래는 `renewal` 대신 `renewal_right`(계약갱신요구권을 쓴 거래만 `true`, 아니면 `null`, 매매는 키가 없다)를 주고, 같은 규칙으로 `renewal_right: true` 인 거래에 종전 금액이 붙는다 (합의로 갱신한 거래는 종전 금액 키가 없다). 국토부 신고 기준이고 최근 순이다.
 
 **빌라 단지의 두 칸** (네이버 웹 빌라 단지 실거래 탭의 '평당 실거래가'·'주변 실거래가'. 아파트 단지 결과에는 두 키가 없다)
 
-- `price_per_pyeong_trades[]`: 이 평형의 최근 5년 평당 실거래가 `{trade_date, price_per_pyeong_manwon}` (만원/평, 네이버가 준 순서 그대로). 시작일은 늘 오늘의 5년 전이라 `--period`·`--pages` 와 상관없다. **매매·전세만** 있고 월세는 키가 없다 (웹도 월세에는 이 칸을 그리지 않는다). 거래가 없으면 `[]`, 조회에 실패하면 `null`(모름)이다. 신고된 거래의 평당가라, `complex --pyeong` 의 `asking_price_per_pyeong`(매물 호가 기준)과 다르다.
-- `nearby_trades`: 단지 둘레 지도 범위 안 거래 `{height_km, width_km, trades[]}`. `height_km`·`width_km` 는 찾은 범위의 남북·동서 길이(km)이고 단지 좌표가 가운데다. `--around-km` 을 빼면 네이버 웹 작은 지도 크기다. 웹 지도처럼 단지 위도에 따라 조금 달라 서울은 남북 약 0.188km·동서 약 0.365km, 제주는 약 0.198km·0.384km 이고, 웹이 지도 크기를 바꾸면 달라질 수 있다. `trades[]` 는 거래마다 `trade_date`·`area_m2`(전용)·`completed_year`(준공 연도)·`floor`(네이버가 준 글자, 비었거나 `-` 면 `null`)와 숫자 `floor_number`·금액(매매 `price_manwon`, 전세 `deposit_manwon`, 월세 `deposit_manwon`+`rent_manwon`, 만원)·`renewal_right`(계약갱신요구권을 쓴 거래만 `true`, 아니면 `null`, 매매는 키가 없다)·`distance_m`(그 건물과 이 단지의 직선거리)·`same_complex`(그 건물이 이 단지인지)이고, 네이버 웹 표처럼 계약일 → 준공연도 → 전용면적이 큰 순이다. 거래가 없으면 `trades: []`, 단지 좌표를 모르거나 조회에 실패하면 `nearby_trades: null` 이다.
-- 주변 실거래는 **단지 이름·번호를 주지 않는다.** 네이버가 건물 좌표만 줘서 `same_complex` 는 그 좌표가 이 단지 좌표와 같은지(반올림한 `distance_m` 이 0)로만 가리고, 건물 좌표를 주지 않은 거래는 `distance_m`·`same_complex` 가 `null` 이다. 다른 건물의 거래는 어느 단지인지 알 수 없다. `--pyeong` 을 보내 그 평형과 비슷한 면적의 거래까지 함께 오니 `area_m2` 로 가린다. 평균은 내지 않는다.
-- **네이버가 범위 안 거래를 10건까지만 준다** (고르는 기준은 확인하지 못했다). 개수·쪽을 정하는 인자가 없어 그 범위에서 더 받을 수 없으므로 10건을 받으면 `[참고]` 로 알린다 (`has_more` 는 `false`). 범위(`--around-km`)를 바꾸면 보이는 거래가 달라질 수 있어, 범위를 넓혀도 앞 거래가 그대로 있다고 보지 않는다.
+- `price_per_pyeong_trades[]`: 이 평형의 최근 5년 평당 실거래가 `{trade_date, price_per_pyeong_manwon}` (만원/평, 네이버가 준 순서 그대로). 시작일은 늘 오늘의 5년 전이라 `--period`·`--limit` 과 상관없다. **매매·전세만** 있고 월세는 키가 없다 (웹도 월세에는 이 칸을 그리지 않는다). 거래가 없으면 `[]`, 조회에 실패하면 `null`(모름)이다. 신고된 거래의 평당가라, `complex --pyeong-id` 의 `asking_price_per_pyeong`(매물 호가 기준)과 다르다.
+- `nearby_trades`: 단지 둘레 지도 범위 안 거래 `{height_km, width_km, trades[]}`. `height_km`·`width_km` 는 찾은 범위의 남북·동서 길이(km)이고 단지 좌표가 가운데다. `--radius` 를 빼면 네이버 웹 작은 지도 크기다. 웹 지도처럼 단지 위도에 따라 조금 달라 서울은 남북 약 0.188km·동서 약 0.365km, 제주는 약 0.198km·0.384km 이고, 웹이 지도 크기를 바꾸면 달라질 수 있다. `trades[]` 는 거래마다 `trade_date`·`area_m2`(전용)·`completed_year`(준공 연도)·`floor`(네이버가 준 글자, 비었거나 `-` 면 `null`)와 숫자 `floor_number`·금액(매매 `price_manwon`, 전세 `deposit_manwon`, 월세 `deposit_manwon`+`rent_manwon`, 만원)·`renewal_right`(계약갱신요구권을 쓴 거래만 `true`, 아니면 `null`, 매매는 키가 없다)·`distance_m`(그 건물과 이 단지의 직선거리)·`same_complex`(그 건물이 이 단지인지)이고, 네이버 웹 표처럼 계약일 → 준공연도 → 전용면적이 큰 순이다. 거래가 없으면 `trades: []`, 단지 좌표를 모르거나 조회에 실패하면 `nearby_trades: null` 이다.
+- 주변 실거래는 **단지 이름·번호를 주지 않는다.** 네이버가 건물 좌표만 줘서 `same_complex` 는 그 좌표가 이 단지 좌표와 같은지(반올림한 `distance_m` 이 0)로만 가리고, 건물 좌표를 주지 않은 거래는 `distance_m`·`same_complex` 가 `null` 이다. 다른 건물의 거래는 어느 단지인지 알 수 없다. `--pyeong-id` 를 보내 그 평형과 비슷한 면적의 거래까지 함께 오니 `area_m2` 로 가린다. 평균은 내지 않는다.
+- **네이버가 범위 안 거래를 10건까지만 준다** (고르는 기준은 확인하지 못했다). 개수·쪽을 정하는 인자가 없어 그 범위에서 더 받을 수 없으므로 10건을 받으면 `[참고]` 로 알린다 (`has_more` 는 `false`). 범위(`--radius`)를 바꾸면 보이는 거래가 달라질 수 있어, 범위를 넓혀도 앞 거래가 그대로 있다고 보지 않는다.
 
 **오류와 대응**
 
-평형 번호 누락·여러 거래 유형·페이지 범위 위반·없는 기간·`--period` 와 `--pages` 동시 지정·`--group` 과 `--period` 동시 지정은 `INVALID_ARGUMENT`. 조회 대상 미발견은 `NOT_FOUND`. 거래가 0건이면 평형 번호를 확인해(요청 1~2회 추가), 그 단지에 없는 번호면 `NOT_FOUND` 와 함께 이 단지의 평형 번호를 `hint` 로 준다. 평형 목록이 비면(없는 단지 번호이거나 평형 정보가 없는 단지) `complex` 로 단지를 확인하라고 `hint` 로 준다. `--group` 은 단지에 평형 묶음이 없으면(없는 단지 번호이거나 단지형 빌라 등. 네이버가 둘 다 빈 목록으로 줘서 가를 수 없다) `NOT_FOUND` 이고 `hint` 가 `complex` 로 단지가 있는지 보고 있으면 `--group` 없이 부르라고 알린다. 묶음은 있는데 그 평형 번호가 어느 묶음에도 없으면 `NOT_FOUND` 이고, `hint` 가 묶음별 평형 번호를 알려 그 번호로 다시 부르게 한다. `--around-km` 을 아파트 단지에 주면 단지 종류를 안 뒤 `INVALID_ARGUMENT`(`hint`: 옵션을 빼고 다시 부르기)이고, `--group` 과 함께 주면 요청 전에 `INVALID_ARGUMENT` 다 (평형 묶음은 아파트 단지에만, 주변 실거래는 빌라 단지에만 있다).
+평형 번호 누락·여러 거래 유형·`--limit` 범위 위반·없는 기간·`--period` 와 `--limit` 동시 지정·`--group` 과 `--period` 동시 지정은 `INVALID_ARGUMENT`. 조회 대상 미발견은 `NOT_FOUND`. 거래가 0건이면 평형 번호를 확인해(요청 1~2회 추가), 그 단지에 없는 번호면 `NOT_FOUND` 와 함께 이 단지의 평형 번호를 `hint` 로 준다. 평형 목록이 비면(없는 단지 번호이거나 평형 정보가 없는 단지) `complex` 로 단지를 확인하라고 `hint` 로 준다. `--group` 은 단지에 평형 묶음이 없으면(없는 단지 번호이거나 단지형 빌라 등. 네이버가 둘 다 빈 목록으로 줘서 가를 수 없다) `NOT_FOUND` 이고 `hint` 가 `complex` 로 단지가 있는지 보고 있으면 `--group` 없이 부르라고 알린다. 묶음은 있는데 그 평형 번호가 어느 묶음에도 없으면 `NOT_FOUND` 이고, `hint` 가 묶음별 평형 번호를 알려 그 번호로 다시 부르게 한다. `--radius` 를 아파트 단지에 주면 단지 종류를 안 뒤 `INVALID_ARGUMENT`(`hint`: 옵션을 빼고 다시 부르기)이고, `--group` 과 함께 주면 요청 전에 `INVALID_ARGUMENT` 다 (평형 묶음은 아파트 단지에만, 주변 실거래는 빌라 단지에만 있다).
 
 **주의사항**
 
-`--pages` 기본값은 1이다. 최대 10페이지, 페이지당 10건을 요청하며 거래가 끝나면 일찍 멈춘다. `--pages` 만큼 받고도 네이버가 더 오래된 거래가 있다고 하면 `has_more: true` 이고 `[일부]` 가 받은 쪽 수와 건수를 알린다. 최대 10쪽 미만이면 `--pages` 를 늘리라고 하고, 10쪽이면 최대값이라고 알리며 (`--group` 이 아니면 더 오래된 거래는 `--period` 로 기간을 정해 보라고 권한다), `--group` 은 `--period` 를 함께 쓸 수 없어 권하지 않는다. 네이버가 마지막으로 받은 쪽에 다음 쪽이 있는지 주지 않으면(`has_more: null`·`total: null`) 더 있는지 모른다고 `[참고] 네이버가 다음 쪽이 있는지 알려 주지 않아 받은 실거래 N건까지입니다 (더 있는지 모름). API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (아파트·평형 묶음·빌라 단지도 같다). 단지 번호와 평형 ID는 `complex` 결과에서 확인한다.
+`--limit` 기본값은 10, 최대는 100이다. 네이버가 10건씩 줘서 `--limit` 을 채울 쪽만큼(올림해 10건마다 1회) 요청하며 거래가 끝나면 일찍 멈춘다. 받은 쪽이 `--limit` 건을 넘으면 앞에서 `--limit` 건만 주고(웹 최근 순의 앞 N건, 웹 '더보기' 를 여러 번 누른 것과 같은 요청) `has_more: true` 로 알리며, 네이버가 더 없다고 한 뒤 잘랐으면 `total` 은 자르기 전에 받은 전체 수다. `--limit` 만큼 받고도 더 오래된 거래가 있으면 `has_more: true` 이고 `[일부]` 가 받은 건수를 알린다. 최대 100건 미만이면 `--limit` 을 늘리라고 하고, 100건이면 최대값이라고 알리며 (`--group` 이 아니면 더 오래된 거래는 `--period` 로 기간을 정해 보라고 권한다), `--group` 은 `--period` 를 함께 쓸 수 없어 권하지 않는다. 네이버가 마지막으로 받은 쪽에 다음 쪽이 있는지 주지 않으면(`has_more: null`·`total: null`) 더 있는지 모른다고 `[참고] 네이버가 다음 쪽이 있는지 알려 주지 않아 받은 실거래 N건까지입니다 (더 있는지 모름). API 가 바뀌었을 수 있어 jibsa 업데이트가 필요할 수 있습니다` 로 알린다 (아파트·평형 묶음·빌라 단지도 같다). 단지 번호와 평형 ID는 `complex` 결과에서 확인한다.
 
-빌라 단지는 요청이 더 든다: 아파트 단지 실거래(비어 옴) 1회와 평형 목록 확인 2회, 빌라 실거래 쪽 수(`--pages`)에 더해 평당 실거래가 1회(매매·전세만)·단지 좌표 1회·주변 실거래 1회다. 기본(1쪽)이면 매매·전세 7회, 월세 6회다.
+빌라 단지는 요청이 더 든다: 아파트 단지 실거래(비어 옴) 1회와 평형 목록 확인 2회, 빌라 실거래 쪽 수(`--limit` 10건마다 1회)에 더해 평당 실거래가 1회(매매·전세만)·단지 좌표 1회·주변 실거래 1회다. 기본(`--limit` 10, 1쪽)이면 매매·전세 7회, 월세 6회다.
 
 `--period` 는 아파트·오피스텔 단지면 요청 1회로 기간 안 거래를 모두 받는다. 거래가 많은 평형은 수백 건이 될 수 있다 (대단지 전세 5년 800건 이상). 빌라 단지는 네이버가 기간 조회를 주지 않아 페이지(100건씩, 최대 5페이지)를 받아 기간 시작일 전 거래를 뺀다. 계약일을 모르는 거래(`trade_date` 가 `null`)는 기간 안인지 알 수 없어 결과에 남기고, 쪽 넘김을 멈추는 판정(기간 시작일 전 거래가 나왔는가)에는 세지 않는다. 한 쪽이 모두 계약일을 모르면 멈추지 않고 5페이지까지 받는다. 그래도 다 받지 못하면 `notes` 로 알린다 (네이버가 다음 쪽이 있다고 할 때. 주지 않으면 `has_more` 가 `null` 이고 위 `[참고]` 로 알린다). 기간 안 거래가 없으면 `items` 가 `[]` 다.
 
 네이버는 같은 거래를 다른 평형 여러 곳에 함께 준다. 국토부 신고에 평형 타입이 없어 전용면적이 같은 평형끼리는 거의 모든 거래가 겹치고 (헬리오시티 84㎡대 평형 5개가 3년 매매를 서로 164~166건씩 겹쳐 줘, 더하면 1,309건이 실제 329건), 면적이 다른 평형에도 가끔 들어간다 (개포우성1,2차 전세: 84㎡ 평형과 127㎡ 평형에 같은 날·층·금액의 거래 3건). 그래서 거래가 있으면 `notes` 가 알린다 (`--group` 이면 아래 묶음 안내가 대신 나온다). 평형 여러 개를 합칠 때는 같은 날·층·금액을 한 번만 센다. 거래마다 면적을 주지 않아 jibsa 가 가려낼 수 없으니, 평형별 시세를 말할 때는 당근 `real-price` 의 거래별 `area_m2` 로 확인한다.
 
-`--group` 은 `--pyeong` 평형이 든 평형 묶음의 모든 평형 거래를 최근 순으로 받는다 (네이버 웹의 '유사면적 묶기' 와 같은 요청). 평형 하나만 받는 기본과 달리 같은 묶음의 다른 평형 거래가 섞이고 거래마다 어느 평형인지 알려 주지 않으므로, 거래가 있으면 `[참고]` 로 알린다 (묶음에 든 평형은 `pyeong_group.pyeong_ids`). 평형별 값이 필요하면 `--group` 없이 평형마다 부른다. 요청은 묶음 조회 1회에 쪽 수(`--pages`, 페이지당 10건)를 더한 만큼이고, 거래가 끝나면 일찍 멈춘다. `--period` 와는 함께 쓸 수 없어 기간으로 자르려면 평형 하나로 부른다. 빌라 단지는 묶음이 없어 `--group` 이 `NOT_FOUND` 다 (없는 단지 번호와 구분되지 않는다).
+`--group` 은 `--pyeong-id` 평형이 든 평형 묶음의 모든 평형 거래를 최근 순으로 받는다 (네이버 웹의 '유사면적 묶기' 와 같은 요청). 평형 하나만 받는 기본과 달리 같은 묶음의 다른 평형 거래가 섞이고 거래마다 어느 평형인지 알려 주지 않으므로, 거래가 있으면 `[참고]` 로 알린다 (묶음에 든 평형은 `pyeong_group.pyeong_ids`). 평형별 값이 필요하면 `--group` 없이 평형마다 부른다. 요청은 묶음 조회 1회에 쪽 수(`--limit` 10건마다 1회)를 더한 만큼이고, 거래가 끝나면 일찍 멈춘다. `--period` 와는 함께 쓸 수 없어 기간으로 자르려면 평형 하나로 부른다. 빌라 단지는 묶음이 없어 `--group` 이 `NOT_FOUND` 다 (없는 단지 번호와 구분되지 않는다).
 
 ## 6. `listing` — 매물 상세
 
@@ -318,7 +318,7 @@ jibsa naver listing 2512345678
 
 삭제·만료 매물은 `LISTING_UNAVAILABLE`. 부가 조회 실패는 모르는 필드와 요청 제한 오류를 구분한다 (사이트가 정한 대기는 `[실패]`).
 
-## 7. `search redevelopment` — 재개발 구역 찾기
+## 7. `search redevelopments` — 재개발 구역 찾기
 
 동·구·군·구 없는 시 경계 또는 위치 반경에서 재개발 구역을 찾아 사업 단계·계획 세대수·현재 매물 수를 비교한다. 실제 매물은 구역 번호로 다음 절의 단지와 다른 모드를 사용한다.
 
@@ -334,8 +334,8 @@ jibsa naver listing 2512345678
 **사용 예시**
 
 ```bash
-jibsa naver search redevelopment 한남동
-jibsa naver search redevelopment 한강진역 --radius 1 --trade 매매 --sort 세대수순
+jibsa naver search redevelopments 한남동
+jibsa naver search redevelopments 한강진역 --radius 1 --trade 매매 --sort 세대수순
 ```
 
 **반환값**
@@ -381,7 +381,7 @@ jibsa naver search listings --redevelopment 9000001 --trade 매매 --price-max 3
 jibsa naver search listings --redevelopment 성수전략정비구역제3지구 --trade 매매
 ```
 
-구역 번호는 문법 설명용 가상 값이다. `search redevelopment`의 실제 결과를 사용한다.
+구역 번호는 문법 설명용 가상 값이다. `search redevelopments`의 실제 결과를 사용한다.
 
 **반환값**
 
@@ -389,13 +389,13 @@ jibsa naver search listings --redevelopment 성수전략정비구역제3지구 -
 
 **오류와 대응**
 
-지역·좌표·`--complex`·`--pyeong`·`--dong`과 함께 사용하거나 유형·면적·방·관리비·시설 등 이 표에 없는 지역 검색 조건을 지정하면 `INVALID_ARGUMENT`다. 하한이 상한보다 큰 가격 범위와 가까운순 정렬도 입력 오류다. 이름이 여러 구역에 맞으면 `REGION_AMBIGUOUS`, 맞는 구역이 없으면 `NOT_FOUND` 다 ([11절](#11-redevelopment--재개발-구역-하나)과 같다). 조회 실패는 에러의 `code`·`hint`를 확인한다.
+지역·좌표·`--complex`·`--pyeong-id`·`--building-dong`과 함께 사용하거나 유형·면적·방·관리비·시설 등 이 표에 없는 지역 검색 조건을 지정하면 `INVALID_ARGUMENT`다. 하한이 상한보다 큰 가격 범위와 가까운순 정렬도 입력 오류다. 이름이 여러 구역에 맞으면 `REGION_AMBIGUOUS`, 맞는 구역이 없으면 `NOT_FOUND` 다 ([11절](#11-redevelopment--재개발-구역-하나)과 같다). 조회 실패는 에러의 `code`·`hint`를 확인한다.
 
 **주의사항**
 
 구역 이름을 주면 이름을 번호로 바꾸는 구역 검색 요청이 1회 더 든다. 이름이 다른 구역 하나로 정했으면 `notes` 에 `[참고]` 로 어느 구역인지 알린다. 재개발 매물은 건물이 아니라 대지지분 단위라 `area_m2`·`area_pyeong` 키가 없고(해당 없음), 층이 없는 매물은 `floor`·`building_floor`가 `null`이다 (면적은 원 사이트에서, 목록·`listing` 상세 모두 같다). 가격 조건은 서버 필터이며 명시하지 않은 거래 유형을 가격 조건에 맞게 추론하면 `notes`로 알린다. 가격순은 네이버 기준이므로 여러 거래 유형의 가격을 같은 척도로 단정하지 않는다 (거래 유형이 여럿이면 `notes` 로 알린다). 페이지 요청 예산 때문에 한도보다 적게 반환될 수 있다. 예산을 다 쓴 결과는 구역 전체를 끝까지 조회한 결과가 아니다.
 
-## 9. `trend` — 동네 아파트 주간 추이
+## 9. `region-trend` — 동네 아파트 주간 추이
 
 동·구·전국의 아파트 매물 수, 평균 평당 호가, 실거래 건수의 주간 추이를 본다. 개별 단지 실거래는 `real-price`로 확인한다.
 
@@ -410,8 +410,8 @@ jibsa naver search listings --redevelopment 성수전략정비구역제3지구 -
 **사용 예시**
 
 ```bash
-jibsa naver trend 역삼동 --trade 전세 --period 3년 --pyeong-range 30
-jibsa naver trend 전국
+jibsa naver region-trend 역삼동 --trade 전세 --period 3년 --pyeong-range 30
+jibsa naver region-trend 전국
 ```
 
 **반환값**
@@ -426,7 +426,7 @@ jibsa naver trend 전국
 
 **오류와 대응**
 
-월세·없는 기간·허용되지 않은 평형대, 이름·좌표 누락은 `INVALID_ARGUMENT`다. 지역 미발견과 위치(역·단지·좌표)의 법정동을 찾지 못한 경우(바다 좌표 등)는 `REGION_NOT_FOUND`, 모호하면 `REGION_AMBIGUOUS`다. 구가 있는 시 이름(`성남시`)도 `REGION_AMBIGUOUS` 로 멈추고 `candidates` 가 구 이름(`성남시 분당구` 등)을 알린다. 네이버가 시 코드에는 추이를 매물 수·거래 수 모두 0 으로 주기 때문이니(2026-11-18 `trend 성남시` 실측) 구 이름으로 다시 부른다. 구가 있는지 확인하지 못하면(조회 실패, 네이버가 구 이름을 주지 않음 등) 멈추지 않고 그 이름대로 추이를 내며 `[실패]` 안내를 낸다. 값이 모두 0 이면 `jibsa naver regions <시 이름>` 으로 구 이름을 보고 구 이름으로 다시 부른다. `○가` 로 나뉜 동의 앞 이름(`성수동`), 이름이 맞지 않는 동·역 후보 여럿, 여러 단지에 맞는 단지 이름도 `REGION_AMBIGUOUS` 다 ([매물 검색](#1-search-listings--매물-찾기)과 같다). 다만 단지 이름의 `hint` 는 `--complex` 없이 `complex <후보의 단지 번호>` 의 번지 주소로 다시 찾으라고만 알린다 (좌표 없는 단지의 `REGION_NOT_FOUND` 도 같다). `trend` 는 동 단위라 후보의 동 이름(그 단지의 법정동)을 그대로 넣어도 된다.
+월세·없는 기간·허용되지 않은 평형대, 이름·좌표 누락은 `INVALID_ARGUMENT`다. 지역 미발견과 위치(역·단지·좌표)의 법정동을 찾지 못한 경우(바다 좌표 등)는 `REGION_NOT_FOUND`, 모호하면 `REGION_AMBIGUOUS`다. 구가 있는 시 이름(`성남시`)도 `REGION_AMBIGUOUS` 로 멈추고 `candidates` 가 구 이름(`성남시 분당구` 등)을 알린다. 네이버가 시 코드에는 추이를 매물 수·거래 수 모두 0 으로 주기 때문이니(2026-11-18 `region-trend 성남시` 실측) 구 이름으로 다시 부른다. 구가 있는지 확인하지 못하면(조회 실패, 네이버가 구 이름을 주지 않음 등) 멈추지 않고 그 이름대로 추이를 내며 `[실패]` 안내를 낸다. 값이 모두 0 이면 `jibsa naver regions <시 이름>` 으로 구 이름을 보고 구 이름으로 다시 부른다. `○가` 로 나뉜 동의 앞 이름(`성수동`), 이름이 맞지 않는 동·역 후보 여럿, 여러 단지에 맞는 단지 이름도 `REGION_AMBIGUOUS` 다 ([매물 검색](#1-search-listings--매물-찾기)과 같다). 다만 단지 이름의 `hint` 는 `--complex` 없이 `complex <후보의 단지 번호>` 의 번지 주소로 다시 찾으라고만 알린다 (좌표 없는 단지의 `REGION_NOT_FOUND` 도 같다). `region-trend` 는 동 단위라 후보의 동 이름(그 단지의 법정동)을 그대로 넣어도 된다.
 
 **주의사항**
 
@@ -434,18 +434,18 @@ jibsa naver trend 전국
 
 ## 10. `market-price` — 기관 시세 추이
 
-단지 평형의 기관별(한국부동산원·KB부동산·부동산뱅크) 시세를 주별로 본다. `complex --pyeong` 은 최신 시세 한 점만 주고, 이 명령은 흐름을 준다.
+단지 평형의 기관별(한국부동산원·KB부동산·부동산뱅크) 시세를 주별로 본다. `complex --pyeong-id` 는 최신 시세 한 점만 주고, 이 명령은 흐름을 준다.
 
 | 인자·옵션 | 허용값·의미 | 기본값 |
 | --- | --- | --- |
 | `COMPLEX` | 단지 이름 또는 번호 | 필수 |
-| `--pyeong` | 평형 번호 (평형 ID, 평수 아님) | 필수 |
+| `--pyeong-id` | 평형 번호 (평형 ID, 평수 아님) | 필수 |
 | `--period` | 3개월, 1년, 3년, 5년 | 1년 |
 
 **사용 예시**
 
 ```bash
-jibsa naver market-price 개포자이 --pyeong 1 --period 3년
+jibsa naver market-price 개포자이 --pyeong-id 1 --period 3년
 ```
 
 **반환값**
@@ -462,11 +462,11 @@ jibsa naver market-price 개포자이 --pyeong 1 --period 3년
 
 ## 11. `redevelopment` — 재개발 구역 하나
 
-`search redevelopment` 에서 고른 구역의 계획과 현재 매물 통계를 본다.
+`search redevelopments` 에서 고른 구역의 계획과 현재 매물 통계를 본다.
 
 | 인자·옵션 | 허용값·의미 | 기본값 |
 | --- | --- | --- |
-| `REDEVELOPMENT` | 구역 번호 (`search redevelopment` 결과의 `redevelopment_id`) 또는 구역 이름 (`성수전략정비구역제3지구`) | 필수 |
+| `REDEVELOPMENT` | 구역 번호 (`search redevelopments` 결과의 `redevelopment_id`) 또는 구역 이름 (`성수전략정비구역제3지구`) | 필수 |
 | `--trade` | 매매·전세·월세·단기임대. 반복·쉼표 가능. 주면 매물 수·호가 범위를 그 거래만으로 센다 | 미지정 (전체) |
 
 **사용 예시**
@@ -490,7 +490,7 @@ jibsa naver redevelopment 성수전략정비구역제3지구
 
 요청 2회다 (이름으로 주면 구역 검색 1회 추가). 조합 연락처와 구역 좌표는 내보내지 않는다. 매물 목록은 `search listings --redevelopment` 로 본다. `--trade` 를 주면 `notes` 로 그 거래만 센 값이라고 알린다.
 
-구역 이름은 네이버 검색창의 재개발 구역 검색으로 찾는다 (`search listings --redevelopment` 도 같다). 후보는 첫 쪽 10건만 받고 다음 쪽은 부르지 않는다. 다음 쪽이 없을 때(네이버가 다음 쪽이 있다고 하지 않고 후보 전체 수 `candidate_count` 가 10건 안일 때) 그중 이름이 정확히 같은 구역이 하나이거나 후보가 하나뿐일 때만 그 구역으로 찾고 (이름이 다른 한 곳이면 `notes` 로 어느 구역인지 알린다), 그 밖에는 고르지 않고 `REGION_AMBIGUOUS` 로 후보(`candidates`, `"이름 (주소, 구역 번호 N)"` 꼴)와 `candidate_count` 를 알린다. 네이버는 같은 사업 구역을 법정동마다 따로 등록하기도 해 이름이 같은 구역이 번호를 달리해 여럿 올 수 있다 (한남제3재정비촉진구역: 한남동과 보광동에 각각 다른 구역 번호). 이때는 후보의 구역 번호로 다시 부른다. 이름에 맞는 구역이 하나도 없으면 `NOT_FOUND`(단지 이름과 같다)이고 `hint` 가 `search redevelopment <동 이름>` 으로 구역 목록을 보라고 알린다.
+구역 이름은 네이버 검색창의 재개발 구역 검색으로 찾는다 (`search listings --redevelopment` 도 같다). 후보는 첫 쪽 10건만 받고 다음 쪽은 부르지 않는다. 다음 쪽이 없을 때(네이버가 다음 쪽이 있다고 하지 않고 후보 전체 수 `candidate_count` 가 10건 안일 때) 그중 이름이 정확히 같은 구역이 하나이거나 후보가 하나뿐일 때만 그 구역으로 찾고 (이름이 다른 한 곳이면 `notes` 로 어느 구역인지 알린다), 그 밖에는 고르지 않고 `REGION_AMBIGUOUS` 로 후보(`candidates`, `"이름 (주소, 구역 번호 N)"` 꼴)와 `candidate_count` 를 알린다. 네이버는 같은 사업 구역을 법정동마다 따로 등록하기도 해 이름이 같은 구역이 번호를 달리해 여럿 올 수 있다 (한남제3재정비촉진구역: 한남동과 보광동에 각각 다른 구역 번호). 이때는 후보의 구역 번호로 다시 부른다. 이름에 맞는 구역이 하나도 없으면 `NOT_FOUND`(단지 이름과 같다)이고 `hint` 가 `search redevelopments <동 이름>` 으로 구역 목록을 보라고 알린다.
 
 ## 12. `regions` — 하위 지역 목록
 
@@ -498,7 +498,7 @@ jibsa naver redevelopment 성수전략정비구역제3지구
 
 | 인자 | 허용값·의미 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 시·도 (`서울`, `경기도`, `충북`) 또는 시·군·구 (`강남구`, `성남시`, `부산시 중구`) | 생략하면 시·도 전체 |
+| `REGION` | 시·도 (`서울`, `경기도`, `충북`) 또는 시·군·구 (`강남구`, `성남시`, `부산시 중구`) | 생략하면 시·도 전체 |
 
 **사용 예시**
 
@@ -519,7 +519,7 @@ jibsa naver regions 세종        # 세종의 읍·면·동 (시·군·구가 �
 
 **주의사항**
 
-요청은 시·도 전체 1회, 시·도 2회, 시·군·구 3회다 (같은 이름의 시·군·구가 검색창 첫 쪽 다섯 곳을 채우면 다음 쪽을 최대 2회 더 받아 센다). 세종(`세종`·`세종시`)은 시·군·구가 세종시 하나뿐이라 그 아래 읍·면·동을 바로 주고(요청 3회) `notes` 로 알린다. `중구`처럼 같은 이름이 여러 곳이면 고르지 않고 `REGION_AMBIGUOUS` 로 후보(`candidates`)를 알린다. `부산시 중구`처럼 시·도를 붙여 다시 준다. 시·도는 `부산`·`부산시`·`부산광역시` 어느 이름이든 되므로 결과의 `parent`(`부산광역시 중구`)를 그대로 다시 넣어도 된다. 구가 있는 시(성남시·수원시 등)는 네이버가 시를 따로 두지 않아 `성남시 분당구` 처럼 시 이름이 붙은 구를 준다. `경기도 성남시`·`경기 성남시` 처럼 시·도를 붙여도 된다. 네이버 시·도 목록에는 광주광역시·전라남도가 따로 없고 전남광주통합특별시 하나로 나온다. `전남`·`전라남도`·`광주`·`광주광역시` 로 찾으면 전남광주통합특별시의 하위 지역을 주고 `notes` 로 알린다. `광주 광산구`·`전남 여수시` 처럼 옛 시·도 이름을 붙인 시·군·구도 된다. `광주시` 는 경기도 광주시다 (`광주` 로 찾으면 `notes` 에 함께 알린다. `search listings 광주` 는 두 곳이 겹쳐 `REGION_AMBIGUOUS` 다). 결과의 `name` 은 `search listings`·`search complexes`·`trend` 의 지역 인자로 넣는다. 같은 이름의 동이 여러 곳이면 그 명령도 `REGION_AMBIGUOUS` 로 후보를 알린다.
+요청은 시·도 전체 1회, 시·도 2회, 시·군·구 3회다 (같은 이름의 시·군·구가 검색창 첫 쪽 다섯 곳을 채우면 다음 쪽을 최대 2회 더 받아 센다). 세종(`세종`·`세종시`)은 시·군·구가 세종시 하나뿐이라 그 아래 읍·면·동을 바로 주고(요청 3회) `notes` 로 알린다. `중구`처럼 같은 이름이 여러 곳이면 고르지 않고 `REGION_AMBIGUOUS` 로 후보(`candidates`)를 알린다. `부산시 중구`처럼 시·도를 붙여 다시 준다. 시·도는 `부산`·`부산시`·`부산광역시` 어느 이름이든 되므로 결과의 `parent`(`부산광역시 중구`)를 그대로 다시 넣어도 된다. 구가 있는 시(성남시·수원시 등)는 네이버가 시를 따로 두지 않아 `성남시 분당구` 처럼 시 이름이 붙은 구를 준다. `경기도 성남시`·`경기 성남시` 처럼 시·도를 붙여도 된다. 네이버 시·도 목록에는 광주광역시·전라남도가 따로 없고 전남광주통합특별시 하나로 나온다. `전남`·`전라남도`·`광주`·`광주광역시` 로 찾으면 전남광주통합특별시의 하위 지역을 주고 `notes` 로 알린다. `광주 광산구`·`전남 여수시` 처럼 옛 시·도 이름을 붙인 시·군·구도 된다. `광주시` 는 경기도 광주시다 (`광주` 로 찾으면 `notes` 에 함께 알린다. `search listings 광주` 는 두 곳이 겹쳐 `REGION_AMBIGUOUS` 다). 결과의 `name` 은 `search listings`·`search complexes`·`region-trend` 의 지역 인자로 넣는다. 같은 이름의 동이 여러 곳이면 그 명령도 `REGION_AMBIGUOUS` 로 후보를 알린다.
 
 ## 13. `school` — 초등학교 상세
 
@@ -529,36 +529,36 @@ jibsa naver regions 세종        # 세종의 읍·면·동 (시·군·구가 �
 | --- | --- | --- |
 | `SCHOOL_CODE` | 학교 코드 (예: `B100000747`) | 필수 |
 | `--complex` | 단지 이름 또는 번호. 주면 그 단지에서 이 학교에 배정되는 동을 붙인다 | 미지정 |
-| `--complexes` | 이 학교에 배정되는 단지 목록(`assigned_complexes`)을 붙인다 | 꺼짐 |
-| `--sort` | `--complexes` 의 정렬: 거리순(학교에서 가까운 순), 세대수순 | 거리순 |
-| `--limit` | `--complexes` 의 최대 단지 수 (1~100) | 20 |
+| `--assigned-complexes` | 이 학교에 배정되는 단지 목록(`assigned_complexes`)을 붙인다 | 꺼짐 |
+| `--sort` | `--assigned-complexes` 의 정렬: 거리순(학교에서 가까운 순), 세대수순 | 거리순 |
+| `--limit` | `--assigned-complexes` 의 최대 단지 수 (1~100) | 20 |
 
 **사용 예시**
 
 ```bash
 jibsa naver school B100000747 --complex 개포자이
-jibsa naver school B100000747 --complexes --sort 세대수순 --limit 40
+jibsa naver school B100000747 --assigned-complexes --sort 세대수순 --limit 40
 ```
 
 **반환값**
 
 `school_code`, `name`, `address`, `office_of_education`, `operation_type`, `establishment_type`, `opened_date`(개교일), `base_date`(공시 기준일), `students`, `students_per_class`, `students_per_teacher`, 비교용 `sido_average`·`sigungu_average`(지역 `region`, 학급당·교원당 학생 수), `url`. `--complex` 를 주면 `complex_id`, `all_dongs_assigned`, `assigned_dongs`(예: `["101동~103동", "105동"]`, 전체 배정이면 `["전체 동"]`)가 붙는다.
 
-`--complexes` 를 주면 `assigned_complexes` 가 붙는다. 같은 페이지 칸을 가진 작은 틀이다: `total`(학교에 배정되는 전체 단지 수, 서버 집계. 네이버가 주지 않으면 `null`), `returned`, `limit`(`--limit` 값), `has_more`(네이버가 다음 쪽이 있는지 주지 않으면 첫 쪽 `total` 이 받은 수보다 큰지로 정하고, `total` 도 주지 않았고 받은 것이 `--limit` 안이면 `null`), `next`(늘 `null`), `items[]`(`--sort` 순서). 단지마다 `complex_id`(→ `complex`·`search listings --complex`·`real-price` 에 넣는다), `name`, `complex_type`, `household_count`, `dong_count`, `approved_date`, 거래 유형별 매물 수 `listing_counts`(네이버가 주지 않으면 `null`), 거래 유형별 호가 범위 `asking_ranges`(뜻은 [소스별 반환 필드](#소스별-반환-필드와-해석)), 그 단지에서 이 학교에 배정되는 동 `assigned_dongs`(`--complex` 와 같은 표기, 단지 전체가 배정이면 `["전체 동"]`)가 있다. 이 목록의 단지는 모두 이 학교에 배정되므로 `assigned_dongs` 가 `null` 이면 전체 배정이 아니거나 전체 배정 여부를 주지 않았는데, 네이버가 어느 동인지(동 묶음)를 주지 않은 것이다 (전체 배정 여부를 주지 않아도 동 묶음이 오면 그 동을 낸다). 네이버가 단지 정보를 주지 않은 항목은 단지 번호·이름을 알 수 없어 건너뛰고 `[제외]` 로 몇 곳을 뺐는지 알린다. 단지 좌표·주소·사진은 내보내지 않는다.
+`--assigned-complexes` 를 주면 `assigned_complexes` 가 붙는다. 같은 페이지 칸을 가진 작은 틀이다: `total`(학교에 배정되는 전체 단지 수, 서버 집계. 네이버가 주지 않으면 `null`), `returned`, `limit`(`--limit` 값), `has_more`(네이버가 다음 쪽이 있는지 주지 않으면 첫 쪽 `total` 이 받은 수보다 큰지로 정하고, `total` 도 주지 않았고 받은 것이 `--limit` 안이면 `null`), `next`(늘 `null`), `items[]`(`--sort` 순서). 단지마다 `complex_id`(→ `complex`·`search listings --complex`·`real-price` 에 넣는다), `name`, `complex_type`, `household_count`, `dong_count`, `approved_date`, 거래 유형별 매물 수 `listing_counts`(네이버가 주지 않으면 `null`), 거래 유형별 호가 범위 `asking_ranges`(뜻은 [소스별 반환 필드](#소스별-반환-필드와-해석)), 그 단지에서 이 학교에 배정되는 동 `assigned_dongs`(`--complex` 와 같은 표기, 단지 전체가 배정이면 `["전체 동"]`)가 있다. 이 목록의 단지는 모두 이 학교에 배정되므로 `assigned_dongs` 가 `null` 이면 전체 배정이 아니거나 전체 배정 여부를 주지 않았는데, 네이버가 어느 동인지(동 묶음)를 주지 않은 것이다 (전체 배정 여부를 주지 않아도 동 묶음이 오면 그 동을 낸다). 네이버가 단지 정보를 주지 않은 항목은 단지 번호·이름을 알 수 없어 건너뛰고 `[제외]` 로 몇 곳을 뺐는지 알린다. 단지 좌표·주소·사진은 내보내지 않는다.
 
 **오류와 대응**
 
-없는 학교 코드나 `--complex` 의 없는 단지 번호는 `NOT_FOUND`, `--complex` 의 단지 이름이 여러 단지에 맞으면 `REGION_AMBIGUOUS`([단지 이름 해석](#3-complex--단지-하나-정보)), 영문·숫자가 아닌 코드와 `--complexes` 없이 준 `--sort`·`--limit` 은 `INVALID_ARGUMENT`다.
+없는 학교 코드나 `--complex` 의 없는 단지 번호는 `NOT_FOUND`, `--complex` 의 단지 이름이 여러 단지에 맞으면 `REGION_AMBIGUOUS`([단지 이름 해석](#3-complex--단지-하나-정보)), 영문·숫자가 아닌 코드와 `--assigned-complexes` 없이 준 `--sort`·`--limit` 은 `INVALID_ARGUMENT`다.
 
 **주의사항**
 
 요청 1회, `--complex` 를 주면 2~3회 추가다 (단지 이름이면 단지 검색 1회, 단지 번호면 빌라 단지인지 확인 1회, 번호로 준 빌라 단지는 단지가 있는지 확인 1회 더). 배정 동 조회에 실패하면 `all_dongs_assigned`·`assigned_dongs` 가 `null` 이다. 전체 배정이 아닌데(`all_dongs_assigned: false`) 네이버가 어느 동인지 주지 않거나, 전체 배정 여부(`all_dongs_assigned`) 자체를 주지 않았는데 어느 동인지도 주지 않으면 `assigned_dongs` 만 `null` 이다. 일부 동만 배정된 단지와 이 학교에 배정되지 않은 단지가 같은 모양으로 와서 구분할 수 없다 (배정 동이 없다는 뜻도, 일부 배정이라는 뜻도 아니다). 전화·홈페이지·좌표는 내보내지 않는다. 학교 배정은 교육청 학구도 안내로 최종 확인한다.
 
-`--complexes` 는 단지를 20곳마다 요청 1회로 받아(최대 5회, 그래서 `--limit` 은 100까지) `--limit` 곳을 채우면 멈춘다. 더 남았으면 `has_more` 가 `true` 이고 `[일부]` 안내가 나온다 (`--limit` 이 100 아래면 늘리라고, 100 이면 최대값이라고 알린다). 네이버가 쪽을 20곳보다 짧게 줘 요청 상한(5회)에서 `--limit` 곳을 채우지 못하고 멈추면 `has_more` 는 `true` 이고 `[일부]` 안내가 받은 곳 수와 상한을 알린다 (`--limit` 을 늘려도 같은 쪽 수에서 멈춰 늘리라고도 최대값이라고도 하지 않는다). 네이버가 더 있다면서 빈 쪽을 주면 거기서 멈추고 `has_more` 는 `true` 인 채 `[일부]` 안내가 그 사실과 받은 곳 수를 알린다 (`--limit` 을 늘려도 같은 빈 쪽에서 멈춰 늘리라고 하지 않는다). 네이버가 다음 쪽 여부(`hasNextPage`)를 주지 않으면(null) 첫 쪽 `total` 이 받은 수보다 클 때만 더 있는 것으로 보고 이어 받으며(그때 `has_more` 는 `true` 또는 다 받았으면 `false`), `total` 도 주지 않았으면 더 받지 않고 받은 것이 `--limit` 안이면 `has_more` 는 `null`(모름)이다. `hasNextPage` 가 거짓이면 `total` 이 더 커도 거짓 그대로다. `total` 은 첫 쪽에서만 받고, `items[]` 는 `--limit` 곳까지만이라 `total` 보다 적을 수 있다.
+`--assigned-complexes` 는 단지를 20곳마다 요청 1회로 받아(최대 5회, 그래서 `--limit` 은 100까지) `--limit` 곳을 채우면 멈춘다. 더 남았으면 `has_more` 가 `true` 이고 `[일부]` 안내가 나온다 (`--limit` 이 100 아래면 늘리라고, 100 이면 최대값이라고 알린다). 네이버가 쪽을 20곳보다 짧게 줘 요청 상한(5회)에서 `--limit` 곳을 채우지 못하고 멈추면 `has_more` 는 `true` 이고 `[일부]` 안내가 받은 곳 수와 상한을 알린다 (`--limit` 을 늘려도 같은 쪽 수에서 멈춰 늘리라고도 최대값이라고도 하지 않는다). 네이버가 더 있다면서 빈 쪽을 주면 거기서 멈추고 `has_more` 는 `true` 인 채 `[일부]` 안내가 그 사실과 받은 곳 수를 알린다 (`--limit` 을 늘려도 같은 빈 쪽에서 멈춰 늘리라고 하지 않는다). 네이버가 다음 쪽 여부(`hasNextPage`)를 주지 않으면(null) 첫 쪽 `total` 이 받은 수보다 클 때만 더 있는 것으로 보고 이어 받으며(그때 `has_more` 는 `true` 또는 다 받았으면 `false`), `total` 도 주지 않았으면 더 받지 않고 받은 것이 `--limit` 안이면 `has_more` 는 `null`(모름)이다. `hasNextPage` 가 거짓이면 `total` 이 더 커도 거짓 그대로다. `total` 은 첫 쪽에서만 받고, `items[]` 는 `--limit` 곳까지만이라 `total` 보다 적을 수 있다.
 
 ## 조회 개수와 페이지 처리
 
-검색 모드(`search listings`, `search listings --complex`, `search complexes`, `search redevelopment`, `search listings --redevelopment`) 모두 `--limit` 기본 30, 범위 1~120이다. `complex`·`listing`·`trend`·`market-price`·`redevelopment`·`regions`에는 `--limit`이 없고, `real-price`는 `--pages` 또는 `--period`를 사용한다. `school` 은 `--complexes` 를 줄 때만 `--limit`(기본 20, 범위 1~100)이 있다.
+검색 모드(`search listings`, `search listings --complex`, `search complexes`, `search redevelopments`, `search listings --redevelopment`) 모두 `--limit` 기본 30, 범위 1~120이다. `complex`·`listing`·`region-trend`·`market-price`·`redevelopment`·`regions`에는 `--limit`이 없고, `real-price`는 `--limit`(기본 10, 범위 1~100) 또는 `--period`를 사용한다. `school` 은 `--assigned-complexes` 를 줄 때만 `--limit`(기본 20, 범위 1~100)이 있다.
 
 ```bash
 jibsa naver search listings 역삼동 --trade 전세 --limit 120
@@ -583,7 +583,7 @@ API 요청당 최대 30건이다. 명령 한 번 안에서 이전 응답의 `las
 
 더 받을 매물이 남지 않았으면 제외 안내 끝이 `(더 받을 매물 없음)` 이다 (단지 목록은 `(더 받을 단지 없음)`).
 
-네이버가 다음 쪽이 있다고 하면서 새 항목을 주지 않으면(같은 쪽을 되풀이하거나 빈 쪽) 거기서 멈춘다. 받지 못한 매물이 남았으므로 매물 목록의 `has_more` 는 `true` 다. 지역 매물 검색은 같은 자리에서 다시 멈춰 이어 받을 수 없으므로 `next` 가 없고, 조건·지역을 좁혀 다시 찾는다 (단지·구역 목록 `search complexes`·`search redevelopment` 의 `has_more` 도 같은 판정이고 `next` 는 없다). 네이버가 센 수만큼 다 받은 뒤 멈췄으면 다 받은 것이라 '조건에 맞는 매물은 이 N건이 전부입니다'(0건이면 '없습니다')로 알리고 `has_more` 는 `false` 다. 받은 쪽에 빈 항목이 섞였으면 무엇이었는지 몰라 '전부' 대신 '빈 항목을 빼고 받은 매물은 N건이고, 더 받을 매물은 없습니다' 로 알린다 (빈 항목은 `[제외]` 로 따로 알린다). 더 받을 매물이 남았으면(`has_more: true`) '전부' 안내는 나오지 않는다. 덜 받고 멈췄을 때는 '전부입니다' 대신 `[일부] 네이버가 더 있다면서 새 매물을 주지 않아 N건까지만 받았습니다 (조건에 맞는 매물이 M건). 더 보려면 조건·지역을 좁혀 다시 찾으세요` 로 알린다 (반경 검색은 괄호가 '약 M건(반경을 감싼 사각형 안)', 이어 받기(`--next`)는 전체 수 없이 `이번에는 N건까지만 받았습니다`, 단지·구역 목록은 `매물` 이 `단지`·`구역` 이고 `곳` 으로 센다). 이때 `--limit` 을 늘리라고 하지 않는다 (같은 자리에서 다시 멈춘다). 번호를 모르는 항목·빈 항목뿐인 쪽은 멈춤으로 보지 않고 세고 넘어간다. 경계·단지·구역 검색이 끝까지 받았는데(마지막 쪽이 마침 `--limit` 에 닿은 때도, 서버가 다음 쪽이 없다고 했으면 끝까지 받은 것이다) 네이버가 센 수가 받은 수보다 크면 `[참고] 네이버가 센 수는 N건이지만 더 주지 않아 받은 M건까지입니다` 로 알리고, 이때는 `--limit` 을 늘리라고 하지 않는다.
+네이버가 다음 쪽이 있다고 하면서 새 항목을 주지 않으면(같은 쪽을 되풀이하거나 빈 쪽) 거기서 멈춘다. 받지 못한 매물이 남았으므로 매물 목록의 `has_more` 는 `true` 다. 지역 매물 검색은 같은 자리에서 다시 멈춰 이어 받을 수 없으므로 `next` 가 없고, 조건·지역을 좁혀 다시 찾는다 (단지·구역 목록 `search complexes`·`search redevelopments` 의 `has_more` 도 같은 판정이고 `next` 는 없다). 네이버가 센 수만큼 다 받은 뒤 멈췄으면 다 받은 것이라 '조건에 맞는 매물은 이 N건이 전부입니다'(0건이면 '없습니다')로 알리고 `has_more` 는 `false` 다. 받은 쪽에 빈 항목이 섞였으면 무엇이었는지 몰라 '전부' 대신 '빈 항목을 빼고 받은 매물은 N건이고, 더 받을 매물은 없습니다' 로 알린다 (빈 항목은 `[제외]` 로 따로 알린다). 더 받을 매물이 남았으면(`has_more: true`) '전부' 안내는 나오지 않는다. 덜 받고 멈췄을 때는 '전부입니다' 대신 `[일부] 네이버가 더 있다면서 새 매물을 주지 않아 N건까지만 받았습니다 (조건에 맞는 매물이 M건). 더 보려면 조건·지역을 좁혀 다시 찾으세요` 로 알린다 (반경 검색은 괄호가 '약 M건(반경을 감싼 사각형 안)', 이어 받기(`--next`)는 전체 수 없이 `이번에는 N건까지만 받았습니다`, 단지·구역 목록은 `매물` 이 `단지`·`구역` 이고 `곳` 으로 센다). 이때 `--limit` 을 늘리라고 하지 않는다 (같은 자리에서 다시 멈춘다). 번호를 모르는 항목·빈 항목뿐인 쪽은 멈춤으로 보지 않고 세고 넘어간다. 경계·단지·구역 검색이 끝까지 받았는데(마지막 쪽이 마침 `--limit` 에 닿은 때도, 서버가 다음 쪽이 없다고 했으면 끝까지 받은 것이다) 네이버가 센 수가 받은 수보다 크면 `[참고] 네이버가 센 수는 N건이지만 더 주지 않아 받은 M건까지입니다` 로 알리고, 이때는 `--limit` 을 늘리라고 하지 않는다.
 
 서버 집계 `total`에는 반경 밖·중복·출력에서 제외된 항목이 포함될 수 있으므로 `returned`와 차이가 난다. 새 검색은 목록·순서가 달라질 수 있다.
 
@@ -621,15 +621,15 @@ API 요청당 최대 30건이다. 명령 한 번 안에서 이전 응답의 `las
 | 단지 `complex_id` | `complex`, `search listings --complex`, `real-price`, `market-price` |
 | 학교 `schools[].school_code` | `school` |
 | 구역 `redevelopment_id` | `redevelopment`, `search listings --redevelopment` |
-| 단지 상세 `pyeongs[].pyeong_id` | `--pyeong`. 평수가 아니라 평형 ID |
-| 단지 상세 `pyeong_groups[].representative_pyeong_id` | `--pyeong`, `real-price --group`. 묶음의 대표 평형 번호 |
+| 단지 상세 `pyeongs[].pyeong_id` | `--pyeong-id`. 평수가 아니라 평형 ID |
+| 단지 상세 `pyeong_groups[].representative_pyeong_id` | `--pyeong-id`, `real-price --group`. 묶음의 대표 평형 번호 |
 | 지역 검색 `boundary` | 동·구·군·구 없는 시 경계 안을 검색했다는 표시 |
 | 지역 검색 `radius_km` | 중심점 반경으로 검색했다는 표시 |
 | `notes` | 범위·일부 반환·정렬·조회 제한·덤 조회 실패(`[실패]`) 안내 |
 
 단지가 없는 매물은 단지 관련 키가 없을 수 있다. 목록 주소는 동까지이며 번지·방 수 등은 `listing`에서 확인한다.
 
-**덤 조회 실패.** 본 조회에 덧붙여 받는 조회(매물 상세의 중개보수·세금·교통·주변 학교·주변 개발 예정·단지 정보·관리비·지번 주소, 단지의 재건축 정보·평형 묶음·배정 학교·평당 호가·평형 관리비·시세·실거래 요약, 빌라 실거래의 평당 실거래가·단지 좌표·주변 실거래, 동네 추이의 매물 수·평당가·실거래 수, 학교의 배정 동)가 실패해도 명령은 끝나지 않는다. 그 칸만 `null`(모름)로 두고 `notes` 에 `[실패]` 안내를 붙이며, 안내는 무슨 일 → 할 일 → 칸 이름 순서라 칸 이름이 끝에 있다. 보통은 모름이 된 칸이다 (`모름(null)으로 낸 칸: manage_cost_manwon, manage_cost_includes`). `listing` 의 단지 정보 조회가 실패하면 한 안내 안에 `모름(null)으로 낸 칸: …` 과 `단지 값 없이 낸 칸: …` 이 함께 온다 (단지 유형은 `approved_date`·`parking` 이 앞, `heating`·`heating_fuel` 이 뒤. 단지형 빌라는 `heating`·`heating_fuel` 이 앞, `parking` 이 뒤). 건축물대장 주차 대수 조회가 실패하면 `주차 대수 없이 낸 칸: …` 으로 온다. `단지 값 없이`·`주차 대수 없이` 로 낸 칸은 매물 값으로 채워져 `null` 이 아닐 수 있다. 안내는 두 갈래다. 네이버 서버 오류(5xx)·연결 실패·시간 초과면 '잠시 뒤 다시 시도하세요' 이고 (서버 오류가 60초 넘는 `Retry-After` 를 줬으면 그 대신 '…N초 기다려 달라고 했습니다. … N초가 지난 뒤 다시 부르고 …'), 네이버가 요청을 거절했거나 응답 형식이 바뀌었으면 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다. 성공했는데 값만 없으면 안내 없이 `null` 이고, 네이버가 값 없음을 거절 응답(`isSuccess` false)으로 주는 조회(상가·토지의 관리비 등)도 안내 없이 `null` 이다. 같은 안내는 한 번만 나온다. 요청 제한(`RATE_LIMITED`)은 덤 조회도 에러로 끝난다. 단 사이트가 서버 오류와 함께 정한 대기(`UPSTREAM_ERROR`, `reason: server_wait`)는 덤 조회면 `[실패]` 로 알리고 받은 결과를 돌려준다. `trend` 는 세 조회가 모두 실패했고 그중 하나라도 이 대기였으면 그 대기 에러로 끝난다. `listing`·`trend`·`school`(상세)은 다른 안내가 없으면 `notes` 키가 없던 결과라, 덤 조회가 실패했을 때 이 안내로 `notes` 가 생긴다. 칸의 `null` 이 '조회에 실패했다' 인지는 이 안내로 가린다. 안내가 없는 `null` 은 네이버가 값을 주지 않은 것이다.
+**덤 조회 실패.** 본 조회에 덧붙여 받는 조회(매물 상세의 중개보수·세금·교통·주변 학교·주변 개발 예정·단지 정보·관리비·지번 주소, 단지의 재건축 정보·평형 묶음·배정 학교·평당 호가·평형 관리비·시세·실거래 요약, 빌라 실거래의 평당 실거래가·단지 좌표·주변 실거래, 동네 추이의 매물 수·평당가·실거래 수, 학교의 배정 동)가 실패해도 명령은 끝나지 않는다. 그 칸만 `null`(모름)로 두고 `notes` 에 `[실패]` 안내를 붙이며, 안내는 무슨 일 → 할 일 → 칸 이름 순서라 칸 이름이 끝에 있다. 보통은 모름이 된 칸이다 (`모름(null)으로 낸 칸: manage_cost_manwon, manage_cost_includes`). `listing` 의 단지 정보 조회가 실패하면 한 안내 안에 `모름(null)으로 낸 칸: …` 과 `단지 값 없이 낸 칸: …` 이 함께 온다 (단지 유형은 `approved_date`·`parking` 이 앞, `heating`·`heating_fuel` 이 뒤. 단지형 빌라는 `heating`·`heating_fuel` 이 앞, `parking` 이 뒤). 건축물대장 주차 대수 조회가 실패하면 `주차 대수 없이 낸 칸: …` 으로 온다. `단지 값 없이`·`주차 대수 없이` 로 낸 칸은 매물 값으로 채워져 `null` 이 아닐 수 있다. 안내는 두 갈래다. 네이버 서버 오류(5xx)·연결 실패·시간 초과면 '잠시 뒤 다시 시도하세요' 이고 (서버 오류가 60초 넘는 `Retry-After` 를 줬으면 그 대신 '…N초 기다려 달라고 했습니다. … N초가 지난 뒤 다시 부르고 …'), 네이버가 요청을 거절했거나 응답 형식이 바뀌었으면 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다. 성공했는데 값만 없으면 안내 없이 `null` 이고, 네이버가 값 없음을 거절 응답(`isSuccess` false)으로 주는 조회(상가·토지의 관리비 등)도 안내 없이 `null` 이다. 같은 안내는 한 번만 나온다. 요청 제한(`RATE_LIMITED`)은 덤 조회도 에러로 끝난다. 단 사이트가 서버 오류와 함께 정한 대기(`UPSTREAM_ERROR`, `reason: server_wait`)는 덤 조회면 `[실패]` 로 알리고 받은 결과를 돌려준다. `region-trend` 는 세 조회가 모두 실패했고 그중 하나라도 이 대기였으면 그 대기 에러로 끝난다. `listing`·`region-trend`·`school`(상세)은 다른 안내가 없으면 `notes` 키가 없던 결과라, 덤 조회가 실패했을 때 이 안내로 `notes` 가 생긴다. 칸의 `null` 이 '조회에 실패했다' 인지는 이 안내로 가린다. 안내가 없는 `null` 은 네이버가 값을 주지 않은 것이다.
 
 ## 요청 제한
 
@@ -648,8 +648,8 @@ jibsa naver market-price --help
 jibsa naver redevelopment --help
 jibsa naver regions --help
 jibsa naver school --help
-jibsa naver search redevelopment --help
-jibsa naver trend --help
+jibsa naver search redevelopments --help
+jibsa naver region-trend --help
 ```
 
 | 이전 명령 | 현재 명령 |
@@ -658,6 +658,8 @@ jibsa naver trend --help
 | `naver complexes <지역>` | `naver search complexes <지역>` |
 | `naver items <단지>` | `naver search listings --complex <단지>` |
 | `naver item <매물 ID>` | `naver listing <매물 ID>` |
+| `naver trend <지역>` | `naver region-trend <지역>` |
+| `naver search redevelopment <지역>` | `naver search redevelopments <지역>` |
 
 이전 명령의 별칭은 제공하지 않는다.
 
@@ -667,7 +669,7 @@ jibsa naver trend --help
 
 | 소스·조회 유형 | 필드 | 뜻 |
 | --- | --- | --- |
-| 네이버 | `complex_id`, `complex_name`, `building_dong`, `pyeong_id` | 단지 번호·단지명·건물 동·평형 번호. 단지 번호는 `naver complex`·`naver real-price` 에, 평형 번호는 `real-price --pyeong` 에 넘긴다. 단지가 없는 빌라 등은 키가 없다 |
+| 네이버 | `complex_id`, `complex_name`, `building_dong`, `pyeong_id` | 단지 번호·단지명·건물 동·평형 번호. 단지 번호는 `naver complex`·`naver real-price` 에, 평형 번호는 `real-price --pyeong-id` 에 넘긴다. 단지가 없는 빌라 등은 키가 없다 |
 | 네이버 | `supply_area_m2` | 공급면적 (㎡). 오피스텔은 네이버가 계약면적만 줘서 `null` |
 | 네이버 | `contract_area_m2` | 계약면적 (㎡). 오피스텔만 있고 나머지 유형은 키가 없다 |
 | 네이버 | `loan_manwon` | 융자금 (만원). `0` 은 융자 없음, `null` 은 모름 |
@@ -685,11 +687,11 @@ jibsa naver trend --help
 | 네이버 (`listing`) | `heating`, `heating_fuel`, `entrance` | 난방 방식 (개별난방·중앙난방·지역난방 등), 난방 연료 (도시가스·전기·LPG 등), 현관 구조 (계단식·복도식·복합식). 네이버가 주지 않았거나 '미노출' 이면 `null` (`null` 은 해당 없음이 아니라 값을 받지 못했다는 뜻). 웹 상세에 이 칸이 없는 토지·고시원은 키가 없다. 값은 네이버 웹처럼 가져온다: 아파트·오피스텔·재건축·분양권은 매물 값이 없으면 단지(`/complex`)의 난방·연료와 평형(`/complex/pyeong`)의 현관 구조를 쓰고, 단지형 빌라는 난방·연료를 단지(`/complex/villa`)에서만 쓴다. 이 단지 유형·단지형 빌라의 상세는 단지 정보 요청을 늘 하고, 매물에 현관 구조가 없는 단지 유형은 평형 요청 1회를 더 한다. 웹은 난방을 '개별난방 / 도시가스' 한 칸으로 보여 주는데 같은 값을 둘로 나눠 낸다 |
 | 네이버 (목록·`listing`) | `badges` | 네이버 화면의 확인 배지: `"집주인"`(상가·사무실·토지 등 비주거 매물은 `"소유자"`), `"현장"`, `"HUG 안심임대인"`(HUG 안심임대인 매물, 확인 방식 배지 뒤에 붙는다). 방식 배지·HUG 배지가 모두 없으면 `[]`, 네이버가 확인 정보를 주지 않으면 `null`(HUG 안심임대인 매물이어도 확인 정보를 모르면 `null` 그대로). `[]` 에는 전화·서류 등 다른 방식으로 확인한 매물(네이버가 방식 배지를 붙이지 않는다)과 확인하지 않은 매물(네이버 '무검증')이 함께 들어 `[]` 만으로는 확인 여부를 알 수 없고, 이런 매물도 HUG 안심임대인이면 `["HUG 안심임대인"]` 이라 비어 있지 않다고 집주인·현장 확인 매물인 것은 아니다. `--owner-verified` 로 찾은 매물에는 보통 `"집주인"`(또는 `"소유자"`)이 붙지만, 필터와 배지는 네이버가 따로 주는 값이라 늘 같다고 보장하지는 않는다. 웹 배지의 날짜('확인매물'·'등록')는 글자가 아니라 `confirmed_date`·`registered_date` 날짜로 낸다 |
 | 네이버 (목록·`listing`) | `confirmed_date` | 네이버가 매물을 확인한 날 (`YYYY-MM-DD`). 웹 목록은 협회 매물이 아니면 이 날짜로 '확인매물' 날짜 배지를, 협회 매물이면 노출 시작일(`registered_date`)로 '등록' 배지를 그리고 상세는 규칙이 달라 jibsa 는 날짜만 낸다. 모르거나 읽지 못한 날짜는 `null` (읽지 못한 글자는 `[참고]` 로 알린다). `registered_date` 은 확인 날짜가 아니라 네이버 노출 시작일이라 서로 다르다 |
-| 네이버 (`complex`·`search complexes`·`school --complexes`·`redevelopment`) | `asking_ranges` | 거래 유형별 호가 범위 `{sale, jeonse, wolse, short_term}`, 각 `{lowest, highest}`. 매매는 `price_manwon`, 전세는 `deposit_manwon`, 월세·단기임대는 보증금·월세 짝 `{deposit_manwon, rent_manwon}`(만원)이다. **월세 최저·최고가 아니다.** 월세·단기임대의 `lowest` 는 가격 낮은 순 첫 매물의 (보증금, 월세) 짝이고 `highest` 는 높은 순 첫 매물의 짝이라 `lowest` 의 월세가 `highest` 보다 클 수 있다 (헬리오시티 `5000/420 ~ 700000/240`, 보증금이 낮은 매물의 월세가 더 높다). 월세로 비교하려면 `search listings --complex` 에서 `--trade 월세` 로 매물을 본다. 그 거래 매물이 없거나 네이버가 값을 주지 않거나 네 값을 모두 0 으로 주면 그 거래 키가 없고(월세 0원 매물은 없어 0 은 비운 것으로 본다. 모든 거래가 그러면 `{}`), 네이버가 호가 정보 자체를 주지 않으면 `null` 이다. 다른 값이 있는데 월세만 0 이면 그 `rent_manwon` 만 `null`(모름)이고 보증금 0 은 그대로, 한 짝의 보증금·월세가 모두 0 이면 그 짝은 두 값 모두 `null` 이다. 빌라 단지는 `wolse` 키가 대개 없다. 재개발 구역은 매매·전세만 있다 |
+| 네이버 (`complex`·`search complexes`·`school --assigned-complexes`·`redevelopment`) | `asking_ranges` | 거래 유형별 호가 범위 `{sale, jeonse, wolse, short_term}`, 각 `{lowest, highest}`. 매매는 `price_manwon`, 전세는 `deposit_manwon`, 월세·단기임대는 보증금·월세 짝 `{deposit_manwon, rent_manwon}`(만원)이다. **월세 최저·최고가 아니다.** 월세·단기임대의 `lowest` 는 가격 낮은 순 첫 매물의 (보증금, 월세) 짝이고 `highest` 는 높은 순 첫 매물의 짝이라 `lowest` 의 월세가 `highest` 보다 클 수 있다 (헬리오시티 `5000/420 ~ 700000/240`, 보증금이 낮은 매물의 월세가 더 높다). 월세로 비교하려면 `search listings --complex` 에서 `--trade 월세` 로 매물을 본다. 그 거래 매물이 없거나 네이버가 값을 주지 않거나 네 값을 모두 0 으로 주면 그 거래 키가 없고(월세 0원 매물은 없어 0 은 비운 것으로 본다. 모든 거래가 그러면 `{}`), 네이버가 호가 정보 자체를 주지 않으면 `null` 이다. 다른 값이 있는데 월세만 0 이면 그 `rent_manwon` 만 `null`(모름)이고 보증금 0 은 그대로, 한 짝의 보증금·월세가 모두 0 이면 그 짝은 두 값 모두 `null` 이다. 빌라 단지는 `wolse` 키가 대개 없다. 재개발 구역은 매매·전세만 있다 |
 | 네이버 (`listing`) | `options` | 시설 (네이버 화면 글자: `인덕션레인지`·`벽걸이에어컨`·`스탠드에어컨`·`천장에어컨` 등). jibsa 시설 표(2026-11-17 네이버 웹 표 기준)에 없는 코드는 코드를 그대로 내지 않고 `알 수 없는 시설 (XYZ01)` 로 낸다 |
 | 네이버 (`listing`) | `알 수 없는 …` 값 | jibsa 표에 없는 새 코드를 네이버가 보내면 못 읽었다는 글자로 낸다: `알 수 없는 값 (HT009)`(방향·난방·난방 연료·현관 구조·건물 세부 유형. 방향 기준이 있으면 `알 수 없는 값 (XY, 거실 기준)`), `알 수 없는 시설 (XYZ01)`(`options`), `알 수 없는 항목 (XX)`(`manage_cost_includes`). 네이버가 값을 주지 않은 `null` 과 다르다. 이 글자를 뜻으로 옮기지 말고 jibsa 가 읽지 못한 값으로 다룬다. 대개 네이버가 새 코드를 더했는데 jibsa 표가 아직 모르는 경우라 `url` 의 네이버 화면에서 뜻을 볼 수 있다 (화면이 그 코드를 그리는지는 보장하지 않는다) |
 
-### 선택 평형 부가 정보 (`complex --pyeong`)
+### 선택 평형 부가 정보 (`complex --pyeong-id`)
 
 | 필드 | 설명 |
 |---|---|
@@ -702,7 +704,7 @@ jibsa naver trend --help
 
 상세 `loan_manwon`이 양수면 융자가 표시된 매물이므로 계약 전에 등기부등본으로 확인한다. `null`은 융자 없음이 아니다. 학교·교통 정보가 `null`인 것도 주변에 학교·역이 없다는 뜻이 아니다.
 
-`complex --pyeong` 의 `asking_price_per_pyeong` 은 네이버 매물 호가 기준의 주간 평당가(공급 평수 기준)라 실제 거래 가격이 아니다. 실거래는 `trade_summary`·`real-price` 로 본다.
+`complex --pyeong-id` 의 `asking_price_per_pyeong` 은 네이버 매물 호가 기준의 주간 평당가(공급 평수 기준)라 실제 거래 가격이 아니다. 실거래는 `trade_summary`·`real-price` 로 본다.
 
 `complex`의 `estimated_prices`는 기관 추정 시세다. 기관 이름과 `base_date`를 함께 읽고 실제 거래는 `trade_summary`·`real-price`로 확인한다. 실거래 요약의 최저가가 직거래(`deal_type`)면 일반 중개 거래와 차이가 날 수 있다. 요약 안에 `start_date` 키가 있는 유형은 3년이 아니라 5년 거래의 평균·최저·최고다 (3년 안에 거래가 없었다). 같은 `complex` 결과에서 매매·전세의 기간이 다를 수 있다. 해제된 거래는 시세 계산에서 제외한다.
 

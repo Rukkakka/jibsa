@@ -1,4 +1,4 @@
-"""순위(region-ranking·trade-rankings·trending-complexes)의 이름표·탭·기간·패턴·값 종류."""
+"""순위(region-ranking·trade-ranking·trending-complexes)의 이름표·탭·기간·패턴·값 종류."""
 import re
 
 from jibsa.providers.dabang.api.models.request.common import DabangRoomBuildingCategory
@@ -21,14 +21,14 @@ from typing import Literal
 RANKING_TRADE_BY_LABEL: dict[str, DabangRankingPriceType] = {'매매': 'SALE', '전세': 'LEASE', '월세': 'MONTHLY_RENT'}
 
 REGION_RANKING_MAX_LIMIT: int = 100
-# trending-complexes·trade-rankings 의 --limit 최대값. 다방이 전국 순위를 50곳까지 준다
+# trending-complexes·trade-ranking 의 --limit 최대값. 다방이 전국 순위를 50곳까지 준다
 WATCH_RANKING_MAX_LIMIT: int = 50
 # 동네정보 '매물정보' 랭킹 (room-info 청크, 2026-11-13). 매물 유형에 주택/빌라가 있는 순위는 이 화면뿐이라 -t 빌라 로 고른다.
 # 항목은 매물수·거래량·선호도, 동 순위만 있다 (빌라 이름은 service/common/constants.py 의 `VILLA_LABEL`)
 ROOM_RANKING_METRIC_BY_LABEL: dict[str, DabangRoomRankingMetric] = {
     '매물수': 'room-count', '거래량': 'trade-volume', '선호도': 'reaction-score',
 }
-# -t 라벨 → 매물 유형 값과 웹 고르기 이름. 웹 순서(주택/빌라·오피스텔·아파트)대로 둔다. 값은 인기 매물(`popular-listings`)의
+# -t 라벨 → 매물 유형 값과 웹 고르기 이름. 웹 순서(주택/빌라·오피스텔·아파트)대로 둔다. 값은 인기 매물(`region-popular-listings`)의
 # 매물 유형과 같은 buildingCategoryList 라 그 표에서 만들고, 웹 이름이 라벨과 다른 빌라만 따로 적는다
 ROOM_RANKING_WEB_NAME_BY_LABEL: dict[str, str] = {VILLA_LABEL: '주택/빌라'}
 ROOM_RANKING_BUILDING_BY_LABEL: dict[str, tuple[DabangRoomBuildingCategory, str]] = {

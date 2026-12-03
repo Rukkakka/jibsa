@@ -117,7 +117,7 @@ class NaverRealPricePyeongGroup(BaseModel):
 
 
 class NaverRealPricePerPyeong(BaseModel):
-    """빌라 단지 평당 실거래가 한 건. 신고된 거래의 평당가라 `complex --pyeong` 의 호가 평당가(`asking_price_per_pyeong`)와 다르다."""
+    """빌라 단지 평당 실거래가 한 건. 신고된 거래의 평당가라 `complex --pyeong-id` 의 호가 평당가(`asking_price_per_pyeong`)와 다르다."""
 
     model_config = ConfigDict(
         extra='forbid',
@@ -205,7 +205,7 @@ class NaverNearbyTransactions(BaseModel):
 
     height_km: Annotated[
         float,
-        Field(description='찾은 범위의 남북 길이 (km). --around-km 을 주지 않으면 네이버 웹 작은 지도 크기이고, 주면 그 반경을 감싼 정사각형이다. 단지 좌표가 가운데다')
+        Field(description='찾은 범위의 남북 길이 (km). --radius 를 주지 않으면 네이버 웹 작은 지도 크기이고, 주면 그 반경을 감싼 정사각형이다. 단지 좌표가 가운데다')
     ]
     width_km: Annotated[
         float,
@@ -215,7 +215,7 @@ class NaverNearbyTransactions(BaseModel):
         list[NaverNearbyTrade],
         Field(description=(
             '범위 안 거래. 네이버가 10건까지만 주고 계약일 → 준공연도 → 전용면적이 큰 순이다 (네이버 웹 표와 같다). '
-            '--pyeong 평형과 비슷한 면적의 거래도 함께 오니 area_m2 로 가린다. 단지 이름은 오지 않는다. 범위에 거래가 없으면 []'
+            '--pyeong-id 평형과 비슷한 면적의 거래도 함께 오니 area_m2 로 가린다. 단지 이름은 오지 않는다. 범위에 거래가 없으면 []'
         ))
     ]
 
@@ -224,7 +224,7 @@ class NaverRealPriceResult(Page[NaverRealPrice]):
     """평형별 실거래 내역.
 
     `items` 는 최근 순 실거래다. --group 이면 묶음에 든 모든 평형의 거래가 섞여 있고 거래마다 어느 평형인지 알 수 없다.
-    `--limit` 이 없어 `limit` 은 null 이다.
+    `limit` 은 받은 `--limit` 이고, `--period` 로 받으면 null 이다.
 
     `notes`: 기간 안 거래를 다 받지 못했다는 `[일부]` 안내, 네이버가 다음 쪽이 있는지 알려 주지 않았다는 `[참고]` 안내 등. CLI 가 결과 위에 붙인다
     """
@@ -260,7 +260,7 @@ class NaverRealPriceResult(Page[NaverRealPrice]):
     price_per_pyeong_trades: Annotated[
         list[NaverRealPricePerPyeong] | None,
         Field(description=(
-            '최근 5년(--period·--pages 와 상관없이) 이 평형의 평당 실거래가 (만원/평, 서버 순서). 빌라 단지의 매매·전세만 키가 있다 '
+            '최근 5년(--period·--limit 과 상관없이) 이 평형의 평당 실거래가 (만원/평, 서버 순서). 빌라 단지의 매매·전세만 키가 있다 '
             '(아파트·월세는 키가 없다). 거래가 없으면 [], 조회가 실패하면 null. 호가 평당가(complex 의 asking_price_per_pyeong)가 아니라 신고된 거래의 평당가다'
         ))
     ] = None

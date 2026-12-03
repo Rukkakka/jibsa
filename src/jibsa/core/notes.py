@@ -216,7 +216,7 @@ def lookup_failure_note(exc: Exception | None, site: str, what: str, unknown: st
     return note('실패', f'{lookup_failure_reason(exc, site, what)}. {unknown}')
 
 
-def more_hint(limit: int, max_limit: int, narrow: str | None, *, option: str = '--limit') -> str:
+def more_hint(limit: int, max_limit: int, narrow: str | None) -> str:
     """결과가 더 남았을 때 더 보는 법 (끝에 마침표 없음). `--limit` 이 이미 최대값이면 늘리라고 하지 않는다.
 
     늘리면 옵션 검사에서 `INVALID_ARGUMENT` 로 막힌다. 소스마다 따로 쓰던 '--limit 의 최대값은 N입니다…' 를 여기 모은다.
@@ -228,16 +228,15 @@ def more_hint(limit: int, max_limit: int, narrow: str | None, *, option: str = '
         max_limit: 그 명령의 `--limit` 최대값.
         narrow: 좁히라고 권할 것. 그 명령에 있는 옵션만 적는다 (예: '조건·반경', '거래 유형·업종·가격 조건·지역').
             None 이면 좁힐 조건을 권하지 않고 `--limit` 만 말한다 (다방 동네정보 목록처럼 좁힐 옵션을 이미 골랐을 때).
-        option: 개수를 정하는 옵션 이름. 당근 `region-reviews` 는 `--limit` 이 없고 `--top` 이다 (2026-11-20).
     """
     if narrow is None:
         if limit >= max_limit:
-            return f'{option} 의 최대값은 {max_limit}입니다'
-        return f'더 보려면 {option} 을 늘리세요'
+            return f'--limit 의 최대값은 {max_limit}입니다'
+        return '더 보려면 --limit 을 늘리세요'
     target = f"{narrow}{particle(narrow, '을/를')}"
     if limit >= max_limit:
-        return f'{option} 의 최대값은 {max_limit}입니다. 더 보려면 {target} 좁히세요'
-    return f'더 보려면 {option} 을 늘리거나 {target} 좁히세요'
+        return f'--limit 의 최대값은 {max_limit}입니다. 더 보려면 {target} 좁히세요'
+    return f'더 보려면 --limit 을 늘리거나 {target} 좁히세요'
 
 
 def tagged_notes(notes: list[str]) -> list[str]:

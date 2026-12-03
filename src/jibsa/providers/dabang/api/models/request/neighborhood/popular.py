@@ -1,4 +1,4 @@
-"""요청 모델: 동 안 인기 매물 (popular-listings)."""
+"""요청 모델: 동 안 인기 매물 (region-popular-listings)."""
 from pydantic import (
     Field,
 )

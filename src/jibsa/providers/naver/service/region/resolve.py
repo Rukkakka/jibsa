@@ -126,8 +126,8 @@ def resolve_redevelopment_number(client: NaverClient, name: str) -> tuple[int, l
         raise JibsaError(
             code='NOT_FOUND',
             message=f"'{name}' 에 해당하는 네이버 재개발 구역을 찾지 못했습니다",
-            hint='구역 이름의 오타·띄어쓰기를 고쳐 다시 찾거나, jibsa naver search redevelopment <동 이름> 으로 그 동의 구역 목록을 보고 '
-            '구역 번호로 조회하세요 (예: jibsa naver search redevelopment 한남동)',
+            hint='구역 이름의 오타·띄어쓰기를 고쳐 다시 찾거나, jibsa naver search redevelopments <동 이름> 으로 그 동의 구역 목록을 보고 '
+            '구역 번호로 조회하세요 (예: jibsa naver search redevelopments 한남동)',
         )
     exact = [item for item in items if item.name == name]
     # 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 받은 수에 더한다

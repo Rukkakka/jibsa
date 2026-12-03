@@ -86,7 +86,7 @@ FACILITY_CODE_BY_NAME: dict[str, NaverOptionType] = {
 ONE_ROOM_SHAPE_NOTE: str = note(
     '제외',
     '원룸 구조(오픈형·분리형)는 중개사가 구조를 입력한 매물만 걸립니다. 단지로 등록된 매물(아파트·오피스텔·단지형 빌라)은 '
-    '구조 값이 없어 모두 빠지고, 다른 매물도 구조를 입력하지 않았으면 빠집니다. 빠짐없이 보려면 --one-room-shape 없이 '
+    '구조 값이 없어 모두 빠지고, 다른 매물도 구조를 입력하지 않았으면 빠집니다. 빠짐없이 보려면 --structure 없이 '
     '--room 원룸 으로 찾고 listing 의 room_type 으로 구조를 확인하세요',
 )
 
@@ -116,7 +116,7 @@ COMPLEX_FILTER_NOTE: str = note(
 
 
 # 현관 구조는 단지 여부가 아니라 매물에 현관 구조가 등록됐는지로 걸린다 (2026-11-17 실측: 연남동 빌라 --entrance 계단식에
-# 단지가 아닌 빌라 2661884425·2661802815·2661884583 이 남고, --household-min·--parking 에는 셋 다 빠졌다)
+# 단지가 아닌 빌라 2661884425·2661802815·2661884583 이 남고, --household-min·--complex-parking 에는 셋 다 빠졌다)
 ENTRANCE_FILTER_NOTE: str = note(
     '제외', '현관 구조가 등록된 매물만 걸려, 등록되지 않은 매물은 빠졌습니다 (단지가 아닌 빌라도 등록돼 있으면 나옵니다)',
 )

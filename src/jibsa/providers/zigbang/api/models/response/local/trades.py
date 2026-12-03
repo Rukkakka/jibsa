@@ -1,4 +1,4 @@
-"""응답 모델: 지역 최근 실거래 (region-trades)."""
+"""응답 모델: 지역 최근 실거래 (region-real-price)."""
 
 from pydantic import Field
 

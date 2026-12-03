@@ -61,7 +61,7 @@ def list_complex_listings(
 
     Raises:
         JibsaError: 단지가 없을 때 (NOT_FOUND), 단지에 없는 평형 번호를 줬을 때 (INVALID_ARGUMENT),
-        다방이 평형을 null 로 주고 --pyeong 도 없을 때 (UPSTREAM_ERROR), 평형이 빈 목록인데 --pyeong 도 없을 때 (NOT_FOUND).
+        다방이 평형을 null 로 주고 --pyeong-id 도 없을 때 (UPSTREAM_ERROR), 평형이 빈 목록인데 --pyeong-id 도 없을 때 (NOT_FOUND).
     """
     conditions = conditions or DabangListingConditions()
     result = fetch_complex(client, complex_id)
@@ -77,20 +77,20 @@ def list_complex_listings(
             hint=f'jibsa dabang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 주세요',
         )
     # 단지 상세는 평형을 늘 하나 이상 준다 (2026-10-25 실측: 아파트·오피스텔·주상복합·재건축 62곳 모두). 요청은 평형 번호가
-    # 하나 이상 있어야 해서, 평형이 null 이거나 비어 있고 --pyeong 도 없으면 보낼 번호가 없다
+    # 하나 이상 있어야 해서, 평형이 null 이거나 비어 있고 --pyeong-id 도 없으면 보낼 번호가 없다
     seqs = space_seqs or all_seqs
     if seqs is None:
         # 없으면 빈 목록이라(2026-11-29 실측: 다방은 결과가 없어도 null 을 주지 않는다) null 은 없음이 아니라 못 받음이다
         raise JibsaError(
             code='UPSTREAM_ERROR',
             message=f'다방이 단지의 평형을 주지 않아 매물을 조회하지 못했습니다: {complex_id}',
-            hint=f'평형 번호를 알면 --pyeong 으로 직접 주세요. {UPSTREAM_MISSING_HINT}',
+            hint=f'평형 번호를 알면 --pyeong-id 로 직접 주세요. {UPSTREAM_MISSING_HINT}',
         )
     if not seqs:
         raise JibsaError(
             code='NOT_FOUND',
             message=f'다방이 단지의 평형을 주지 않아 매물을 조회하지 못했습니다: {complex_id}',
-            hint='평형 번호를 알면 --pyeong 으로 직접 주세요',
+            hint='평형 번호를 알면 --pyeong-id 로 직접 주세요',
         )
     filters = filters_of(kind, conditions)
     assert isinstance(filters, DabangAptFiltersModel | DabangOfficetelFiltersModel)  # 단지는 아파트·오피스텔뿐이다

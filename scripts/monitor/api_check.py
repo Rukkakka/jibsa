@@ -153,7 +153,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 단지(`{apt}`)도 여기서 고른다: 신규분양 카드도 `apt-` 단지 ID 를 갖고 그 단지는 단지 직방시세가 없다(2026-11-20 리뷰 실측:
         # 서패동 신규분양 카드의 apt-94091 은 직방시세 범위(지금 estimated_ranges.sale)가 null 이고 [실패] 안내가 없다)
         Step(
-            '아파트 동 목록 신규분양 빼기 역삼동', APT, ('역삼동', '--no-new-sale', '--limit', '2'), 'items',
+            '아파트 동 목록 신규분양 빼기 역삼동', APT, ('역삼동', '--no-presale', '--limit', '2'), 'items',
             (
                 Capture('apt', 'items', 'complex_id', prefix='apt-'),
                 Capture('apt_catalog', 'items', 'catalog_id', largest='realtor_count'),
@@ -187,8 +187,8 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             '구 최근입주 아파트 단지 송파구', ('zigbang', 'search', 'complexes'), ('송파구', '--limit', '3'), 'items',
             may_be_empty=True,
         ),
-        # --order 는 순서 탭(order=areaPrice 등)을 서버에 보내는 경로다
-        Step('역 주변 아파트 단지 평당가 순 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--order', '평당가', '--limit', '3'), 'items'),
+        # --tab 은 순서 탭(order=areaPrice 등)을 서버에 보내는 경로다
+        Step('역 주변 아파트 단지 평당가 순 강남역', ('zigbang', 'search', 'complexes'), ('강남역', '--tab', '평당가', '--limit', '3'), 'items'),
         # 지역 화면(동·구)은 평형대별 시세(/apt/locals/{코드} 응답의 price 칸)를 기대 칸으로 보고, 지역 거래량·평당 추이는 덤 조회라 같이 본다.
         # 인구·세대는 구에서만 받는 덤이다 (동은 서버가 빈 목록을 주고 웹도 인구 탭이 없어 키가 없다)
         Step(
@@ -199,7 +199,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             '지역 정보 구 송파구', ('zigbang', 'region-info'), ('송파구',), 'by_pyeong_range',
             also_expect=('population.people', 'population.household_months'),
         ),
-        Step('지역 실거래 송파구', ('zigbang', 'region-trades'), ('송파구', '--period', '30일', '--limit', '3'), 'items'),
+        Step('지역 실거래 송파구', ('zigbang', 'region-real-price'), ('송파구', '--period', '30일', '--limit', '3'), 'items'),
         # 랭킹(거래량순)은 실거래 등록 기준이라 기본 기간(이번달)은 매달 1일 새벽(감시 시각)에 비어 고장으로 잡힐 수 있어 지난달로 부른다
         Step('지역 단지 랭킹 송파구', ('zigbang', 'region-ranking'), ('송파구', '--period', '지난달', '--limit', '3'), 'items'),
         # 평형 정보(danjis/{id}/room-types)는 덤이라 실패해도 명령은 성공한다. 그 칸(단지 직방시세 범위)은 직방이 정상 단지에도 시세를
@@ -214,14 +214,14 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('아파트 실거래가 전체', ('zigbang', 'real-price'), ('{apt}', '--trade', '전체', '--limit', '3'), 'items'),
         # 평형별 실거래는 다른 API 다. 고른 평형에 거래가 없을 수 있어 거래 칸 대신 평형 칸을 본다. API 가 바뀌면 첫 응답의 평형
         # 목록 확인(`get_real_prices` 의 첫 쪽 확인)이 NOT_FOUND 를 내 고장으로 잡힌다
-        Step('아파트 평형 실거래가', ('zigbang', 'real-price'), ('{apt}', '--pyeong', '{apt_pyeong}', '--limit', '3'), 'pyeong_id'),
+        Step('아파트 평형 실거래가', ('zigbang', 'real-price'), ('{apt}', '--pyeong-id', '{apt_pyeong}', '--limit', '3'), 'pyeong_id'),
         # 시세 추이는 단지 줄(`lines`)이 기대 칸이다. 비교 후보(comparable_complexes)는 비교할 만한 단지가 없는 단지도 정상이라 보지
-        # 않고, `may_be_empty` 는 Step 전체에 걸려 `lines` 가 빈 고장도 가리므로 걸지 않는다. 평형 추이(--pyeong)는 다른 API 라
+        # 않고, `may_be_empty` 는 Step 전체에 걸려 `lines` 가 빈 고장도 가리므로 걸지 않는다. 평형 추이(--pyeong-id)는 다른 API 라
         # 따로 부르고, 고른 평형에 거래·시세가 없어 달 목록이 빌 수 있어 평형 칸을 기대 칸으로 본다
         # 리뷰 오탐 (2026-11-22): 시세가 없는 단지(apt-90913·apt-94457)도 구 줄(kind '구')은 와서 lines 가 비지 않는다. 그래서 '아파트 단지' 처럼 may_be_empty 를 걸지 않는다
         Step('아파트 시세 추이', ('zigbang', 'price-trend'), ('{apt}',), 'lines'),
         Step(
-            '아파트 평형 시세 추이', ('zigbang', 'price-trend'), ('{apt}', '--pyeong', '{apt_pyeong}', '--period', '1년'), 'pyeong_id',
+            '아파트 평형 시세 추이', ('zigbang', 'price-trend'), ('{apt}', '--pyeong-id', '{apt_pyeong}', '--period', '1년'), 'pyeong_id',
             also_expect=('months',), may_be_empty=True,
         ),
         Step('아파트 단지 매물', ZIGBANG_LISTINGS, ('--complex', '{apt}', '--limit', '2'), 'items'),
@@ -251,9 +251,9 @@ GROUPS: dict[str, tuple[Step, ...]] = {
     ),
     'naver': (
         Step('하위 지역 강남구', ('naver', 'regions'), ('강남구',), 'items'),
-        Step('동네 추이 역삼동', ('naver', 'trend'), ('역삼동',), 'listing_count_trend.weeks'),
+        Step('동네 추이 역삼동', ('naver', 'region-trend'), ('역삼동',), 'listing_count_trend.weeks'),
         # 전국은 지역 해석 없이 법정동 코드 0000000000 으로 부른다
-        Step('전국 추이', ('naver', 'trend'), ('전국',), 'listing_count_trend.weeks'),
+        Step('전국 추이', ('naver', 'region-trend'), ('전국',), 'listing_count_trend.weeks'),
         # 구·군 이름은 경계 전체(legalDivisionType GUN)로 찾는다
         Step('매물 구 전체 성동구', NAVER_LISTINGS, ('성동구', '--limit', '2'), 'items'),
         # 구 없는 시는 하위 지역 목록 1회로 구가 없는지 본 뒤 시 경계 전체(GUN)로 찾는다
@@ -261,7 +261,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 시·군·구가 하나뿐인 시·도(세종)는 하위 지역 목록 1회로 확인한 뒤 그 시·군·구 경계(GUN)로 찾는다
         Step('매물 시·도 전체 세종', NAVER_LISTINGS, ('세종시', '--limit', '2'), 'items'),
         Step('단지 목록 구 전체 성동구', ('naver', 'search', 'complexes'), ('성동구', '--limit', '1'), 'items'),
-        Step('재개발 구역 구 전체 성동구', ('naver', 'search', 'redevelopment'), ('성동구', '--limit', '1'), 'items'),
+        Step('재개발 구역 구 전체 성동구', ('naver', 'search', 'redevelopments'), ('성동구', '--limit', '1'), 'items'),
         Step(
             '매물 동 전체 역삼동', NAVER_LISTINGS, ('역삼동', '--limit', '2'), 'items',
             (Capture('article', 'items', 'id'), Capture('dong_next', '', 'next')),
@@ -297,26 +297,26 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 평형 하나를 주면 평형 관리비·시세·실거래 요약·평당가(complex/pyeongPrice/pyeongType)를 더 부른다. 그 경로의 고장을 잡는다
         # (사용자 결정 2026-11-18). 기대 칸은 세대수가 가장 많은 평형의 매매 평당가다. `price_per_pyeong` 만 보면 조회 실패
         # (`{sale: null, jeonse: null}`)도 비지 않은 dict 라 통과한다 (review-checklist convention-8)
-        Step('평형 요약', ('naver', 'complex'), ('{complex}', '--pyeong', '{pyeong}'), 'asking_price_per_pyeong.sale'),
-        Step('평형 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}'), 'items'),
+        Step('평형 요약', ('naver', 'complex'), ('{complex}', '--pyeong-id', '{pyeong}'), 'asking_price_per_pyeong.sale'),
+        Step('평형 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong-id', '{pyeong}'), 'items'),
         # 평형 묶음(complex/pyeongGroups)으로 같은 묶음 평형의 실거래를 함께 받는다 (complex/pyeong/realPrice/group)
-        Step('평형 묶음 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong', '{pyeong}', '--group'), 'items'),
+        Step('평형 묶음 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong-id', '{pyeong}', '--group'), 'items'),
         # 빌라 단지 실거래는 평당 실거래가(complex/villa/realPricePyeongPrice)·단지 좌표(complex/villa)·주변 실거래
         # (complex/villa/realPriceAround)를 더 부른다. 아무 빌라 단지나 고르면 거래가 없어 빈 목록이 정상일 수 있어, 거래가 있는
         # 단지형 빌라를 고정한다 (네오스빌 572549 평형 4 전세: 2026-11-19 평당가 5건·주변 10건). 기대 칸은 주변 거래 목록과
         # 평당 실거래가 목록이다 (평당 실거래가가 요청 거절·형식 변경으로 실패하면 안내의 업데이트 문구로 잡히지만, 서버가 빈
         # 목록을 주면 이 칸으로만 잡힌다. 같은 명령을 두 번 부르지 않게 also_expect 로 함께 본다)
         Step(
-            '빌라 단지 실거래 네오스빌', ('naver', 'real-price'), ('572549', '--pyeong', '4', '--trade', '전세'),
+            '빌라 단지 실거래 네오스빌', ('naver', 'real-price'), ('572549', '--pyeong-id', '4', '--trade', '전세'),
             'nearby_trades.trades', also_expect=('price_per_pyeong_trades',),
         ),
-        Step('평형 시세', ('naver', 'market-price'), ('{complex}', '--pyeong', '{pyeong}'), 'providers'),
+        Step('평형 시세', ('naver', 'market-price'), ('{complex}', '--pyeong-id', '{pyeong}'), 'providers'),
         Step('학교', ('naver', 'school'), ('{school}',), 'school_code'),
         # 학교는 그 단지가 배정된 학교라 목록이 비면 고장이다 (dict 만 보면 키 이름이 바뀌어 빈 목록이 돼도 못 잡는다)
-        Step('학교 배정 단지', ('naver', 'school'), ('{school}', '--complexes', '--limit', '1'), 'assigned_complexes.items'),
+        Step('학교 배정 단지', ('naver', 'school'), ('{school}', '--assigned-complexes', '--limit', '1'), 'assigned_complexes.items'),
         Step('단지 매물', NAVER_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'items'),
         Step(
-            '재개발 구역 한남동', ('naver', 'search', 'redevelopment'), ('한남동', '--limit', '1'), 'items',
+            '재개발 구역 한남동', ('naver', 'search', 'redevelopments'), ('한남동', '--limit', '1'), 'items',
             (Capture('redevelopment', 'items', 'redevelopment_id'),),
         ),
         Step('재개발 구역', ('naver', 'redevelopment'), ('{redevelopment}',), 'redevelopment_id'),
@@ -387,7 +387,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # --pyeong 은 단지 비교 칸으로 평형 타입 코드를 받아 실거래를 거른다 (웹 단지 화면 실거래와 같은 ptpCds)
         Step('단지 실거래가 평형', ('daangn', 'real-price'), ('{complex}', '--pyeong', '{daangn_pyeong}', '--limit', '3'), 'items'),
         # 매물 번호로 건물 실거래를 받는 쿼리(articleByOriginalArticleId). 동 매물은 사무실·빌라라 거래가 없을 수 있어 단지 매물로 본다
-        Step('매물 건물 실거래가', ('daangn', 'real-price'), ('--item', '{complex_article}', '--limit', '3'), 'items'),
+        Step('매물 건물 실거래가', ('daangn', 'real-price'), ('--listing', '{complex_article}', '--limit', '3'), 'items'),
         Step('단지 시세 추이', ('daangn', 'price-trend'), ('{complex}',), 'months'),
         Step(
             '같은 동 단지', ('daangn', 'nearby-complexes'), ('{complex}', '--limit', '2'), 'items',
@@ -403,12 +403,12 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         ),
         # 구 후기 페이지 한 번에 단지·동별·건물별 후기 수가 함께 온다 (2026-11-20, 같은 HTML 저장소의 세 목록)
         Step(
-            '동네 후기 강남구', ('daangn', 'region-reviews'), ('강남구', '--top', '3'), 'top_complexes',
+            '동네 후기 강남구', ('daangn', 'region-reviews'), ('강남구', '--limit', '3'), 'top_complexes',
             also_expect=('dongs', 'top_buildings'),
         ),
         # 동을 주면 구 페이지가 아니라 동 후기 페이지(`/map/{시도}/{구}/{동}/reviews`)를 읽는다
         Step(
-            '동네 후기 역삼동', ('daangn', 'region-reviews'), ('역삼동', '--top', '3'), 'top_complexes',
+            '동네 후기 역삼동', ('daangn', 'region-reviews'), ('역삼동', '--limit', '3'), 'top_complexes',
             also_expect=('top_buildings',),
         ),
         # empty_ok 를 붙이지 않는다. {complex}(역삼래미안 10697092)는 20곳을 준다 (2026-11-11 실측). 비면 필드 이름이 바뀌어
@@ -427,7 +427,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 날 낮 12곳, 2026-10-27 실측: 아침 7번 중 5번 0곳, 낮·저녁 10~22곳). 서울로 부른 아침 감시 결과는 아직 없어 그대로
         # 둔다. 확인 못 함으로 두면 사흘 연속 막힘으로 잘못 알린다 (#142). 쿼리 거절·응답 형식 변경은 그대로 고장이다
         Step('인기 급상승 단지 서울', ('daangn', 'trending-complexes'), ('서울',), 'items', empty_ok=True),
-        Step('인기 매물 역삼동', ('daangn', 'popular-listings'), ('역삼동', '--limit', '3'), 'items'),
+        Step('인기 매물 역삼동', ('daangn', 'region-popular-listings'), ('역삼동', '--limit', '3'), 'items'),
     ),
     'dabang': (
         Step(
@@ -497,13 +497,13 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('매물 실거래가 기본', ('dabang', 'real-price'), ('--listing', '{villa}', '--limit', '3'), 'items'),
         Step('단지 시세 흐름', ('dabang', 'price-trend'), ('{complex}',), 'months'),
         # 동네정보는 탭마다 다른 주소다 (요약 3종·수 4종). 기본은 모든 주제
-        Step('동네정보 역삼동', ('dabang', 'neighborhood'), ('역삼동',), 'safety'),
+        Step('동네정보 역삼동', ('dabang', 'region-info'), ('역삼동',), 'safety'),
         # --ranks 는 학교·편의·교통·안전 탭의 요약 주소(region-info/{주제}/regional/summary, 종류마다 1회)를 더 부른다. 안전만
         # 고르면 요약 3회다
-        Step('동네정보 순위 역삼동', ('dabang', 'neighborhood'), ('역삼동', '--topic', '안전', '--ranks'), 'ranks'),
+        Step('동네정보 순위 역삼동', ('dabang', 'region-info'), ('역삼동', '--topic', '안전', '--ranks'), 'ranks'),
         # 핫플레이스(region-info/hot-places)는 미쉐린·블루리본 식당이다. 역삼동은 블루리본 식당이 많다 (2026-11-13 캡처)
-        Step('핫플레이스 역삼동', ('dabang', 'hot-places'), ('역삼동', '--limit', '3'), 'items'),
-        Step('인기 매물 역삼동', ('dabang', 'popular-listings'), ('역삼동', '--limit', '3'), 'items'),
+        Step('핫플레이스 역삼동', ('dabang', 'region-hot-places'), ('역삼동', '--limit', '3'), 'items'),
+        Step('인기 매물 역삼동', ('dabang', 'region-popular-listings'), ('역삼동', '--limit', '3'), 'items'),
         Step('매물 주변', ('dabang', 'nearby'), ('{room}',), 'stations'),
         Step('단지 주변', ('dabang', 'nearby'), ('{complex}',), 'stations'),
         # --with 의 반려동물(pet-places, 단지만)·카셰어링(public-data/{room|complex}/car-share-zone)은 다른 주소다
@@ -527,7 +527,7 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('분양 상세', ('dabang', 'sale'), ('{sale}',), 'schedules'),
         # 분양 주변은 매물·단지 주변과 같은 두 주소에 대상만 sale 이다 (sale/{id}/near, transit/near/sale?saleId=). 역은 1km 안에
         # 없을 수 있어 버스·마트·편의점 같은 가까운 시설로 본다
-        Step('분양 주변', ('dabang', 'nearby'), ('--sale', '{sale}'), 'nearest'),
+        Step('분양 주변', ('dabang', 'nearby'), ('--presale', '{sale}'), 'nearest'),
         Step('청약 일정', ('dabang', 'sale-schedule'), ('--limit', '3'), 'items', may_be_empty=True),
         # 하루 상세는 다른 주소(3/sale-in-lots/list/schedule/search)다. 한 줄도 상세와 맞추지 못하면 업데이트 안내로 고장이 된다.
         # --limit 3 이면 앞 3줄이 든 날까지만 더 받는다 (첫 일정 날이 3건 이상이면 요청 2회, 적으면 다음 일정 날도 받아 더)
@@ -536,22 +536,22 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step('조회 순위 동', ('dabang', 'trending-complexes'), ('--unit', '동', '--limit', '3'), 'items'),
         # 기본 기간 '이번주' 는 월요일 아침에 아직 집계가 없어 빈 목록이다 (2026-10-26 월 실측: 이번주 0곳, 지난주·이번달은 있음).
         # 새벽 감시가 월요일마다 고장으로 잘못 알리지 않게 지난주로 본다
-        Step('거래 순위', ('dabang', 'trade-rankings'), ('--period', '지난주', '--limit', '3'), 'items'),
+        Step('거래 순위', ('dabang', 'trade-ranking'), ('--period', '지난주', '--limit', '3'), 'items'),
         # 동 순위와 단지 순위는 다른 주소다. 시·군·구 범위는 시·군·구 목록(region/cities)에서 찾는다
-        Step('구 안 동 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '평균가', '--limit', '3'), 'items'),
+        Step('구 안 동 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '평균가', '--limit', '3'), 'items'),
         # 증감 순위(거래증감·매물증감)는 다른 항목 주소(…/trade-volume-change)이고 값 칸(앞·지금 수)도 다르다
-        Step('구 안 동 거래증감 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '거래증감', '--limit', '3'), 'items'),
+        Step('구 안 동 거래증감 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '거래증감', '--limit', '3'), 'items'),
         Step(
-            '구 안 단지 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '전세가율', '--unit', '단지', '--limit', '3'),
+            '구 안 단지 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '전세가율', '--unit', '단지', '--limit', '3'),
             'items',
         ),
         # -t 빌라 는 동네정보 '매물정보' 탭 순위 주소(region-info/room/ranking/{항목})다
         Step(
-            '구 안 동 빌라 매물수 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '매물수', '-t', '빌라', '--limit', '3'),
+            '구 안 동 빌라 매물수 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '매물수', '-t', '빌라', '--limit', '3'),
             'items',
         ),
         # 학교·학원·인구·시설 순위는 동네정보 순위 주소(region-info/{주제}/ranking/{항목})다
-        Step('구 안 학원 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--by', '학원수', '--limit', '3'), 'items'),
+        Step('구 안 학원 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '학원수', '--limit', '3'), 'items'),
     ),
 }
 

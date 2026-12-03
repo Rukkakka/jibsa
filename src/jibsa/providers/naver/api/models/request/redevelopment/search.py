@@ -1,4 +1,4 @@
-"""요청 모델: 재개발 구역 목록 (search redevelopment)."""
+"""요청 모델: 재개발 구역 목록 (search redevelopments)."""
 
 from pydantic import Field
 

@@ -1,4 +1,4 @@
-"""동 안 핫플레이스 (hot-places)."""
+"""동 안 핫플레이스 (region-hot-places)."""
 from jibsa.core.address import normalize_address
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import REGION_INFO_PAGE_LIMIT
@@ -53,7 +53,7 @@ def get_hot_places(client: DabangClient, dong: DabangDong, *, type_label: str, l
         for row in pages.rows
     ]
     # 가이드 종류를 아직 고르지 않았을 때만 좁히라고 권한다
-    narrow = '가이드 종류(--type 미쉐린·블루리본) 조건' if type_label == '전체' else None
+    narrow = '가이드 종류(--guide 미쉐린·블루리본) 조건' if type_label == '전체' else None
     notes = region_info_list_notes(pages, limit, subject=f'{place.name} 핫플레이스', narrow=narrow)
     return DabangHotPlacesResult(
         region=place,

@@ -216,18 +216,23 @@
 5. **에러 code·hint 가 원인과 맞는가.** 첫 화면 5xx 를 "스펙 변경" 으로, 형식 오류 400 을 "없는 ID" 로, 정상 0건을 에러로 알리지
    않는가. 감시·에이전트가 hint 문구가 아니라 `code`·`blocked` 같은 필드로 가르는가. 예: `cli/common/output.py:348`·`core/browser/transport.py:445`.
    언제: 에러 클래스·`code`·hint 를 고르는 갈래나 `raise ...Error(` 를 더하거나 바꾼 diff.
-6. **사용법 오류 안내가 그 명령 기준인가.** 다른 명령의 hint 를 물려받아 원래 없던 옵션을 "없앴습니다" 라고 하지 않는가.
+6. **사용법 오류 안내가 그 명령·그 옵션 기준인가.** 다른 명령의 hint 를 물려받아 원래 없던 옵션을 "없앴습니다" 라고 하지 않는가.
+   한 명령의 여러 옵션 안내를 hint 하나에 이어 붙여, 주지 않은 옵션의 안내가 앞에 나가지 않는가 (`CHANGED_USAGE` 에서 `--pyeong` 만 줬는데
+   "--without-random 을 없앴으니 옵션 없이 부르세요" 가 먼저 나와, 따르면 평형 조건이 빠졌다. `cli/usage.py` `changed_usage_hint`, 2026-12-02 리뷰).
    한 값 옵션을 반복하면 마지막 값만 남는 것은 공통 층(`cli/usage.py` 의 `repeated_option`)이 요청 전에 막고, 붙여 쓴 짧은 옵션
    (`-t아파트 -t오피스텔`, `--type 아파트 -t오피스텔`)도 같은 옵션으로 세므로 옵션마다 막지 않는다. 새 옵션이 한 값만 뜻이 있으면
    `list[str]` 이 아니라 `str` 로 선언해 공통 층에 맡기고, 반복을 받는 옵션만 `multiple`·`list[str]` 로 선언했는지 본다 (2026-11-20).
    공통 층이 못 막는 것은 둘이라 그 명령이 막아야 한다: 쉼표로 여럿 준 값(`--trade 전세,월세`)과, 값 하나만 뜻이 있는데
    목록(`list[str]`)으로 받는 옵션을 되풀이한 것(`-t 원룸 -t 투룸`)이다 (`check_choice`·`split_csv`, `cli/daangn.py` 의
    `popular_listings_command` 의 `-t`). 예: `cli/daangn.py:380`.
-   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff.
+   한 소스의 힌트 표에 다른 소스 이름의 안내를 더했으면, 그 다른 소스의 표에도 반대 방향 안내가 있는가 (같은 뜻의 옵션이
+   있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang.py` `LISTING_HINTS`
+   (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰).
+   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
 7. **help·Field description·`docs/<source>.md` 가 동작과 같은가.** 기본값·거르기를 바꾼 diff 면 셋을 함께 grep 한다. 동작 문장은
    명령 입구(CLI 옵션 검사)부터 따라가 확인한다. 서비스 함수만 보면 CLI 가 그 앞에서 막는 조합까지 된다고 적게 된다 (당근 `search complexes --trade`
    도움말이 보증금·월세 조건만 있어도 매매를 보낸다고 적었는데 CLI 는 그 조합을 `INVALID_ARGUMENT` 로 막았다, 2026-11-20).
-   예: `cli/daangn.py:253`, `docs/llm.md` 의 네이버 경계 검색 줄 (`search listings`·`complexes`·`redevelopment` 를 묶어
+   예: `cli/daangn.py:253`, `docs/llm.md` 의 네이버 경계 검색 줄 (`search listings`·`complexes`·`redevelopments` 를 묶어
    `has_more`·`next` 로 나눠 본다고 적었는데 그 키는 `search listings` 에만 있었다, 2026-11-18).
    언제: 기본값·거르기·옵션·출력 필드를 바꾼 diff (help·`Field(description=`·`docs/<source>.md` 중 일부만 바뀌었으면 특히),
    여러 명령을 한 문장에 묶어 설명한 diff.
@@ -259,7 +264,7 @@
    언제: `docs/llm.md`·`docs/<source>.md` 에 웹 화면 동작을 근거로 쓰는 쪽의 행동을 정한 문장.
 13. **지역 이름 검사를 그 이름을 받는 모든 명령에 넣었는가.** 같은 지역 해석(`_resolve_location`)을 부르는 다른 명령에도 같은
     입력이 들어온다. 확인: 그 해석을 부르는 다른 명령에 그 입력을 넣어 본다. 예: `cli/naver.py` `_trend_district` (구 있는 시
-    검사를 `search` 에만 넣어 `trend 성남시` 가 오류 없이 모두 0 을 냈다, 2026-11-18).
+    검사를 `search` 에만 넣어 `region-trend 성남시` 가 오류 없이 모두 0 을 냈다, 2026-11-18).
     언제: 지역 해석 뒤에 검사·갈래를 한 명령에 더한 diff.
 14. **출력 날짜를 읽지 못하면 `null` 과 `[참고]` 로 내는가.** 날짜 칸은 `YYYY-MM-DD` 아니면 `null` 이고, 값이 있는데 못 읽었으면
     `[참고]` 로 칸과 원래 글자를 알린다 (목록은 칸별로 모아 한 줄, [금액·단위](output-contract.md#금액단위) 날짜 규칙). `normalize_date` 는
@@ -418,7 +423,7 @@
    예: `core/browser/fetch.py:186`, `providers/zigbang/service/region.py` `region_notes` (안내 갈래를 지운 뒤 늘 `[]` 였고 호출부 여섯 곳이
    이었다. 검사 함수 `settled_item` 으로 바꿨다, 2026-11-16), `providers/naver/service/real_price/models.py` `drop_not_applicable`
    (빌라도 종전 금액을 늘 넘기게 바꾼 뒤 '넘기지 않은 행' 갈래와 주석이 남았다, 2026-11-18). 공통 층을 새로 만들면 그것이 대신하는
-   옛 개별 처리가 남지 않았는가도 같다 (당근 `--deal`·`--approval`·`--lifestyle` 을 `list[str]` 로 받아 옵션마다 막은 처리가 공통
+   옛 개별 처리가 남지 않았는가도 같다 (당근 `--deal`·`--building-age`·`--lifestyle` 을 `list[str]` 로 받아 옵션마다 막은 처리가 공통
    `repeated_option` 뒤에도 남아 두 번 막았다, 2026-11-20).
    언제: 코드를 지우거나, 부르는 곳을 옮기거나, 인자를 더한 diff, 함수의 갈래를 지워 돌려주는 값이 줄어든 diff, 선택이던 인자를
    모든 호출부에서 늘 넘기게 바꾼 diff, 여러 곳의 처리를 대신하는 공통 함수·층을 새로 둔 diff.
@@ -461,7 +466,8 @@
 1. **소스끼리 부르지 않기.** providers·cli 의 새 import 가 다른 소스를 가리키지 않는가, 실패를 다른 소스로 대신 찾지 않는가.
    언제: providers·cli 에 import 를 더하거나, 실패 뒤 다른 경로로 다시 찾는 갈래를 더한 diff.
 2. **조사.** 이름 뒤 조사는 `particle` 로 고르고, '으로/로' 처럼 받지 않는 쌍은 문장을 바꾼다. 예: 그때 `providers/daangn/service/compare.py` 의 같은 동 단지 상한 안내 ('로도' 를 피해 '명령으로' 로 고정했다. 2026-11-22 그 안내를 고치며 지금은 없다).
-   언제: f-string 의 `{이름}` 바로 뒤에 조사('이'·'가'·'을'·'를'·'은'·'는'·'으로'·'로')가 붙은 `+` 줄.
+   글자로 박힌 이름을 바꾼 diff 면 새 이름 바로 뒤 조사도 새 이름의 받침에 맞는지 본다. 예: `--pyeong` → `--pyeong-id` 로 바꾸며 `--pyeong-id 을`·`으로` 가, `--area` → `--area-group` 으로 바꾸며 `--area-group 를` 이 문자열·주석·문서 30여 곳에 남았다 (2026-12-02 리뷰).
+   언제: f-string 의 `{이름}` 바로 뒤에 조사('이'·'가'·'을'·'를'·'은'·'는'·'으로'·'로')가 붙은 `+` 줄, 명령·옵션 이름을 바꾼 diff.
 3. **바뀐 동작 근처의 주석·docstring.** 동작을 바꾼 diff 면 그 함수 docstring·주변 주석(요청 수, 예시, `리뷰 오탐` 주석)이 새
    동작과 맞는가. 예: `providers/naver/service/region/search.py:83` `_wide_region_note` 위 주석 (단지 모드에도 붙는 hint 를 지역 검색에만 붙인다고 적었다, 2026-11-16),
    `providers/naver/service/complex/complex.py` `_reconstruction` 의 `리뷰 오탐` 주석 (근거는 '날짜 없는 단계' 인데 코드는 날짜를 읽지 못한
@@ -470,7 +476,8 @@
    description 을 docstring 으로 옮기며 없어진 `notice` 칸을 가리키는 "CLI 가 notice 아래에 붙인다" 를 14곳에 그대로 옮겼다 (2026-11-26).
    모듈을 옮기거나 나눈 diff, 함수를 상수로 바꾼 diff 면 docstring·규칙 문서에 적은 파일 이름·역할·`모듈.함수` 이름이 새 자리와 맞는지 본다.
    예: service 를 나누며 없앤 `url`·`urls` 파일과 `common`(구역 웹 주소)을 안내 docstring 에 남기고, URL 함수를 상수로 옮긴 뒤 "URL 을 만든다" 를 남겼다 (2026-11-27 리뷰).
-   언제: 동작을 바꾼 diff 에서 그 함수의 docstring·주석이 함께 바뀌지 않았을 때, description·주석을 다른 자리로 옮긴 diff, 모듈을 옮기거나 나눈 diff.
+   명령·옵션 이름을 바꾼 diff 면 옛 이름을 `src/`·`docs/`·`scripts/`·`tests/`·`CHANGELOG.md` 전체에서 grep 한다. 예: 당근 `--item` → `--listing` 뒤에도 직방 hint 가 `daangn real-price --item` 을 권했고, `docs/llm.md` 에 `dabang trade-rankings`·`trend 전국` 이, 감시 목록 주석에 `--order`·`--pyeong` 이 남았다 (2026-12-02 리뷰).
+   언제: 동작을 바꾼 diff 에서 그 함수의 docstring·주석이 함께 바뀌지 않았을 때, description·주석을 다른 자리로 옮긴 diff, 모듈을 옮기거나 나눈 diff, 명령·옵션 이름을 바꾼 diff.
 4. **금액을 줄이지 않기.** 금액은 만원이고 반올림·버림·올림 없이 원 단위까지 낸다 ([금액·단위](output-contract.md#금액단위)). 금액
    필드·라벨·안내 문구에 `round`·`floor`·`:g`·`.1f` 나 반올림하는 식을 새로 쓰지 않았는가
    (`won_to_manwon`·`format_manwon` 을 쓴다). 거리·면적·비율은 줄여도 된다.
@@ -495,7 +502,7 @@
 8. **감시 단계는 비면 고장으로 잡히는 칸을 보는가.** `scripts/monitor/api_check.py` 의 `Step` 기대 칸(`expect`)이 늘 있는 바깥
    dict(`assigned_complexes`)면 키 이름이 바뀌어 안쪽 목록이 빈 채로 와도 정상으로 본다. 그 명령이 정상이면 비지 않는 목록
    (`assigned_complexes.complexes`)을 가리킨다. 확인: 새 `Step` 의 기대 칸이 정상 응답에서 늘 비지 않는 값인지, 그 값을 만드는
-   응답 키가 바뀌면 빈 값(`[]`·`{}`·null)이 되는지 본다. 예: `scripts/monitor/api_check.py:214` (네이버 `school --complexes`
+   응답 키가 바뀌면 빈 값(`[]`·`{}`·null)이 되는지 본다. 예: `scripts/monitor/api_check.py:214` (네이버 `school --assigned-complexes`
    단계가 바깥 dict 만 봤다, 2026-11-18). 명령 하나가 덤 엔드포인트를 여럿 부르면 덤마다 그 값을 기대 칸으로 보는 `Step` 이
    있는가도 본다. 덤 조회는 실패하면 `null` 로만 남아, 다른 덤을 보는 단계로는 못 잡는다 (네이버 빌라 `real-price` 가
    `nearby_trades.trades` 만 보고 평당 실거래가 `price_per_pyeong_trades` 를 보지 않았다, 2026-11-19). 반대로 사이트가

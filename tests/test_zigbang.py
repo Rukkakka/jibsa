@@ -6,6 +6,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from jibsa.cli.app import run
 from jibsa.core.errors import (
     JibsaError,
     ListingUnavailableError,
@@ -1654,7 +1655,7 @@ def test_stay_schedule_with_dropped_null_makes_available_unknown() -> None:
     assert data['available'] is True and len(data['unavailable_periods']) == 1
 
 
-# --- 지역 화면 (region-info·region-trades·region-ranking) ------------------------
+# --- 지역 화면 (region-info·region-real-price·region-ranking) ------------------------
 
 def _area(level: str) -> ZigbangLocalArea:
     return ZigbangLocalArea(
@@ -1972,3 +1973,30 @@ def test_school_info_text_numbers_and_advancement() -> None:
     elementary = school_info_of(ZigbangSchoolDetailModel.model_validate({'id': 3, 'stage': 'elementary'})).model_dump()
     assert 'advancement' not in elementary and 'high_school_type' not in elementary
     assert school_info_of(ZigbangSchoolDetailModel.model_validate({'id': 4, 'stage': 'special'})).model_dump()['level'] == 'special'
+
+
+@pytest.mark.parametrize('argv,renamed', [
+    (['search', 'complexes', '강남역', '--order', '평당가'], '--tab'),
+    (['search', 'complexes', '강남역', '--sort', '평당가'], '--tab'),
+    (['search', 'listings', 'apt', '역삼동', '--no-new-sale'], '--no-presale'),
+    (['search', 'listings', 'stay', '역삼동', '--building', '오피스텔'], '--type'),
+    (['search', 'listings', 'stay', '역삼동', '--rooms', '1'], '--room'),
+    (['search', 'listings', '--complex', 'apt-100', '--pyeong', '1'], '--pyeong-id'),
+    (['real-price', 'apt-100', '--pyeong', '1'], '--pyeong-id'),
+    (['price-trend', 'apt-100', '--pyeong', '1'], '--pyeong-id'),
+    (['region-info', '송파구', '--range', '30평대'], '--pyeong-range'),
+    (['region-trades', '송파구'], 'region-real-price'),
+])
+def test_renamed_inputs_hint_new_names(
+    argv: list[str], renamed: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 바꾸기 전 이름으로 부르면 요청 전에 막히고 힌트가 새 이름을 알려야 한다 (CHANGED_USAGE)
+    def unexpected_request(*args, **kwargs) -> None:
+        raise AssertionError('옛 이름 안내는 요청 전에 막혀야 합니다')
+
+    monkeypatch.setattr(httpx.Client, 'send', unexpected_request)
+    assert run(['zigbang', *argv]) == 2
+    error = json.loads(capsys.readouterr().err)['error']
+    assert error['code'] == 'INVALID_ARGUMENT'
+    assert renamed in error['hint']
+    assert '없앴습니다' not in error['hint']

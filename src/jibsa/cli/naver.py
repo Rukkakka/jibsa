@@ -3,6 +3,7 @@ import re
 import typer
 
 from jibsa.cli.common.options import (
+    ChangedUsage,
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
@@ -16,6 +17,7 @@ from jibsa.cli.common.options import (
     check_choice,
     csv_parts,
     infer_trade_types,
+    renamed_options,
     require_finite,
     require_korea,
     split_csv,
@@ -66,7 +68,8 @@ from jibsa.providers.naver.service.market_price.market_price import (
     get_market_price_history,
 )
 from jibsa.providers.naver.service.real_price.constants import (
-    MAX_REAL_PRICE_PAGES,
+    DEFAULT_REAL_PRICE_LIMIT,
+    MAX_REAL_PRICE_LIMIT,
 )
 from jibsa.providers.naver.service.real_price.real_price import get_real_prices
 from jibsa.providers.naver.service.redevelopment.constants import (
@@ -147,7 +150,7 @@ PROPERTY_TYPES: tuple[str, ...] = tuple(SEARCH_CODES_BY_PROPERTY)
 # str.isdigit·isalnum 은 '²'·한글도 통과시켜 int() 가 PARSE_ERROR 를 내거나 요청 모델의 영어 오류가 나온다
 NUMBER_PATTERN: re.Pattern[str] = re.compile(r'[0-9]+')
 SCHOOL_CODE_PATTERN: re.Pattern[str] = re.compile(r'[A-Za-z0-9]+')
-# school --complexes 의 기본 정렬·단지 수 (웹 학교 상세와 같다). --sort·--limit 을 --complexes 없이 줬는지 가리려고 옵션 기본값은 None 이다
+# school --assigned-complexes 의 기본 정렬·단지 수 (웹 학교 상세와 같다). --sort·--limit 을 --assigned-complexes 없이 줬는지 가리려고 옵션 기본값은 None 이다
 SCHOOL_COMPLEX_DEFAULT_SORT: str = '거리순'
 SCHOOL_COMPLEX_DEFAULT_LIMIT: int = 20
 
@@ -175,20 +178,23 @@ CITY_NAME_SUFFIX: str = '시'
 # search listings 의 단지·재개발 모드가 받는 옵션. 받지 않는 옵션을 준 에러의 힌트에 쓴다 (`_reject_options`)
 MODE_ACCEPTED_OPTIONS: dict[str, str] = {
     '--complex': (
-        '단지 모드는 거래 유형·평형(--pyeong)·동(--dong)·가격·정렬·--limit 만 받습니다. 면적으로 고르려면 '
-        'naver complex <단지> 결과의 pyeongs[] 에서 area_m2 로 평형 ID(pyeong_id)를 찾아 --pyeong 으로 주세요'
+        '단지 모드는 거래 유형·평형(--pyeong-id)·동(--building-dong)·가격·정렬·--limit 만 받습니다. 면적으로 고르려면 '
+        'naver complex <단지> 결과의 pyeongs[] 에서 area_m2 로 평형 ID(pyeong_id)를 찾아 --pyeong-id 로 주세요'
     ),
     '--redevelopment': '재개발 모드는 거래 유형·가격·정렬·--limit 만 받습니다',
 }
-NO_PET_FILTER: str = '네이버에는 반려동물 조건이 없습니다 (직방 --condition 반려동물, 당근 --option 반려동물가능)'
+NO_PET_FILTER: str = '네이버에는 반려동물 조건이 없습니다 (직방 --condition 반려동물, 당근 --condition 반려동물가능)'
 # 없앤 search listings --sort 가까운순 (지역 검색에만 안내한다). 지도 칸 여러 개의 매물을 합쳐 거리로 다시 세운 목록이라 네이버 웹에 없었다
 NEAREST_SORT_HINT: str = (
     '네이버 정렬에는 거리순이 없어 가까운순을 없앴습니다. 가까운 매물은 --radius 를 줄이거나 결과의 distance_km 로 고르세요'
 )
 AREA_IN_M2: str = '네이버 면적은 ㎡ 로 주세요: --area-min·--area-max (1평 = 3.3058㎡)'
 # 지역 매물 검색에 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령의 다른 옵션 값과, 뜻이 같은 다른 소스
-# 표현이다 (직방 --room 오픈형원룸·--condition 즉시입주, 당근 --option 주차가능·--room-count 2개). '2개'·'3개' 는 욕실 수
+# 표현이다 (직방 --room 오픈형원룸·--condition 즉시입주, 당근 --condition 주차가능·--room 2개). '2개'·'3개' 는 욕실 수
 # 값과 겹치지만 거절되는 곳은 --room 이 흔해 방 수로 안내한다. 네이버는 반지하를 따로 두지 않고 지하층(B1)으로 준다
+# 리뷰 오탐 (2026-12-02): 다른 소스의 옛 이름(`--room-count`·`--one-room-shape`)은 어느 소스에도 없는 이름이라 안내하지
+# 않는다. 옛 안내는 값과 상관없이 하나로 나가 틀렸다 (docs/development/output-contract.md "입력 이름 규칙")
+# 당근에 0.12.0 까지 있던 --city·--expand 는 이 명령에서 지금도 맞는 사용법을 알린다 (2026-12-03 사용자 결정)
 LISTING_HINTS: UsageHints = UsageHints(
     by_value={
         **{value: f'--room {value}' for value in ROOM_COUNT_CODE_BY_NAME},
@@ -196,13 +202,13 @@ LISTING_HINTS: UsageHints = UsageHints(
         **{value: f'--direction {value}' for value in DIRECTION_FILTER_CODE_BY_NAME},
         **{value: f'--bathroom {value}' for value in BATHROOM_CODE_BY_NAME},
         **{value: f'--facility {value}' for value in FACILITY_CODE_BY_NAME},
-        **{value: f'--one-room-shape {value}' for value in ONE_ROOM_SHAPE_CODE_BY_NAME},
+        **{value: f'--structure {value}' for value in ONE_ROOM_SHAPE_CODE_BY_NAME},
         **{value: f'--move-in {value}' for value in MOVE_IN_CODE_BY_NAME},
-        **{value: f'--parking {value}' for value in PARKING_CODE_BY_NAME},
+        **{value: f'--complex-parking {value}' for value in PARKING_CODE_BY_NAME},
         '주차가능': '--facility 주차',
         '복층형원룸': '--facility 복층',
-        '오픈형원룸': '--one-room-shape 오픈형',
-        '분리형원룸': '--one-room-shape 분리형',
+        '오픈형원룸': '--structure 오픈형',
+        '분리형원룸': '--structure 분리형',
         '즉시입주': '--move-in 바로입주',
         '반지하': '--floor 지하층',
         '지상': '--floor 1층,저층,중층,고층,탑층',
@@ -224,20 +230,47 @@ LISTING_HINTS: UsageHints = UsageHints(
     by_option={
         '--condition': '--facility (시설) 이나 --move-in (입주) · --direction (방향)',
         '--option': '--facility',
-        '--room-count': '--room 투룸',
-        '--structure': '--one-room-shape 오픈형',
         '--move-in-now': '--move-in 바로입주',
         '--city': "네이버에는 --city 가 없습니다. 지역 이름 앞에 시·구를 붙이세요 (예: '강남구 신사동')",
         '--details': '네이버 목록에는 상세를 붙이지 않습니다. 고른 매물만 jibsa naver listing <id> 로 보세요',
-        '--expand': '주변까지 보려면 --radius 로 반경을 넓히세요 (최대 3km)',
-        '--with-manage-cost': '네이버는 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
+        '--expand': '주변까지 보려면 지역 이름·좌표로 찾을 때 --radius 로 반경을 넓히세요 (최대 3km). --complex·--redevelopment 에는 반경이 없습니다',
+        '--rent-includes-manage-cost': '네이버는 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
         '--deal': '네이버에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 로 찾으세요',
         '--area-pyeong-min': AREA_IN_M2,
         '--area-pyeong-max': AREA_IN_M2,
+        '--supply-area-pyeong-min': AREA_IN_M2,
+        '--supply-area-pyeong-max': AREA_IN_M2,
+        '--contract-area-pyeong-min': AREA_IN_M2,
+        '--contract-area-pyeong-max': AREA_IN_M2,
     },
 )
 # 사용법 오류가 난 명령(command_path)으로 힌트 표를 찾는다 (jibsa.cli.app.run)
 USAGE_HINTS: dict[str, UsageHints] = {'jibsa naver search listings': LISTING_HINTS}
+# 옛 이름으로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint). 없앤 명령은 그룹 경로 뒤에 그 이름을 붙여 찾는다
+CHANGED_USAGE: dict[str, ChangedUsage] = {
+    'jibsa naver trend': ChangedUsage('이 명령은 region-trend 로 이름이 바뀌었습니다 (예: jibsa naver region-trend 역삼동)'),
+    'jibsa naver search redevelopment': ChangedUsage(
+        '이 명령은 redevelopments 로 이름이 바뀌었습니다 (예: jibsa naver search redevelopments 한남동)',
+    ),
+    'jibsa naver complex': ChangedUsage(
+        by_option=renamed_options({'--pyeong': '--pyeong-id', '--dong': '--building-dong'}),
+    ),
+    'jibsa naver real-price': ChangedUsage(
+        by_option={
+            **renamed_options({'--pyeong': '--pyeong-id', '--around-km': '--radius'}),
+            '--pages': '옵션 이름이 바뀌었습니다: --pages → --limit (쪽 수가 아니라 거래 수입니다. 쪽당 10건이라 --pages 2 는 --limit 20)',
+        },
+    ),
+    'jibsa naver market-price': ChangedUsage(by_option=renamed_options({'--pyeong': '--pyeong-id'})),
+    'jibsa naver school': ChangedUsage(by_option=renamed_options({'--complexes': '--assigned-complexes'})),
+    'jibsa naver search listings': ChangedUsage(by_option=renamed_options({
+        '--one-room-shape': '--structure',
+        '--subway-minutes': '--walk-minutes-max',
+        '--parking': '--complex-parking',
+        '--dong': '--building-dong',
+        '--pyeong': '--pyeong-id',
+    })),
+}
 
 
 app.add_typer(search_app, name='search')
@@ -274,15 +307,15 @@ def _redevelopment_number(client: NaverClient, area: str, param_hint: str) -> tu
 
 
 def _split_dongs(values: list[str] | None) -> list[str]:
-    """`--dong 101 --dong 102동` 과 `--dong 101,102동` 을 모두 받는다 (이름 확인은 동 목록 조회 뒤).
+    """`--building-dong 101 --building-dong 102동` 과 `--building-dong 101,102동` 을 모두 받는다 (이름 확인은 동 목록 조회 뒤).
 
-    값 하나가 통째로 비면(`--dong ''`) 막는다. 끝에 쉼표가 붙은 값(`101동,`)은 빈 조각만 건너뛴다.
+    값 하나가 통째로 비면(`--building-dong ''`) 막는다. 끝에 쉼표가 붙은 값(`101동,`)은 빈 조각만 건너뛴다.
     """
     dongs: list[str] = []
     for value in values or []:
         parts = csv_parts(value)
         if not parts:
-            raise typer.BadParameter(f"동 이름이 비었습니다: '{value.strip()}'", param_hint='--dong')
+            raise typer.BadParameter(f"동 이름이 비었습니다: '{value.strip()}'", param_hint='--building-dong')
         dongs += parts
     return list(dict.fromkeys(dongs))
 
@@ -309,7 +342,7 @@ def _reject_options(mode: str, options: dict[str, object]) -> None:
     """모드(--complex·--redevelopment)가 받지 않는 옵션을 주었으면 한꺼번에 알린다. 값이 None 이면 주지 않은 것이다.
 
     힌트에 그 모드가 받는 옵션을 적는다. `--help` 만 알리면 단지 매물을 면적(--area-min)으로 거르려던 에이전트가 평형
-    번호(--pyeong)로 고르는 법을 몰라 다시 틀렸다 (2026-10-24 에이전트 검증: 헬리오시티 84㎡ 매물).
+    번호(--pyeong-id)로 고르는 법을 몰라 다시 틀렸다 (2026-10-24 에이전트 검증: 헬리오시티 84㎡ 매물).
     """
     invalid = [name for name, value in options.items() if value is not None]
     if invalid:
@@ -324,7 +357,7 @@ def _require_location(query: str | None, lat: float | None, lng: float | None) -
     """지역 이름이나 좌표가 있어야 한다. 좌표를 하나만 줬으면 '둘 다 주세요' 가 맞는 안내라 먼저 본다."""
     require_korea(lat, lng)
     if query is None and (lat is None or lng is None):
-        raise typer.BadParameter('지역 이름 또는 --lat/--lng 를 주세요', param_hint='QUERY')
+        raise typer.BadParameter('지역 이름 또는 --lat/--lng 를 주세요', param_hint='query')
 
 
 def _resolve_location(
@@ -339,7 +372,7 @@ def _resolve_location(
 ) -> tuple[NaverRegion, str, list[str]]:
     """검색 위치, 그 종류, 안내. 좌표를 주면 좌표(종류 '좌표')가 이름보다 앞선다.
 
-    반경으로 찾지 않는 명령(trend)은 `radius_search=False` 로 '반경 안만 검색했습니다' 안내를 받지 않는다.
+    반경으로 찾지 않는 명령(region-trend)은 `radius_search=False` 로 '반경 안만 검색했습니다' 안내를 받지 않는다.
     `listing_search` 는 `search listings` 에서만 켠다 (단지 이름 후보에 `--complex` 힌트를 붙인다, `resolve_search_region`).
 
     이름은 네이버 주소 검색 → 자동완성(동 → 역 → 단지)으로 찾는다. 못 찾으면 REGION_NOT_FOUND, 여러 곳이면
@@ -425,7 +458,7 @@ def _area_location(
     *,
     listing_search: bool = False,
 ) -> tuple[NaverRegion, list[str], str | None, dict[str, object]]:
-    """지역 안을 찾는 명령(search listings·complexes·redevelopment)의 검색 위치, 안내, 경계 법정동 코드, 찾은 범위.
+    """지역 안을 찾는 명령(search listings·complexes·redevelopments)의 검색 위치, 안내, 경계 법정동 코드, 찾은 범위.
 
     동·구·군과 구 없는 시 이름이고 반경을 주지 않았으면 그 경계 안 전체를 찾아 법정동 코드를 주고(단위는 코드로 정해진다,
     `boundary_filter`), 아니면 코드가 None 이라 반경 안을 찾는다. 구 있는 시(성남시)는 시 전체로 찾을 수 없어 반경으로 찾고
@@ -506,28 +539,28 @@ def complex_command(
     complex_: Annotated[
         str,
         typer.Argument(
-            metavar='COMPLEX',
+            metavar='complex',
             help='단지 번호 (fin.land.naver.com/complexes/{번호}) 또는 단지 이름 (예: 개포자이). 이름이면 네이버 단지 검색으로 번호를 찾는다',
         )
     ],
     pyeong: Annotated[
         list[str] | None,
-        typer.Option('--pyeong', metavar='<int>', help='평형 번호 (평형 ID, 평수 아님; 결과의 pyeongs[].pyeong_id). 주면 매물 수·호가 범위를 그 평형만으로 센다. 하나만 주면 그 평형의 관리비·시세·최근 3년(없으면 5년) 실거래 요약과 3개월 평균 실거래·평당가도 붙인다 (요청 최대 8회 추가). 반복하거나 쉼표로 구분')
+        typer.Option('--pyeong-id', metavar='<int>', help='평형 번호 (평형 ID, 평수 아님; 결과의 pyeongs[].pyeong_id). 주면 매물 수·호가 범위를 그 평형만으로 센다. 하나만 주면 그 평형의 관리비·시세·최근 3년(없으면 5년) 실거래 요약과 3개월 평균 실거래·평당가도 붙인다 (요청 최대 8회 추가). 반복하거나 쉼표로 구분')
     ] = None,
     dong: Annotated[
         list[str] | None,
-        typer.Option('--dong', help='동 이름 (예: 104 또는 104동). 주면 매물 수·호가 범위를 그 동만으로 센다. 반복하거나 쉼표로 구분')
+        typer.Option('--building-dong', help='동 이름 (예: 104 또는 104동). 주면 매물 수·호가 범위를 그 동만으로 센다. 반복하거나 쉼표로 구분')
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
     """단지 정보·거래유형별 매물 수·호가 범위·평형 목록·평형 묶음(pyeong_groups). 결과의 complex_id 를 search listings --complex·real-price 에 넘긴다.
 
-    예: jibsa naver complex 개포자이 --pyeong 1   # 1번 평형 매물 수·호가·관리비·시세·실거래 요약
+    예: jibsa naver complex 개포자이 --pyeong-id 1   # 1번 평형 매물 수·호가·관리비·시세·실거래 요약
     """
     dong_names = _split_dongs(dong)
-    pyeong_numbers = split_ints(pyeong, '--pyeong')
+    pyeong_numbers = split_ints(pyeong, '--pyeong-id')
     with handle_errors(SOURCE), NaverClient() as client:
-        complex_number, villa, notes = _complex_number(client, complex_, 'COMPLEX')
+        complex_number, villa, notes = _complex_number(client, complex_, 'complex')
         summary = get_complex(client, complex_number, pyeong_numbers=pyeong_numbers, dong_names=dong_names, villa=villa)
         scope: list[str] = []
         if pyeong_numbers:
@@ -643,7 +676,7 @@ def _search_complex_listings(
 ) -> None:
     """단지의 매물 목록 (기본 네이버 랭킹 순). 가격 조건은 네이버 서버 필터로 거른다.
 
-    예: jibsa naver search listings --complex 개포자이 --trade 매매 --dong 104 --price-max 300000 --sort 가격낮은순
+    예: jibsa naver search listings --complex 개포자이 --trade 매매 --building-dong 104 --price-max 300000 --sort 가격낮은순
     """
     dong_names = _split_dongs(dong)
     with handle_errors(SOURCE), NaverClient() as client:
@@ -680,7 +713,7 @@ def _search_redevelopment_listings(
         emit(result, pretty, notes=trade_notes + notes, fields=fields, head={'redevelopment_id': area_number})
 
 
-@search_app.command('redevelopment')
+@search_app.command('redevelopments')
 def redevelopment_command(
     query: Annotated[
         str | None,
@@ -709,7 +742,7 @@ def redevelopment_command(
     네이버는 한 구역을 법정동마다 따로 등록하기도 해 같은 이름이 여러 번 나올 수 있다 (구역 번호 redevelopment_id 로
     구분한다. 반경 결과는 legal_division 도 다르지만 동·구·군·구 없는 시·세종 경계 결과의 legal_division 은 모두 그 경계다).
 
-    예: jibsa naver search redevelopment 한남동
+    예: jibsa naver search redevelopments 한남동
     """
     _require_location(query, lat, lng)
     require_finite('--radius', radius)
@@ -738,7 +771,7 @@ def _trend_district(
     lat: float | None,
     lng: float | None,
 ) -> tuple[str, str | None, list[str]]:
-    """trend 가 추이를 볼 법정동 코드, 그 이름, 안내. 이름·좌표로 지역을 찾고 리·주소·역·좌표는 그 자리의 법정동으로 바꾼다.
+    """region-trend 가 추이를 볼 법정동 코드, 그 이름, 안내. 이름·좌표로 지역을 찾고 리·주소·역·좌표는 그 자리의 법정동으로 바꾼다.
 
     구 있는 시(성남시)는 네이버가 시 코드의 추이를 매물 수·거래 수 모두 0 으로 줘서(2026-11-18 실측) 구 이름을 알리며
     REGION_AMBIGUOUS 로 멈춘다. 이름이 시일 때만 구가 있는지 묻는 요청 1회가 는다.
@@ -753,7 +786,7 @@ def _trend_district(
             total=len(districts),
             hint=(
                 '구가 있는 시는 네이버가 시 전체 추이를 주지 않습니다. 구를 골라 다시 부르세요 '
-                f"(예: jibsa naver trend '{districts[0]}')"
+                f"(예: jibsa naver region-trend '{districts[0]}')"
             ),
         )
     if districts is None:
@@ -790,7 +823,7 @@ def _trend_district(
     return code, division, notes
 
 
-@app.command('trend')
+@app.command('region-trend')
 def trend_command(
     query: Annotated[
         str | None,
@@ -816,8 +849,8 @@ def trend_command(
 
     전국은 지역을 찾지 않고 네이버 홈의 전국(시·도 전체) 추이를 그대로 준다.
 
-    예: jibsa naver trend 역삼동 --trade 전세 --period 3년 --pyeong-range 30
-    예: jibsa naver trend 전국
+    예: jibsa naver region-trend 역삼동 --trade 전세 --period 3년 --pyeong-range 30
+    예: jibsa naver region-trend 전국
     """
     _require_location(query, lat, lng)
     trade = check_choice(trade, SALE_JEONSE_CODE_BY_NAME, '--trade')
@@ -847,25 +880,28 @@ def trend_command(
 
 @app.command('real-price')
 def real_price_command(
-    complex_number: Annotated[int, typer.Argument(min=1, help='단지 번호')],
-    pyeong: Annotated[int, typer.Option('--pyeong', min=1, help='평형 번호 (평형 ID, 평수 아님; complex 결과의 pyeongs[].pyeong_id)')],
+    complex_id: Annotated[int, typer.Argument(min=1, help='단지 번호')],
+    pyeong: Annotated[int, typer.Option('--pyeong-id', min=1, help='평형 번호 (평형 ID, 평수 아님; complex 결과의 pyeongs[].pyeong_id)')],
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세')] = '매매',
-    pages: Annotated[
+    limit: Annotated[
         int | None,
-        typer.Option(min=1, max=MAX_REAL_PRICE_PAGES, help='가져올 페이지 수 (페이지당 10건, 기본 1). --period 와 함께 쓸 수 없다')
+        typer.Option(
+            '--limit', min=1, max=MAX_REAL_PRICE_LIMIT,
+            help=f'최대 거래 수 (기본 {DEFAULT_REAL_PRICE_LIMIT}, 최대 {MAX_REAL_PRICE_LIMIT}. 네이버가 10건씩 줘 10건마다 요청 1회). --period 와 함께 쓸 수 없다',
+        )
     ] = None,
     period: Annotated[
         str | None,
-        typer.Option('--period', help=f"기간: {', '.join(PERIOD_MONTHS_BY_NAME)}. 주면 페이지 대신 그 기간 안 거래를 모두 준다. --pages·--group 과 함께 쓸 수 없다")
+        typer.Option('--period', help=f"기간: {', '.join(PERIOD_MONTHS_BY_NAME)}. 주면 거래 수 대신 그 기간 안 거래를 모두 준다. --limit·--group 과 함께 쓸 수 없다")
     ] = None,
     group: Annotated[
         bool,
-        typer.Option('--group', help='같은 평형 묶음(complex 결과의 pyeong_groups)의 실거래를 함께 준다. 거래마다 평형은 알 수 없다. --period·--around-km 과 함께 쓸 수 없다')
+        typer.Option('--group', help='같은 평형 묶음(complex 결과의 pyeong_groups)의 실거래를 함께 준다. 거래마다 평형은 알 수 없다. --period·--radius 와 함께 쓸 수 없다')
     ] = False,
     around_km: Annotated[
         float | None,
         typer.Option(
-            '--around-km', min=0.1, max=1.0,
+            '--radius', min=0.1, max=1.0,
             help='빌라 단지의 주변 실거래 범위 (km, 단지 중심에서 사방으로). 빼면 네이버 웹 작은 지도 크기(서울에서 남북 약 188m·동서 약 365m, 남쪽일수록 조금 넓다). 아파트 단지에는 쓸 수 없다. --group 과 함께 쓸 수 없다',
         )
     ] = None,
@@ -873,28 +909,28 @@ def real_price_command(
 ) -> None:
     """평형별 실거래가 (국토부 신고 기준, 최근 순). 빌라 단지는 웹 빌라 실거래 탭의 두 칸도 준다: 최근 5년 평당 실거래가(매매·전세)와 주변 실거래(범위 안 10건까지).
 
-    요청은 쪽 수(--group 이면 평형 묶음 조회 1회 더, 거래가 없으면 단지 종류 확인 1~2회 더)이고, 빌라 단지는 평당 실거래가 1회(월세는 없음)·단지 좌표 1회·주변 실거래 1회가 더 든다.
+    요청은 10건마다 1회(--group 이면 평형 묶음 조회 1회 더, 거래가 없으면 단지 종류 확인 1~2회 더)이고, 빌라 단지는 평당 실거래가 1회(월세는 없음)·단지 좌표 1회·주변 실거래 1회가 더 든다.
 
-    예: jibsa naver real-price 12345 --pyeong 2 --trade 전세 --period 3년
-    예: jibsa naver real-price 12345 --pyeong 2 --group --pages 2
-    예: jibsa naver real-price 572549 --pyeong 4 --trade 전세 --around-km 0.5
+    예: jibsa naver real-price 12345 --pyeong-id 2 --trade 전세 --period 3년
+    예: jibsa naver real-price 12345 --pyeong-id 2 --group --limit 20
+    예: jibsa naver real-price 572549 --pyeong-id 4 --trade 전세 --radius 0.5
     """
-    require_finite('--around-km', around_km)
+    require_finite('--radius', around_km)
     trade_types = split_csv([trade], ('매매', '전세', '월세'), '--trade')
     if len(trade_types) != 1:
         raise typer.BadParameter('실거래가는 거래 유형을 하나만 받습니다 (매매, 전세, 월세 중 하나)', param_hint='--trade')
     if period is not None:
         period = check_choice(period, PERIOD_MONTHS_BY_NAME, '--period')
-        if pages is not None:
-            raise typer.BadParameter('--period 와 --pages 는 함께 쓸 수 없습니다. 기간이면 --period 만 주세요', param_hint='--pages')
+        if limit is not None:
+            raise typer.BadParameter('--period 와 --limit 은 함께 쓸 수 없습니다. 기간이면 --period 만 주세요', param_hint='--limit')
         if group:
-            raise typer.BadParameter('--group 과 --period 는 함께 쓸 수 없습니다. 묶음 실거래는 --pages 로 페이지를 넘기세요', param_hint='--group')
+            raise typer.BadParameter('--group 과 --period 는 함께 쓸 수 없습니다. 묶음 실거래는 --limit 으로 거래 수를 정하세요', param_hint='--group')
     if group and around_km is not None:
         # 평형 묶음은 아파트 단지에만 있고 주변 실거래는 빌라 단지에만 있어, 어느 단지에도 함께 쓸 수 없다
-        raise typer.BadParameter('--group 은 아파트 단지, --around-km 은 빌라 단지에만 쓸 수 있어 함께 쓸 수 없습니다. 하나만 주세요', param_hint='--around-km')
+        raise typer.BadParameter('--group 은 아파트 단지에만, --radius 는 빌라 단지에만 쓸 수 있어 함께 쓸 수 없습니다. 하나만 주세요', param_hint='--radius')
     with handle_errors(SOURCE), NaverClient() as client:
         result = get_real_prices(
-            client, complex_number, pyeong, trade_type=trade_types[0], pages=pages or 1, period=period, group=group,
+            client, complex_id, pyeong, trade_type=trade_types[0], limit=limit or DEFAULT_REAL_PRICE_LIMIT, period=period, group=group,
             around_km=around_km,
         )
         emit(result, pretty)
@@ -904,9 +940,9 @@ def real_price_command(
 def market_price_command(
     complex_: Annotated[
         str,
-        typer.Argument(metavar='COMPLEX', help='단지 번호 또는 단지 이름 (예: 개포자이)')
+        typer.Argument(metavar='complex', help='단지 번호 또는 단지 이름 (예: 개포자이)')
     ],
-    pyeong: Annotated[int, typer.Option('--pyeong', min=1, help='평형 번호 (평형 ID, 평수 아님; complex 결과의 pyeongs[].pyeong_id)')],
+    pyeong: Annotated[int, typer.Option('--pyeong-id', min=1, help='평형 번호 (평형 ID, 평수 아님; complex 결과의 pyeongs[].pyeong_id)')],
     period: Annotated[
         str,
         typer.Option('--period', help=f"기간: {', '.join(PERIOD_MONTHS_BY_NAME)}")
@@ -917,11 +953,11 @@ def market_price_command(
 
     시세는 기관 추정값이다. 실제 거래는 real-price 로 본다.
 
-    예: jibsa naver market-price 개포자이 --pyeong 1 --period 3년
+    예: jibsa naver market-price 개포자이 --pyeong-id 1 --period 3년
     """
     period = check_choice(period, PERIOD_MONTHS_BY_NAME, '--period')
     with handle_errors(SOURCE), NaverClient() as client:
-        complex_number, villa, notes = _complex_number(client, complex_, 'COMPLEX')
+        complex_number, villa, notes = _complex_number(client, complex_, 'complex')
         emit(get_market_price_history(client, complex_number, pyeong, period=period, villa=villa), pretty, notes=notes)
 
 
@@ -929,7 +965,7 @@ def market_price_command(
 def redevelopment_detail_command(
     area: Annotated[
         str,
-        typer.Argument(metavar='REDEVELOPMENT', help='재개발 구역 번호(search redevelopment 결과의 redevelopment_id) 또는 이름 (예: 성수전략정비구역제3지구). 같은 이름이 여러 구역이면 후보의 구역 번호를 준다')
+        typer.Argument(metavar='redevelopment', help='재개발 구역 번호(search redevelopments 결과의 redevelopment_id) 또는 이름 (예: 성수전략정비구역제3지구). 같은 이름이 여러 구역이면 후보의 구역 번호를 준다')
     ],
     trade: Annotated[
         list[str] | None,
@@ -946,7 +982,7 @@ def redevelopment_detail_command(
     """
     trade_types = split_csv(trade, TRADE_TYPES, '--trade')
     with handle_errors(SOURCE), NaverClient() as client:
-        area_number, notes = _redevelopment_number(client, area, 'REDEVELOPMENT')
+        area_number, notes = _redevelopment_number(client, area, 'redevelopment')
         detail = get_redevelopment(client, area_number, trade_types=trade_types)
         if trade_types:
             notes.append(f"listing_counts·호가 범위는 {', '.join(trade_types)} 매물만 센 값입니다")
@@ -955,7 +991,7 @@ def redevelopment_detail_command(
 
 @app.command('regions')
 def regions_command(
-    query: Annotated[
+    region: Annotated[
         str | None,
         typer.Argument(help='시·도 (서울, 경기도, 충북) 또는 시·군·구 (강남구, 성남시, 부산시 중구). 생략하면 시·도 전체')
     ] = None,
@@ -963,12 +999,12 @@ def regions_command(
 ) -> None:
     """지역의 바로 아래 지역 목록과 법정동 코드: 시·도 → 시·군·구, 시·군·구 → 읍·면·동 (요청 1~5회: 같은 이름이 첫 쪽을 채우면 다음 쪽 최대 2회 더).
 
-    동네를 하나씩 찾아볼 때 동 이름 목록을 얻는 데 쓴다. 결과의 name 을 search listings·trend 등에 넣는다.
+    동네를 하나씩 찾아볼 때 동 이름 목록을 얻는 데 쓴다. 결과의 name 을 search listings·region-trend 등에 넣는다.
 
     예: jibsa naver regions 강남구
     """
     with handle_errors(SOURCE), NaverClient() as client:
-        result = list_regions(client, query)
+        result = list_regions(client, region)
         emit(result, pretty)
 
 
@@ -976,7 +1012,7 @@ def regions_command(
 def school_command(
     school_code: Annotated[
         str,
-        typer.Argument(metavar='SCHOOL_CODE', help='학교 코드 (complex·listing 결과의 schools[].school_code, 예: B100000747)')
+        typer.Argument(metavar='school_code', help='학교 코드 (complex·listing 결과의 schools[].school_code, 예: B100000747)')
     ],
     complex_: Annotated[
         str | None,
@@ -984,31 +1020,31 @@ def school_command(
     ] = None,
     complexes: Annotated[
         bool,
-        typer.Option('--complexes', help='이 학교에 배정되는 단지 목록(assigned_complexes: 단지 정보·매물 수·호가·배정 동)을 붙인다 (20곳마다 요청 1회 추가)')
+        typer.Option('--assigned-complexes', help='이 학교에 배정되는 단지 목록(assigned_complexes: 단지 정보·매물 수·호가·배정 동)을 붙인다 (20곳마다 요청 1회 추가)')
     ] = False,
     sort: Annotated[
         str | None,
-        typer.Option('--sort', help=f"--complexes 전용 정렬: {', '.join(SCHOOL_COMPLEX_SORT_TYPE_BY_NAME)} (기본 {SCHOOL_COMPLEX_DEFAULT_SORT}, 학교에서 가까운 순)")
+        typer.Option('--sort', help=f"--assigned-complexes 전용 정렬: {', '.join(SCHOOL_COMPLEX_SORT_TYPE_BY_NAME)} (기본 {SCHOOL_COMPLEX_DEFAULT_SORT}, 학교에서 가까운 순)")
     ] = None,
     limit: Annotated[
         int | None,
-        typer.Option('--limit', min=1, max=MAX_SCHOOL_COMPLEX_LIMIT, help=f'--complexes 전용: 최대 단지 수 (기본 {SCHOOL_COMPLEX_DEFAULT_LIMIT})')
+        typer.Option('--limit', min=1, max=MAX_SCHOOL_COMPLEX_LIMIT, help=f'--assigned-complexes 전용: 최대 단지 수 (기본 {SCHOOL_COMPLEX_DEFAULT_LIMIT})')
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
     """초등학교 상세: 학생 수·학급당/교원당 학생 수와 시·구 평균, 운영 구분, 개교일 (학교알리미 공시, 요청 1회).
 
-    --complex 를 주면 요청이 2~3회 더 든다 (이름으로 주면 단지 검색 1회 포함). --complexes 를 주면 20곳마다 1회씩(최대 5회) 더 든다.
-    전화·홈페이지는 주지 않는다. 학교 배정은 교육청 학구도로 확인한다. --complexes 를 주면 이 학교에 배정되는 단지(assigned_complexes)도 본다.
+    --complex 를 주면 요청이 2~3회 더 든다 (이름으로 주면 단지 검색 1회 포함). --assigned-complexes 를 주면 20곳마다 1회씩(최대 5회) 더 든다.
+    전화·홈페이지는 주지 않는다. 학교 배정은 교육청 학구도로 확인한다. --assigned-complexes 를 주면 이 학교에 배정되는 단지(assigned_complexes)도 본다.
 
     예: jibsa naver school B100000747 --complex 개포자이
-    예: jibsa naver school B100000747 --complexes --sort 세대수순
+    예: jibsa naver school B100000747 --assigned-complexes --sort 세대수순
     """
     school_code = school_code.strip()
     if SCHOOL_CODE_PATTERN.fullmatch(school_code) is None:
-        raise typer.BadParameter('학교 코드는 영문·숫자입니다 (예: B100000747)', param_hint='SCHOOL_CODE')
+        raise typer.BadParameter('학교 코드는 영문·숫자입니다 (예: B100000747)', param_hint='school_code')
     if not complexes and (sort is not None or limit is not None):
-        raise typer.BadParameter('--sort·--limit 은 --complexes 와 함께 사용하세요', param_hint='--complexes')
+        raise typer.BadParameter('--sort·--limit 은 --assigned-complexes 와 함께 사용하세요', param_hint='--assigned-complexes')
     sort = check_choice(SCHOOL_COMPLEX_DEFAULT_SORT if sort is None else sort, SCHOOL_COMPLEX_SORT_TYPE_BY_NAME, '--sort')
     with handle_errors(SOURCE), NaverClient() as client:
         notes: list[str] = []
@@ -1032,16 +1068,16 @@ def school_command(
 
 @app.command('listing')
 def listing_command(
-    item_id: Annotated[str, typer.Argument(help='매물 ID (search listings 결과의 id)')],
+    listing_id: Annotated[str, typer.Argument(help='매물 ID (search listings 결과의 id)')],
     pretty: PrettyOption = None,
 ) -> None:
     """매물 상세 (가격·면적·층·방향·입주일·관리비·시설). 사진·상세 설명·문의는 url 의 원 사이트에서."""
     # 단지 번호처럼 붙여 넣은 공백을 떼고 먼저 검사한다. 요청 모델의 pattern 검사에 맡기면 영어 오류가 나온다
-    item_id = item_id.strip()
-    if NUMBER_PATTERN.fullmatch(item_id) is None:
-        raise typer.BadParameter('매물 ID 는 숫자입니다 (search listings 결과의 id)', param_hint='ITEM_ID')
+    listing_id = listing_id.strip()
+    if NUMBER_PATTERN.fullmatch(listing_id) is None:
+        raise typer.BadParameter('매물 ID 는 숫자입니다 (search listings 결과의 id)', param_hint='listing_id')
     with handle_errors(SOURCE), NaverClient() as client:
-        detail = get_listing(client, item_id)
+        detail = get_listing(client, listing_id)
         emit(detail, pretty)
 
 
@@ -1090,9 +1126,9 @@ def _listing_conditions(
     directions = split_csv(direction, tuple(DIRECTION_FILTER_CODE_BY_NAME), '--direction', LISTING_HINTS)
     bathrooms = split_csv(bathroom, tuple(BATHROOM_CODE_BY_NAME), '--bathroom', LISTING_HINTS)
     facilities = split_csv(facility, tuple(FACILITY_CODE_BY_NAME), '--facility', LISTING_HINTS)
-    one_room_shapes = split_csv(one_room_shape, tuple(ONE_ROOM_SHAPE_CODE_BY_NAME), '--one-room-shape', LISTING_HINTS)
+    one_room_shapes = split_csv(one_room_shape, tuple(ONE_ROOM_SHAPE_CODE_BY_NAME), '--structure', LISTING_HINTS)
     move_in_types = split_csv(move_in, tuple(MOVE_IN_CODE_BY_NAME), '--move-in', LISTING_HINTS)
-    parking_types = split_csv(parking, tuple(PARKING_CODE_BY_NAME), '--parking', LISTING_HINTS)
+    parking_types = split_csv(parking, tuple(PARKING_CODE_BY_NAME), '--complex-parking', LISTING_HINTS)
     entrances = split_csv(entrance, tuple(ENTRANCE_CODE_BY_NAME), '--entrance')
     area_basis = check_choice(area_basis, AREA_BASES, '--area-basis')
     if loan is not None:
@@ -1151,10 +1187,10 @@ def search_command(
     complex_: Annotated[str | None, typer.Option('--complex', help='단지 이름 또는 번호. 지역·좌표와 함께 사용할 수 없다')] = None,
     redevelopment: Annotated[
         str | None,
-        typer.Option('--redevelopment', help='재개발 구역 번호(search redevelopment 결과의 redevelopment_id) 또는 이름 (예: 성수전략정비구역제3지구). 그 구역 매물을 찾는다. 같은 이름이 여러 구역이면 후보의 구역 번호를 준다. 지역·좌표·--complex 와 함께 사용할 수 없다')
+        typer.Option('--redevelopment', help='재개발 구역 번호(search redevelopments 결과의 redevelopment_id) 또는 이름 (예: 성수전략정비구역제3지구). 그 구역 매물을 찾는다. 같은 이름이 여러 구역이면 후보의 구역 번호를 준다. 지역·좌표·--complex 와 함께 사용할 수 없다')
     ] = None,
-    pyeong: Annotated[list[str] | None, typer.Option('--pyeong', metavar='<int>', help='--complex 전용: 평형 ID (평수 아님). 반복하거나 쉼표로 구분')] = None,
-    dong: Annotated[list[str] | None, typer.Option('--dong', help='--complex 전용: 동 이름 (104 또는 104동). 반복하거나 쉼표로 구분')] = None,
+    pyeong: Annotated[list[str] | None, typer.Option('--pyeong-id', metavar='<int>', help='--complex 전용: 평형 ID (평수 아님). 반복하거나 쉼표로 구분')] = None,
+    dong: Annotated[list[str] | None, typer.Option('--building-dong', help='--complex 전용: 동 이름 (104 또는 104동). 반복하거나 쉼표로 구분')] = None,
     lat: Annotated[float | None, typer.Option(help='중심 위도')] = None,
     lng: Annotated[float | None, typer.Option(help='중심 경도')] = None,
     property_type: Annotated[
@@ -1206,7 +1242,7 @@ def search_command(
     ] = None,
     one_room_shape: Annotated[
         list[str] | None,
-        typer.Option('--one-room-shape', help=f"원룸 구조: {', '.join(ONE_ROOM_SHAPE_CODE_BY_NAME)}. 반복하거나 쉼표로 구분. 분리형에는 방이 여럿인 매물도 들어가니 원룸만 보려면 --room 원룸 과 함께. 구조를 입력한 매물만 걸려 아파트·오피스텔·단지형 빌라는 모두, 다른 매물도 일부 빠진다")
+        typer.Option('--structure', help=f"원룸 구조: {', '.join(ONE_ROOM_SHAPE_CODE_BY_NAME)}. 반복하거나 쉼표로 구분. 분리형에는 방이 여럿인 매물도 들어가니 원룸만 보려면 --room 원룸 과 함께. 구조를 입력한 매물만 걸려 아파트·오피스텔·단지형 빌라는 모두, 다른 매물도 일부 빠진다")
     ] = None,
     move_in: Annotated[
         list[str] | None,
@@ -1221,7 +1257,7 @@ def search_command(
     household_max: Annotated[int | None, typer.Option(min=0, help='단지 세대수 상한. 단지가 없는 빌라 대부분이 빠진다')] = None,
     parking: Annotated[
         list[str] | None,
-        typer.Option('--parking', help=f"단지 주차: {', '.join(PARKING_CODE_BY_NAME)}. 반복하거나 쉼표로 구분. 여러 개면 모두 해당. 단지가 없는 빌라 대부분이 빠진다")
+        typer.Option('--complex-parking', help=f"단지 주차: {', '.join(PARKING_CODE_BY_NAME)}. 반복하거나 쉼표로 구분. 여러 개면 모두 해당. 단지가 없는 빌라 대부분이 빠진다")
     ] = None,
     entrance: Annotated[
         list[str] | None,
@@ -1231,7 +1267,7 @@ def search_command(
     building_age_max: Annotated[int | None, typer.Option(min=0, help='사용승인 후 지난 햇수 상한 (년). 5 면 5년 이내 건물')] = None,
     subway_minutes: Annotated[
         int | None,
-        typer.Option(min=1, max=25, help='역세권: 지하철역까지 걸어서 이 분 안인 매물만 (분)')
+        typer.Option('--walk-minutes-max', min=1, max=25, help='역세권: 지하철역까지 걸어서 이 분 안인 매물만 (분)')
     ] = None,
     owner_verified: Annotated[bool, typer.Option(help='집주인 확인 매물만')] = False,
     sort: Annotated[
@@ -1275,18 +1311,18 @@ def search_command(
         '--type': property_type, '--manage-cost-min': manage_cost_min, '--manage-cost-max': manage_cost_max,
         '--room': room, '--area-min': area_min, '--area-max': area_max,
         '--floor': floor, '--direction': direction, '--bathroom': bathroom,
-        '--facility': facility, '--one-room-shape': one_room_shape, '--move-in': move_in,
+        '--facility': facility, '--structure': one_room_shape, '--move-in': move_in,
         '--loan': loan, '--household-min': household_min, '--household-max': household_max,
-        '--parking': parking, '--entrance': entrance,
+        '--complex-parking': parking, '--entrance': entrance,
         '--building-age-min': building_age_min, '--building-age-max': building_age_max,
-        '--subway-minutes': subway_minutes,
+        '--walk-minutes-max': subway_minutes,
         '--area-basis': None if area_basis == '전용' else area_basis,
         '--photo-only': photo_only or None,
         '--owner-verified': owner_verified or None,
     }
     if redevelopment is not None:
         _reject_options('--redevelopment', {
-            '지역 이름(QUERY)': query, '--complex': complex_, '--pyeong': pyeong, '--dong': dong, **area_options,
+            '지역 이름(query)': query, '--complex': complex_, '--pyeong-id': pyeong, '--building-dong': dong, **area_options,
         })
         conditions, trade_notes = _trade_conditions(
             trade, deposit_min, deposit_max, rent_min, rent_max, price_min, price_max,
@@ -1296,18 +1332,18 @@ def search_command(
         )
         return
     if complex_ is not None:
-        _reject_options('--complex', {'지역 이름(QUERY)': query, **area_options})
+        _reject_options('--complex', {'지역 이름(query)': query, **area_options})
         conditions, trade_notes = _trade_conditions(
             trade, deposit_min, deposit_max, rent_min, rent_max, price_min, price_max,
         )
         _search_complex_listings(
-            complex_, conditions, trade_notes, pyeong=split_ints(pyeong, '--pyeong'), dong=dong, sort=sort, limit=limit,
+            complex_, conditions, trade_notes, pyeong=split_ints(pyeong, '--pyeong-id'), dong=dong, sort=sort, limit=limit,
             pretty=pretty,
             fields=fields,
         )
         return
     if pyeong is not None or dong is not None:
-        raise typer.BadParameter('--pyeong·--dong은 --complex와 함께 사용하세요', param_hint='--complex')
+        raise typer.BadParameter('--pyeong-id·--building-dong 옵션은 --complex 와 함께 사용하세요', param_hint='--complex')
     _require_location(query, lat, lng)
     require_finite('--radius', radius)
     conditions, trade_notes = _listing_conditions(

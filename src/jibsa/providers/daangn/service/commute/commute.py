@@ -173,7 +173,7 @@ def search_commute(
     all_unknown = reach.unknown_time_count > 0 and not reach.offered
     if reach.unknown_time_count and not all_unknown:
         # 받은 매물을 뺀 것이 아니라 찾을 역을 줄인 것이라 [제외] 가 아니라 [범위] 다 (아래 역 수 안내와 같다)
-        notes.append(note('범위', '지하철 시간을 모르는 역은 --max-minutes 조건을 확인할 수 없어 제외했습니다'))
+        notes.append(note('범위', '지하철 시간을 모르는 역은 --subway-minutes-max 조건을 확인할 수 없어 제외했습니다'))
     if not stations:
         # 당근은 조건에 맞는 매물이 있는 역만 주어(`_reachable_stations`) 0곳은 역이 없다는 뜻이 아니다. 예전에는 '갈 수 있는 역이
         # 없습니다' 라고 해 조건 탓을 역 탓으로 읽게 했다 (2026-11-13 실측: 강남역 --trade 연세 는 0곳, 같은 3분 안에 역 5곳).
@@ -187,13 +187,13 @@ def search_commute(
         nearby = f"회사 역({workplace_label}) 주변은 jibsa daangn search listings --station '{workplace_label}' 으로 보세요"
         if all_unknown:
             message = (
-                f'당근이 준 역 {reach.unknown_time_count}곳 모두 지하철 시간을 몰라 --max-minutes 안인지 확인할 수 없습니다. {nearby}'
+                f'당근이 준 역 {reach.unknown_time_count}곳 모두 지하철 시간을 몰라 --subway-minutes-max 안인지 확인할 수 없습니다. {nearby}'
             )
         elif reach.offered:
             # 상한 밖에는 조건에 맞는 매물이 있는 역이 있다 (지하철 시간을 모르는 역은 세지 않는다)
             message = (
                 f'지하철 {max_minutes}분 안에는 조건에 맞는 매물이 있는 역이 없습니다. '
-                + ('더 먼 역은 --max-minutes 를 늘리고, ' if max_minutes < COMMUTE_SERVER_MAX_MINUTES else '')
+                + ('더 먼 역은 --subway-minutes-max 를 늘리고, ' if max_minutes < COMMUTE_SERVER_MAX_MINUTES else '')
                 + nearby
             )
         else:
@@ -418,7 +418,7 @@ def _reachable_stations(
         feed_notes.append(note(
             '범위',
             f'당근 출퇴근 지도는 지하철 {COMMUTE_SERVER_MAX_MINUTES}분 안 역까지만 줍니다. '
-            f'--max-minutes {max_minutes} 이어도 {COMMUTE_SERVER_MAX_MINUTES}분까지의 역만 찾았습니다',
+            f'--subway-minutes-max {max_minutes} 이어도 {COMMUTE_SERVER_MAX_MINUTES}분까지의 역만 찾았습니다',
         ))
     return _Reachable(
         list(first_routes.values()), feed_notes, unknown_time_count,

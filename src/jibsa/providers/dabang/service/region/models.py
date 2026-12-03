@@ -60,7 +60,7 @@ class DabangScope(BaseModel):
 
 
 class DabangDong(NamedTuple):
-    """동 하나와 그 동 번호. 동 하나를 받는 명령(neighborhood·hot-places·popular-listings·search schools)에 넘긴다."""
+    """동 하나와 그 동 번호. 동 하나를 받는 명령(region-info·region-hot-places·region-popular-listings·search schools)에 넘긴다."""
 
     place: DabangPlace
     # 다방 동 번호 (동네정보 요청의 regionGid)

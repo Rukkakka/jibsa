@@ -30,7 +30,7 @@ class ZigbangRegionEstimatedPrice(BaseModel):
 
     pyeong_range: Annotated[
         str | None,
-        Field(description="평형대 (웹 이름표 그대로: 전체·10평 이하·10평대~50평대·60평대 이상). `--range` 값('10평이하'·'60평대이상')과 빈칸이 다르다. 표에 없는 구분은 직방 글자 그대로")
+        Field(description="평형대 (웹 이름표 그대로: 전체·10평 이하·10평대~50평대·60평대 이상). `--pyeong-range` 값('10평이하'·'60평대이상')과 빈칸이 다르다. 표에 없는 구분은 직방 글자 그대로")
     ]
     estimated_prices: Annotated[
         dict[str, ZigbangEstimatedPrice | None],
@@ -106,7 +106,7 @@ class ZigbangPriceTrend(BaseModel):
 
     pyeong_range: Annotated[
         ZigbangPynAreaType,
-        Field(description="평형대 (--range 값: 전체·10평이하·10평대·20평대·30평대·40평대·50평대·60평대이상). by_pyeong_range[].pyeong_range 의 웹 이름표('10평 이하')와 빈칸이 다르다")
+        Field(description="평형대 (--pyeong-range 값: 전체·10평이하·10평대·20평대·30평대·40평대·50평대·60평대이상). by_pyeong_range[].pyeong_range 의 웹 이름표('10평 이하')와 빈칸이 다르다")
     ]
     lines: Annotated[
         list[ZigbangPriceTrendLine],
@@ -274,7 +274,7 @@ class ZigbangRegionInfoResult(ZigbangLocalModel, Result):
     ]
     price_trend: Annotated[
         ZigbangPriceTrend | None,
-        Field(description='평당가 추이 (--range 평형대). 평당가 추이 조회를 받지 못했거나 직방이 줄 목록을 주지 않았으면 null ([실패])')
+        Field(description='평당가 추이 (--pyeong-range 평형대). 평당가 추이 조회를 받지 못했거나 직방이 줄 목록을 주지 않았으면 null ([실패])')
     ]
     price_movement: Annotated[
         ZigbangPriceMovement | None,

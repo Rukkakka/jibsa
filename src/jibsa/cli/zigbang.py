@@ -17,6 +17,7 @@ from jibsa.cli.common.options import (
     check_choice,
     csv_parts,
     infer_trade_types,
+    renamed_options,
     require_finite,
     require_korea,
     split_csv,
@@ -201,7 +202,10 @@ STAY_SERVICE_NOTE: str = (
 )
 STAY_STRUCTURES: tuple[str, ...] = ('복층', '단층')
 # room·--complex 에 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령의 다른 옵션 값과, 뜻이 같은 다른 소스
-# 표현이다 (당근 --option 반려동물가능·대출가능, --structure 오픈형, --room-count 2개, 네이버 --move-in 바로입주·--facility)
+# 표현이다 (당근 --condition 반려동물가능·대출가능, --structure 오픈형, --room 2개, 네이버 --move-in 바로입주·--facility)
+# 리뷰 오탐 (2026-12-02): room 은 평(--area-pyeong-*)·㎡(--area-*) 를 둘 다 받아 APT_HINTS 의 '면적은 ㎡ 로 주세요' 안내를 두지 않는다.
+# 다방 이름(--supply-area-pyeong-* 등)은 표에 없으면 일반 안내가 그 이름이 있는 다방 명령을 알린다
+# 당근에 0.12.0 까지 있던 --city·--expand 는 이 명령에서 지금도 맞는 사용법을 알린다 (2026-12-03 사용자 결정)
 ROOM_HINTS: UsageHints = UsageHints(
     by_value={
         **{value: f'--room {value}' for value in ROOM_TYPES},
@@ -235,26 +239,31 @@ ROOM_HINTS: UsageHints = UsageHints(
     },
     by_option={
         '--facility': '--option (가전·가구) 이나 --condition (엘리베이터·주차 등)',
-        '--room-count': '--room 투룸',
+        # 리뷰 오탐 (2026-12-03): 값 안내(by_value 의 '오픈형'·'분리형'·'복층')가 먼저라 값마다 맞는 --room 을 권한다. 이 줄은
+        # 값이 표에 없을 때만 쓰인다
         '--structure': '--room 오픈형원룸',
-        '--one-room-shape': '--room 오픈형원룸',
         '--move-in': '--condition 즉시입주',
         '--move-in-now': '--condition 즉시입주',
         '--direction': '--condition 남향 (직방은 남향만 거른다)',
         '--city': "직방에는 --city 가 없습니다. 지역 이름 앞에 구 이름을 붙이세요 (예: '강남구 신사동')",
         '--deal': '직방에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 로 찾으세요',
         '--sort': '직방 room 은 직방 목록 순서(안심추천·안심일반·일반)로만 줍니다. 가까운 매물은 결과의 distance_km 로 고르세요',
-        '--with-manage-cost': '직방은 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
-        '--expand': '주변까지 보려면 --radius 로 반경을 넓히세요 (최대 5km)',
+        '--rent-includes-manage-cost': '직방은 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
+        '--expand': '주변까지 보려면 search listings room 에서 --radius 로 반경을 넓히세요 (최대 5km). 단지 매물(--complex)에는 반경이 없습니다',
     },
 )
 APT_HINTS: UsageHints = UsageHints(
     by_option={
         '--type': '아파트만 찾는 명령이라 -t 없이 부르세요. 원룸·오피스텔·빌라는 jibsa zigbang search listings room',
         '-t': '아파트만 찾는 명령이라 -t 없이 부르세요. 원룸·오피스텔·빌라는 jibsa zigbang search listings room',
-        '--pyeong': '평형은 단지 매물에서 고릅니다: jibsa zigbang search listings --complex <apt-ID> --pyeong <평형 ID>',
+        '--pyeong': '평형은 단지 매물에서 고릅니다: jibsa zigbang search listings --complex <apt-ID> --pyeong-id <평형 ID>',
+        '--pyeong-id': '평형은 단지 매물에서 고릅니다: jibsa zigbang search listings --complex <apt-ID> --pyeong-id <평형 ID>',
         '--area-pyeong-min': '면적은 ㎡ 로 주세요: --area-min (전용) 이나 --supply-area-min (공급), 1평 = 3.3058㎡',
         '--area-pyeong-max': '면적은 ㎡ 로 주세요: --area-max (전용) 이나 --supply-area-max (공급), 1평 = 3.3058㎡',
+        '--supply-area-pyeong-min': '면적은 ㎡ 로 주세요: --area-min (전용) 이나 --supply-area-min (공급), 1평 = 3.3058㎡',
+        '--supply-area-pyeong-max': '면적은 ㎡ 로 주세요: --area-max (전용) 이나 --supply-area-max (공급), 1평 = 3.3058㎡',
+        '--contract-area-pyeong-min': '면적은 ㎡ 로 주세요: --area-min (전용) 이나 --supply-area-min (공급), 1평 = 3.3058㎡',
+        '--contract-area-pyeong-max': '면적은 ㎡ 로 주세요: --area-max (전용) 이나 --supply-area-max (공급), 1평 = 3.3058㎡',
     },
 )
 # 사용법 오류가 난 명령(command_path)으로 힌트 표를 찾는다 (jibsa.cli.app.run)
@@ -266,34 +275,51 @@ USAGE_HINTS: dict[str, UsageHints] = {
 # 없앤 옵션을 준 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint). '-' 로 시작하는 안내를 USAGE_HINTS 에
 # 두면 옵션 줄로 읽혀 '이 명령에서는 이렇게 주세요: --without-random 은 없앴습니다' 가 되고, 표에 없으면 다른 명령에 있다며 room·
 # 다른 소스를 권했다 (2026-11-16 리뷰: apt --radius)
-WITHOUT_RANDOM_REMOVED: ChangedUsage = ChangedUsage(
-    '--without-random 을 없앴습니다. 오피스텔은 늘 직방이 섞지 않은 순서로 받으니 옵션 없이 부르세요',
-    removed_options=frozenset({'--without-random'}),
-)
+WITHOUT_RANDOM_REMOVED: dict[str, str] = {
+    '--without-random': '--without-random 을 없앴습니다. 오피스텔은 늘 직방이 섞지 않은 순서로 받으니 옵션 없이 부르세요',
+}
+# 이름을 바꾼 옵션과 명령 (2026-12-02 입력 이름 통일). 그룹(search listings)은 --complex 단지 매물의 --pyeong 이 오류 경로다
+PYEONG_ID_RENAMED: dict[str, str] = renamed_options({'--pyeong': '--pyeong-id'})
 CHANGED_USAGE: dict[str, ChangedUsage] = {
-    'jibsa zigbang search listings room': WITHOUT_RANDOM_REMOVED,
-    'jibsa zigbang search listings': WITHOUT_RANDOM_REMOVED,
-    'jibsa zigbang search listings apt': ChangedUsage(
-        '--radius 를 없앴습니다. 아파트는 직방 웹처럼 동·구 하나의 매물 목록이라 동·구 이름으로 찾고, 역·학교 이름과 '
-        '--lat/--lng 는 그 위치가 속한 동의 목록을 줍니다. 역 주변 단지는 jibsa zigbang search complexes <역 이름> 으로 찾으세요',
-        removed_options=frozenset({'--radius'}),
+    'jibsa zigbang search listings room': ChangedUsage(by_option=WITHOUT_RANDOM_REMOVED),
+    'jibsa zigbang search listings': ChangedUsage(by_option={**WITHOUT_RANDOM_REMOVED, **PYEONG_ID_RENAMED}),
+    # --sort 는 이 명령의 옛 이름이 아니라 다른 명령 습관이라 이름 바꿈이 아니라 고르는 법을 알린다
+    'jibsa zigbang search complexes': ChangedUsage(by_option={
+        **renamed_options({'--order': '--tab'}),
+        '--sort': '직방 search complexes 는 웹 탭(인기·최근입주·시세급변동·평당가)을 --tab 으로 고릅니다 (예: --tab 평당가)',
+    }),
+    'jibsa zigbang region-info': ChangedUsage(by_option=renamed_options({'--range': '--pyeong-range'})),
+    'jibsa zigbang region-trades': ChangedUsage(
+        '이 명령은 region-real-price 로 이름이 바뀌었습니다 (예: jibsa zigbang region-real-price 송파구)',
     ),
-    'jibsa zigbang search listings stay': ChangedUsage(
-        '--details 를 없앴습니다. 직방 웹은 기간 요금을 로그인해야 보여 줘 기간 비용(period_cost)을 뺐습니다. 그 기간을 예약할 수 '
-        '있는지는 jibsa zigbang listing stay-<ID> --check-in <날짜> --check-out <날짜> 의 available 로 보세요',
-        removed_options=frozenset({'--details'}),
-    ),
-    'jibsa zigbang listing': ChangedUsage(
-        '--pet 을 없앴습니다. 직방 웹은 기간 요금을 로그인해야 보여 줘 반려동물 청소비를 넣던 기간 비용(period_cost)을 뺐습니다. '
-        '날짜를 주면 예약 가능 여부 available 만 붙습니다. 반려동물 가능 매물은 jibsa zigbang search listings stay --pet 으로 찾으세요',
-        removed_options=frozenset({'--pet'}),
-    ),
+    'jibsa zigbang real-price': ChangedUsage(by_option=PYEONG_ID_RENAMED),
+    'jibsa zigbang price-trend': ChangedUsage(by_option=PYEONG_ID_RENAMED),
+    'jibsa zigbang search listings apt': ChangedUsage(by_option={
+        '--radius': (
+            '--radius 를 없앴습니다. 아파트는 직방 웹처럼 동·구 하나의 매물 목록이라 동·구 이름으로 찾고, 역·학교 이름과 '
+            '--lat/--lng 는 그 위치가 속한 동의 목록을 줍니다. 역 주변 단지는 jibsa zigbang search complexes <역 이름> 으로 찾으세요'
+        ),
+        **renamed_options({'--no-new-sale': '--no-presale'}),
+    }),
+    'jibsa zigbang search listings stay': ChangedUsage(by_option={
+        '--details': (
+            '--details 를 없앴습니다. 직방 웹은 기간 요금을 로그인해야 보여 줘 기간 비용(period_cost)을 뺐습니다. 그 기간을 예약할 수 '
+            '있는지는 jibsa zigbang listing stay-<ID> --check-in <날짜> --check-out <날짜> 의 available 로 보세요'
+        ),
+        **renamed_options({'--building': '--type(-t)', '--rooms': '--room'}),
+    }),
+    'jibsa zigbang listing': ChangedUsage(by_option={
+        '--pet': (
+            '--pet 을 없앴습니다. 직방 웹은 기간 요금을 로그인해야 보여 줘 반려동물 청소비를 넣던 기간 비용(period_cost)을 뺐습니다. '
+            '날짜를 주면 예약 가능 여부 available 만 붙습니다. 반려동물 가능 매물은 jibsa zigbang search listings stay --pet 으로 찾으세요'
+        ),
+    }),
 }
 
 app = typer.Typer(
     help=(
         '직방: 매물 찾기(search listings room·apt·store·stay), 지역·단지(search locations, 역·학교·동·구 주변 단지 search complexes, complex, '
-        'search listings --complex, real-price, 단지 직방시세 추이 price-trend), 동·구 지역 화면(지역 정보 region-info, 최근 실거래 region-trades, 단지 랭킹 region-ranking), '
+        'search listings --complex, real-price, 단지 직방시세 추이 price-trend), 동·구 지역 화면(지역 정보 region-info, 최근 실거래 region-real-price, 단지 랭킹 region-ranking), '
         '상세(listing, 아파트 같은 호 묶음 catalog) '
         '(로그인 불필요, 금액은 만원 단위)'
     ),
@@ -346,7 +372,7 @@ ComplexIdArgument = Annotated[
     typer.Argument(help='단지 ID. search locations 결과의 complexes.items[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227)'),
 ]
 
-RegionQueryArgument = Annotated[
+RegionArgument = Annotated[
     str,
     typer.Argument(help='동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다'),
 ]
@@ -456,7 +482,7 @@ def _require_center(query: str | None, lat: float | None, lng: float | None) -> 
     # 좌표를 하나만 줬으면 '지역 이름을 주세요' 보다 '둘 다 주세요' 가 맞는 안내라 먼저 본다
     require_korea(lat, lng)
     if query is None and (lat is None or lng is None):
-        raise typer.BadParameter('지역 이름 또는 --lat/--lng 를 주세요', param_hint='QUERY')
+        raise typer.BadParameter('지역 이름 또는 --lat/--lng 를 주세요', param_hint='query')
 
 
 def _room_conditions(
@@ -606,7 +632,7 @@ def complexes_command(
     order: Annotated[
         str | None,
         typer.Option(
-            '--order',
+            '--tab',
             help=(
                 f"직방 웹 탭: {', '.join(COMPLEX_ORDERS)}. 최근입주·시세급변동은 그 조건에 든 단지만 담는다 (total 도 그 수). "
                 '기본 역·학교는 인기, 동·구는 최근입주 (동·구는 최근입주만 받는다)'
@@ -616,22 +642,22 @@ def complexes_command(
     limit: Annotated[int, typer.Option(min=1, max=MAX_LIST_LIMIT, help=f'받을 단지 수 (최대 {MAX_LIST_LIMIT}곳)')] = 20,
     pretty: PrettyOption = None,
 ) -> None:
-    """역·학교·동·구 주변 아파트 단지를 직방 웹 아파트 지도의 단지 목록(--order 탭) 그대로 준다.
+    """역·학교·동·구 주변 아파트 단지를 직방 웹 아파트 지도의 단지 목록(--tab 탭) 그대로 준다.
 
-    이름 끝이 '역' 이면 역(1.5km 안 '<역> 주변단지'), '학교' 면 학교('<학교> 배정단지'), 그 밖은 동·구다. 목록은 --order
+    이름 끝이 '역' 이면 역(1.5km 안 '<역> 주변단지'), '학교' 면 학교('<학교> 배정단지'), 그 밖은 동·구다. 목록은 --tab
     탭(인기·최근입주·시세급변동·평당가)으로 고르고 가까운 순이 아니다. 최근입주·시세급변동은 순서가 아니라 그 조건에 든 단지만
     담은 목록이라 total 도 그 수이고 그 곳의 전체 단지 수가 아니다. 역·학교는 단지마다 거리(distance_km)가 있으니 가까운
-    단지는 그 값으로 고른다. 동·구는 웹 지역 화면에 최근입주 목록뿐이라 --order 는 최근입주만 받고 거리가 없다. highlight 는
-    웹 단지 카드 둘째 줄이고 --order 마다 뜻이 다르다 (인기는 지역 순위, 최근입주는 입주 시기, 시세급변동은 1주 변동률,
+    단지는 그 값으로 고른다. 동·구는 웹 지역 화면에 최근입주 목록뿐이라 --tab 은 최근입주만 받고 거리가 없다. highlight 는
+    웹 단지 카드 둘째 줄이고 --tab 마다 뜻이 다르다 (인기는 지역 순위, 최근입주는 입주 시기, 시세급변동은 1주 변동률,
     평당가는 평당가). 학교는 결과 맨 끝의 school 에 학교 정보(학생 수·입학생·학급·학비·급식비와 같은 구 평균, 진학 현황)가 붙고 배정단지가
     없어도 나온다. 단지 매물은 결과의 complex_id 로 jibsa zigbang search listings --complex <complex_id>, 단지 정보는
     jibsa zigbang complex <complex_id>.
 
     예: jibsa zigbang search complexes 강남역 --limit 10
-        jibsa zigbang search complexes 해누리중학교 --order 평당가
+        jibsa zigbang search complexes 해누리중학교 --tab 평당가
         jibsa zigbang search complexes 가락동
     """
-    chosen_order = check_choice(order, COMPLEX_ORDERS, '--order') if order is not None else None
+    chosen_order = check_choice(order, COMPLEX_ORDERS, '--tab') if order is not None else None
     with handle_errors(SOURCE), ZigbangClient() as client:
         result = search_place_complexes(client, query, order=chosen_order, limit=limit)
         emit(result, pretty)
@@ -797,7 +823,7 @@ def search_apt_command(
     ] = None,
     no_new_sale: Annotated[
         bool,
-        typer.Option('--no-new-sale', help='신규분양 매물을 빼고 본다 (직방 웹의 "신규 분양 포함" 을 끈 목록)'),
+        typer.Option('--no-presale', help='신규분양 매물을 빼고 본다 (직방 웹의 "신규 분양 포함" 을 끈 목록)'),
     ] = False,
     next_: NextOption = None,
     fields: FieldsOption = None,
@@ -815,9 +841,9 @@ def search_apt_command(
         jibsa zigbang search listings apt 역삼동 --trade 전세 --area-min 59
         jibsa zigbang search listings apt 강남역 --trade 전세
         jibsa zigbang search listings apt 역삼동 --supply-area-min 80 --supply-area-max 110
-        jibsa zigbang search listings apt 파주시 --no-new-sale
+        jibsa zigbang search listings apt 파주시 --no-presale
 
-    --no-new-sale 은 신규분양 매물(listing_kind 신규분양)을 빼고 total 도 그만큼 준다. 단지 매물(--complex)에는 없다.
+    --no-presale 은 신규분양 매물(listing_kind 신규분양)을 빼고 total 도 그만큼 준다. 단지 매물(--complex)에는 없다.
 
     결과에 next 가 있으면 같은 지역·조건에 --next <결과의 next 값> 을 붙여 이어 받는다.
     """
@@ -896,7 +922,7 @@ def search_apt_command(
         emit(result, pretty, notes=trade_notes + notes, next_token=encode_next(result.next_position), fields=fields)
 
 
-def _require_complex_id(complex_id: str, param_hint: str = 'COMPLEX_ID') -> None:
+def _require_complex_id(complex_id: str, param_hint: str = 'complex_id') -> None:
     if COMPLEX_ID_PATTERN.match(complex_id.strip()) is None:
         raise typer.BadParameter(
             f"직방 단지 ID 형식이 아닙니다: '{complex_id}'. jibsa zigbang search locations <단지 이름> 결과의 "
@@ -910,7 +936,7 @@ def complex_command(
     complex_id: ComplexIdArgument,
     pretty: PrettyOption = None,
 ) -> None:
-    """단지 정보와 지금 올라온 매물 수. 아파트는 거래 유형별 매물 수와 평형 목록(search listings --complex --pyeong 값), 평형별 면적·관리비·직방시세, 단지 직방시세·순위·함께 보면 좋은 단지·토지거래허가도 준다.
+    """단지 정보와 지금 올라온 매물 수. 아파트는 거래 유형별 매물 수와 평형 목록(search listings --complex --pyeong-id 값), 평형별 면적·관리비·직방시세, 단지 직방시세·순위·함께 보면 좋은 단지·토지거래허가도 준다.
 
     예: jibsa zigbang complex apt-68579
     """
@@ -930,7 +956,7 @@ def complex_listings_command(
     ] = None,
     pyeong: Annotated[
         list[str] | None,
-        typer.Option('--pyeong', metavar='<int>', help='평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트만. 아파트 매물의 pyeong_id 와 같은 번호). 반복하거나 쉼표로 구분 (OR)')
+        typer.Option('--pyeong-id', metavar='<int>', help='평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트만. 아파트 매물의 pyeong_id 와 같은 번호). 반복하거나 쉼표로 구분 (OR)')
     ] = None,
     limit: Annotated[int | None, typer.Option(min=1, max=MAX_LIST_LIMIT, help='최대 결과 수. 기본 아파트 20, 오피스텔 15')] = None,
     deposit_min: DepositMinOption = None,
@@ -988,7 +1014,7 @@ def complex_listings_command(
         raise typer.BadParameter('--complex를 주거나 room·apt·store·stay 중 하나를 선택하세요', param_hint='--complex')
     # 단지 모드는 위치 인자가 아니라 --complex 옵션으로 받는다
     _require_complex_id(complex_id, param_hint='--complex')
-    pyeong_ids = split_ints(pyeong, '--pyeong')
+    pyeong_ids = split_ints(pyeong, '--pyeong-id')
     if limit is None:
         limit = 15 if complex_id.strip().startswith('officetel-') else 20
     with handle_errors(SOURCE):
@@ -1163,10 +1189,10 @@ def stay_command(
     lng: LngOption = None,
     weekly_rent_min: Annotated[int | None, typer.Option(min=0, help='주당 요금 하한 (만원)')] = None,
     weekly_rent_max: Annotated[int | None, typer.Option(min=0, help='주당 요금 상한 (만원)')] = None,
-    rooms: Annotated[int | None, typer.Option(min=1, max=4, help='방 수. 1~3 은 정확히 그 수, 4 는 4개 이상')] = None,
+    rooms: Annotated[int | None, typer.Option('--room', min=1, max=4, help='방 수. 1~3 은 정확히 그 수, 4 는 4개 이상')] = None,
     building: Annotated[
         list[str] | None,
-        typer.Option('--building', help=f"방 종류: {', '.join(STAY_BUILDING_TYPE_BY_LABEL)}. 반복하거나 쉼표로 구분 (OR)")
+        typer.Option('--type', '-t', help=f"방 종류: {', '.join(STAY_BUILDING_TYPE_BY_LABEL)}. 반복하거나 쉼표로 구분 (OR)")
     ] = None,
     area_min: Annotated[float | None, typer.Option(min=0, help='전용면적 하한 (㎡)')] = None,
     area_max: Annotated[float | None, typer.Option(min=0, help='전용면적 상한 (㎡)')] = None,
@@ -1217,8 +1243,8 @@ def stay_command(
     상세는 결과의 id(stay-123) 로 jibsa zigbang listing <id>. 금액은 주당 임대료+관리비이고, 기간 전체 비용은 직방이 로그인한
     사용자에게만 계산해 줘서 주지 않는다.
 
-    예: jibsa zigbang search listings stay 강남역 --weekly-rent-max 50 --building 오피스텔 --option 세탁기,와이파이
-        jibsa zigbang search listings stay 역삼동 --check-in 2026-11-01 --check-out 2026-11-28 --rooms 1 --sort price
+    예: jibsa zigbang search listings stay 강남역 --weekly-rent-max 50 --type 오피스텔 --option 세탁기,와이파이
+        jibsa zigbang search listings stay 역삼동 --check-in 2026-11-01 --check-out 2026-11-28 --room 1 --sort price
     """
     _require_center(query, lat, lng)
     require_finite('--radius', radius)
@@ -1236,7 +1262,7 @@ def stay_command(
             raise stay_distance_sort_error()
     if structure is not None:
         structure = check_choice(structure, STAY_STRUCTURES, '--structure')
-    buildings = split_csv(building, tuple(STAY_BUILDING_TYPE_BY_LABEL), '--building')
+    buildings = split_csv(building, tuple(STAY_BUILDING_TYPE_BY_LABEL), '--type')
     discounts = split_csv(discount, tuple(STAY_DISCOUNT_TYPE_BY_LABEL), '--discount')
     options = split_csv(option, tuple(STAY_OPTION_BY_LABEL), '--option')
     floors = split_csv(floor, tuple(STAY_FLOOR_TYPE_BY_LABEL), '--floor')
@@ -1342,7 +1368,7 @@ def real_price_command(
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세, 전체 중 하나. 전체는 매매와 전월세를 계약일 최신 순으로 한 목록에 주고, 거래마다 trade_type 이 붙는다')] = '매매',
     pyeong: Annotated[
         int | None,
-        typer.Option('--pyeong', min=1, help='평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트 매물의 pyeong_id 와 같은 번호). 기본 전체 평형')
+        typer.Option('--pyeong-id', min=1, help='평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트 매물의 pyeong_id 와 같은 번호). 기본 전체 평형')
     ] = None,
     # 기본 120건(약 4~5천 토큰)이지만 낮추지 않는다. 에이전트는 대개 가이드의 '처음에는 작게' 를 따라 --limit 을 직접 준다
     # (2026-10-23 에이전트 검증: 당근 실거래를 부른 sonnet 2명 모두 --limit 8 을 줬다. 직방 실거래는 부르지 않았다)
@@ -1352,7 +1378,7 @@ def real_price_command(
     """아파트 단지 실거래가 (국토부 신고 기준, 최근 계약 순, 매매·전세·월세 또는 전체). cancelled: true 는 해제된 거래.
 
     예: jibsa zigbang real-price apt-68579 --trade 매매
-        jibsa zigbang real-price apt-68579 --trade 전세 --pyeong 400085 --limit 10
+        jibsa zigbang real-price apt-68579 --trade 전세 --pyeong-id 400085 --limit 10
         jibsa zigbang real-price apt-68579 --trade 전체 --limit 10
     """
     _require_complex_id(complex_id)
@@ -1381,17 +1407,17 @@ def price_trend_command(
             metavar='<complex_id>',
             help=(
                 f'함께 볼 비교 단지 ID (결과의 comparable_complexes 에 있는 단지만). 반복하거나 쉼표로 구분, 최대 {MAX_COMPARE_DANJIS}곳 '
-                '(웹은 1곳). --pyeong 과 함께 못 쓴다'
+                '(웹은 1곳). 평형 추이(--pyeong-id)와 함께 못 쓴다'
             )
         )
     ] = None,
     pyeong: Annotated[
         int | None,
-        typer.Option('--pyeong', min=1, help='평형 ID (complex 결과의 pyeongs[].pyeong_id). 주면 그 평형의 월별 시세·거래 추이를 준다 (단지 추이 대신)')
+        typer.Option('--pyeong-id', min=1, help='평형 ID (complex 결과의 pyeongs[].pyeong_id). 주면 그 평형의 월별 시세·거래 추이를 준다 (단지 추이 대신)')
     ] = None,
     trade: Annotated[
         str | None,
-        typer.Option('--trade', help=f"평형 추이의 거래 탭: {', '.join(PYEONG_TREND_TRADES)} (기본 {DEFAULT_PYEONG_TREND_TRADE}). --pyeong 과 함께 쓴다")
+        typer.Option('--trade', help=f"평형 추이의 거래 탭: {', '.join(PYEONG_TREND_TRADES)} (기본 {DEFAULT_PYEONG_TREND_TRADE}). 평형 추이(--pyeong-id)와 함께 쓴다")
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
@@ -1403,12 +1429,12 @@ def price_trend_command(
     후보). 요청은 2회 (그래프, 비교 후보). 후보는 덤 조회라 실패하면 comparable_complexes 만 null 이지만, --compare 를 주면 후보를 먼저 받아
     그 안에서만 고르게 해서(웹과 같다) 후보 조회가 실패하면 에러다.
 
-    --pyeong 을 주면 그 평형의 월별 직방시세와 거래(최저·최고가·건수·전달 대비 변화)를 --trade 탭(전체·매매·전월세)으로 보여 준다
+    평형 ID(--pyeong-id)를 주면 그 평형의 월별 직방시세와 거래(최저·최고가·건수·전달 대비 변화)를 --trade 탭(전체·매매·전월세)으로 보여 준다
     (요청 2회: 단지 평형 정보로 평형 확인, 평형 시세 그래프). 거래 점·전세가율은 내지 않는다.
 
     예: jibsa zigbang price-trend apt-38487
         jibsa zigbang price-trend apt-38487 --period 1년 --compare apt-16629
-        jibsa zigbang price-trend apt-38487 --pyeong 161661 --trade 매매
+        jibsa zigbang price-trend apt-38487 --pyeong-id 161661 --trade 매매
     """
     _require_complex_id(complex_id)
     chosen_period = check_choice(period, PRICE_TREND_PERIODS, '--period')
@@ -1423,9 +1449,9 @@ def price_trend_command(
             _require_complex_id(part, param_hint='--compare')
             compare_ids.append(part)
     if pyeong is not None and compare_ids:
-        raise HintedUsageError('--compare 와 --pyeong 은 함께 쓸 수 없습니다', '단지끼리 견주려면 --pyeong 을 빼세요')
+        raise HintedUsageError('함께 쓸 수 없는 옵션입니다: --compare, --pyeong-id', '단지끼리 견주려면 평형 ID 옵션(--pyeong-id)을 빼세요')
     if chosen_trade is not None and pyeong is None:
-        raise HintedUsageError('--trade 는 평형 추이(--pyeong)에만 있습니다', '--trade 는 --pyeong 과 함께 씁니다 (평형 ID 는 complex 결과의 pyeongs[].pyeong_id)')
+        raise HintedUsageError('--trade 는 평형 추이(--pyeong-id)에만 있습니다', '--trade 는 평형 추이(--pyeong-id)와 함께 씁니다 (평형 ID 는 complex 결과의 pyeongs[].pyeong_id)')
     with handle_errors(SOURCE), ZigbangClient() as client:
         if pyeong is not None:
             pyeong_result = get_pyeong_price_trend(
@@ -1448,31 +1474,31 @@ def _sort_help(sorts_by_trade: Mapping[str, Mapping[str, object]]) -> str:
 
 @app.command('region-info')
 def region_info_command(
-    query: RegionQueryArgument,
+    region: RegionArgument,
     price_range: Annotated[
         str,
-        typer.Option('--range', help=f"평당가 추이 그래프의 평형대: {', '.join(PRICE_RANGES)}. 평형대별 시세(by_pyeong_range)는 늘 모든 평형대다")
+        typer.Option('--pyeong-range', help=f"평당가 추이 그래프의 평형대: {', '.join(PRICE_RANGES)}. 평형대별 시세(by_pyeong_range)는 늘 모든 평형대다")
     ] = '전체',
     pretty: PrettyOption = None,
 ) -> None:
     """동·구의 지역 정보 (직방 웹 지역정보 화면): 단지·세대 수, 평형대별 직방시세, 월별 거래량, 평당가 추이, 구는 인구·세대도.
 
     직방시세(estimated_ranges·by_pyeong_range)는 직방이 실거래를 분석한 추정값이고 실거래가가 아니다. 평당가 추이(price_trend)는 웹 그래프처럼 평당가 높은
-    단지 최대 3개와 그 지역 줄이고 --range 로 평형대를 고른다. 요청은 지역 검색과 지역 정보에 거래량·평당가 추이를 더해 동 4회, 구는
+    단지 최대 3개와 그 지역 줄이고 --pyeong-range 로 평형대를 고른다. 요청은 지역 검색과 지역 정보에 거래량·평당가 추이를 더해 동 4회, 구는
     인구·세대까지 6회다. 거래량·평당가 추이·인구·세대는 덤 조회라 하나가 실패하면 그 값만 null 이고 [실패] 로 알린다.
 
     예: jibsa zigbang region-info 송파구
-        jibsa zigbang region-info 가락동 --range 30평대
+        jibsa zigbang region-info 가락동 --pyeong-range 30평대
     """
-    chosen_range = check_choice(price_range, PRICE_RANGES, '--range')
+    chosen_range = check_choice(price_range, PRICE_RANGES, '--pyeong-range')
     with handle_errors(SOURCE), ZigbangClient() as client:
-        result = get_region_info(client, query, price_range=chosen_range)
+        result = get_region_info(client, region, price_range=chosen_range)
         emit(result, pretty)
 
 
-@app.command('region-trades')
+@app.command('region-real-price')
 def region_trades_command(
-    query: RegionQueryArgument,
+    region: RegionArgument,
     trade: Annotated[str, typer.Option('--trade', help=f"{', '.join(LOCAL_TRADES)} 중 하나")] = '매매',
     period: Annotated[str, typer.Option('--period', help=f"등록 기간: {', '.join(TRADE_PERIODS)} (7일 = 웹 최근 일주일)")] = '오늘',
     sort: Annotated[
@@ -1489,20 +1515,20 @@ def region_trades_command(
     오늘이 비고 updated_today 가 false 다. 오늘 등록된 거래가 없으면 --period 로 기간을 넓힌다.
     구 단위 조회는 줄마다 dong 이 있다.
 
-    예: jibsa zigbang region-trades 송파구 --period 7일 --limit 10
-        jibsa zigbang region-trades 가락동 --trade 전세 --sort 가격높은순 --period 30일
+    예: jibsa zigbang region-real-price 송파구 --period 7일 --limit 10
+        jibsa zigbang region-real-price 가락동 --trade 전세 --sort 가격높은순 --period 30일
     """
     chosen_trade = check_choice(trade, LOCAL_TRADES, '--trade')
     chosen_period = check_choice(period, TRADE_PERIODS, '--period')
     # 정렬 이름은 거래마다 달라 서비스가 지역 검색 전에 검사한다
     with handle_errors(SOURCE), ZigbangClient() as client:
-        result = get_region_trades(client, query, trade=chosen_trade, period=chosen_period, sort=sort, limit=limit)
+        result = get_region_trades(client, region, trade=chosen_trade, period=chosen_period, sort=sort, limit=limit)
         emit(result, pretty)
 
 
 @app.command('region-ranking')
 def region_ranking_command(
-    query: RegionQueryArgument,
+    region: RegionArgument,
     trade: Annotated[str, typer.Option('--trade', help=f"{', '.join(LOCAL_TRADES)} 중 하나")] = '매매',
     sort: Annotated[
         str | None,
@@ -1533,13 +1559,13 @@ def region_ranking_command(
     chosen_period = check_choice(period, RANKING_PERIODS, '--period')
     # 순위 기준 이름은 거래마다 달라 서비스가 지역 검색 전에 검사한다
     with handle_errors(SOURCE), ZigbangClient() as client:
-        result = get_region_ranking(client, query, trade=chosen_trade, sort=sort, period=chosen_period, limit=limit)
+        result = get_region_ranking(client, region, trade=chosen_trade, sort=sort, period=chosen_period, limit=limit)
         emit(result, pretty)
 
 
 @app.command('listing')
 def listing_command(
-    item_id: Annotated[
+    listing_id: Annotated[
         str,
         typer.Argument(help="직방 매물 ID. 검색 결과의 id 그대로 (search 는 숫자, store 는 'store-123', stay 는 'stay-123', 아파트 제휴 매물은 'coalition-123')")
     ],
@@ -1561,7 +1587,7 @@ def listing_command(
     if (check_in is None) != (check_out is None):
         raise typer.BadParameter('--check-in 과 --check-out 은 함께 주세요', param_hint='--check-in')
     with handle_errors(SOURCE), ZigbangClient() as client:
-        result = get_any_listing(client, item_id, check_in=check_in, check_out=check_out)
+        result = get_any_listing(client, listing_id, check_in=check_in, check_out=check_out)
         emit(result, pretty)
 
 

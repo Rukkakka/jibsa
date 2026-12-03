@@ -13,7 +13,7 @@ from typing import Annotated
 
 
 class NaverMarketPricePoint(BaseModel):
-    """한 기준일의 기관 시세 (만원). (`naver complex --pyeong` 의 `estimated_prices` 원소와 같은 모양)"""
+    """한 기준일의 기관 시세 (만원). (`naver complex --pyeong-id` 의 `estimated_prices` 원소와 같은 모양)"""
 
     model_config = ConfigDict(
         extra='forbid',

@@ -68,7 +68,7 @@ class ZigbangPyeong(BaseModel):
 
     pyeong_id: Annotated[
         int,
-        Field(description='평형 ID (zigbang search listings --complex --pyeong 에 넘긴다)')
+        Field(description='평형 ID (zigbang search listings --complex --pyeong-id 에 넘긴다)')
     ]
     name: Annotated[
         str | None,

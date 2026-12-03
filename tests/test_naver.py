@@ -206,12 +206,54 @@ def test_officetel_pyeong_supply_equal_to_contract_is_unknown() -> None:
 def test_real_prices_in_manwon() -> None:
     requests: list[httpx.Request] = []
     with make_client(requests) as client:
-        result = get_real_prices(client, 100001, 1, pages=3)
+        result = get_real_prices(client, 100001, 1, limit=30)
     first = result.items[0]
     assert (first.trade_date, first.price_manwon) == ('2026-01-10', 145000)
     # v2 는 페이지가 0부터고, 다음 페이지가 없다고 하면(hasNextPage false) 더 묻지 않는다
     [request] = requests
     assert (request.url.params['page'], request.url.params['size']) == ('0', '10')
+
+
+def test_real_prices_limit_cuts_the_last_page_and_keeps_total_before_cut() -> None:
+    # 쪽 단위(10건)로 받아 limit 을 넘으면 앞 limit 건만 남기고, 서버가 더 없다고 했으면 total 은 자르기 전 받은 수다
+    row = load('complex_pyeong_real_price_v2')['result']['list'][0]
+    pages = [_ok({'list': [row] * 10, 'hasNextPage': True}), _ok({'list': [row] * 10, 'hasNextPage': False})]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=pages[int(request.url.params['page'])])
+
+    client = NaverClient()
+    client.__dict__['_client'] = httpx.Client(base_url=client.base_url, transport=httpx.MockTransport(handler))
+    with client:
+        cut = get_real_prices(client, 100001, 1, limit=15)
+        whole = get_real_prices(client, 100001, 1, limit=20)
+    assert (len(cut.items), cut.total, cut.limit, cut.has_more) == (15, 20, 15, True)
+    assert any(text.startswith('[일부]') and '15건' in text for text in cut.notes)
+    assert (len(whole.items), whole.total, whole.has_more) == (20, 20, False)
+
+
+def test_real_prices_limit_notes_unread_dates_only_of_kept_trades() -> None:
+    # limit 으로 잘린 거래의 못 읽은 계약일은 결과에 없으니 [참고] 건수에 세지 않는다 (남은 거래 2건 + 잘린 거래 5건 → 2건)
+    from jibsa.core.result import with_notes
+
+    row = load('complex_pyeong_real_price_v2')['result']['list'][0]
+    bad = {**row, 'tradeDate': '201005'}
+    pages = [
+        _ok({'list': [bad] * 2 + [row] * 8, 'hasNextPage': True}),
+        _ok({'list': [row] * 5 + [bad] * 5, 'hasNextPage': False}),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=pages[int(request.url.params['page'])])
+
+    client = NaverClient()
+    client.__dict__['_client'] = httpx.Client(base_url=client.base_url, transport=httpx.MockTransport(handler))
+    with client:
+        result = with_notes('naver')(get_real_prices)(client, 100001, 1, limit=15)
+    assert len(result.items) == 15
+    assert [text for text in result.notes if '계약일' in text and '읽지 못해' in text] == [
+        "[참고] 네이버가 준 계약일 2건을 읽지 못해 null 로 냈습니다 (예: '201005'). 사이트 화면에서 확인하세요",
+    ]
 
 
 def test_get_listing_monthly_rent_uses_warranty_and_rent_amount() -> None:
@@ -913,7 +955,7 @@ def test_district_trend_partial_failure_and_total_failure() -> None:
 
 def test_coordinate_lookup_failure_is_upstream_error_not_missing_dong() -> None:
     # 이 엔드포인트의 실패 봉투는 실측으로 재현되지 않아(잘못된 좌표는 HTTP 400) 가짜 응답으로 확인한다.
-    # 실패를 '법정동 없음' 으로 보면 trend 가 REGION_NOT_FOUND 로 멀쩡한 검색어를 바꾸게 한다
+    # 실패를 '법정동 없음' 으로 보면 region-trend 가 REGION_NOT_FOUND 로 멀쩡한 검색어를 바꾸게 한다
     def client_returning(body: dict) -> NaverClient:
         client = NaverClient()
         client.__dict__['_client'] = httpx.Client(
@@ -1681,7 +1723,7 @@ def test_scan_pages_counts_pages_without_ids_or_with_only_empty_items() -> None:
 def test_real_price_around_km_is_rejected_for_apartment_complex() -> None:
     requests: list[httpx.Request] = []
     with make_client(requests) as client, pytest.raises(JibsaError) as exc:
-        get_real_prices(client, 100001, 1, pages=3, around_km=0.5)
+        get_real_prices(client, 100001, 1, limit=30, around_km=0.5)
     # 아파트 첫 쪽으로 단지 종류가 정해진 직후 막아 더 받지 않는다. 옵션을 빼면 성공한다
     assert exc.value.code == 'INVALID_ARGUMENT' and exc.value.hint == '옵션을 빼고 다시 부르세요'
     assert len(requests) == 1
@@ -1697,8 +1739,38 @@ def test_real_price_group_rejects_period(capsys: pytest.CaptureFixture[str], mon
         raise AssertionError('입력 오류 검증에서 HTTP 요청을 보내면 안 됩니다')
 
     monkeypatch.setattr(httpx.Client, 'send', unexpected_request)
-    assert run(['naver', 'real-price', '100001', '--pyeong', '1', '--group', '--period', '1년']) == 2
+    assert run(['naver', 'real-price', '100001', '--pyeong-id', '1', '--group', '--period', '1년']) == 2
     assert json.loads(capsys.readouterr().err)['error']['code'] == 'INVALID_ARGUMENT'
+
+
+@pytest.mark.parametrize('argv,new_name', [
+    (['naver', 'trend', '역삼동'], 'region-trend'),
+    (['naver', 'search', 'redevelopment', '한남동'], 'redevelopments'),
+    (['naver', 'complex', '개포자이', '--pyeong', '1'], '--pyeong-id'),
+    (['naver', 'complex', '개포자이', '--dong', '104'], '--building-dong'),
+    (['naver', 'real-price', '100001', '--pyeong', '1'], '--pyeong-id'),
+    (['naver', 'real-price', '100001', '--pyeong-id', '1', '--around-km', '0.5'], '--radius'),
+    (['naver', 'real-price', '100001', '--pyeong-id', '1', '--pages', '2'], '--limit'),
+    (['naver', 'market-price', '개포자이', '--pyeong', '1'], '--pyeong-id'),
+    (['naver', 'school', 'B100000747', '--complexes'], '--assigned-complexes'),
+    (['naver', 'search', 'listings', '역삼동', '--one-room-shape', '오픈형'], '--structure'),
+    (['naver', 'search', 'listings', '역삼동', '--subway-minutes', '5'], '--walk-minutes-max'),
+    (['naver', 'search', 'listings', '역삼동', '--parking', '가능'], '--complex-parking'),
+    (['naver', 'search', 'listings', '--complex', '1', '--dong', '104'], '--building-dong'),
+    (['naver', 'search', 'listings', '--complex', '1', '--pyeong', '1'], '--pyeong-id'),
+])
+def test_renamed_naver_inputs_hint_new_name(
+    argv: list[str], new_name: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_request(*args, **kwargs) -> None:
+        raise AssertionError('입력 오류 검증에서 HTTP 요청을 보내면 안 됩니다')
+
+    monkeypatch.setattr(httpx.Client, 'send', unexpected_request)
+    assert run(argv) == 2
+    error = json.loads(capsys.readouterr().err)['error']
+    assert error['code'] == 'INVALID_ARGUMENT'
+    assert new_name in error['hint']
+    assert '없앴습니다' not in error['hint']
 
 
 # --- 호가 짝·기간 --------------------------------------------------------------

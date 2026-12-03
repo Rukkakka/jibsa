@@ -1,4 +1,4 @@
-"""직방 service 지역 화면 상수: 거래 유형·기간·정렬 이름표, 지역 해석 안내 문구, 지역 정보 평형대·인구 기준 (region-info·region-trades·region-ranking)."""
+"""직방 service 지역 화면 상수: 거래 유형·기간·정렬 이름표, 지역 해석 안내 문구, 지역 정보 평형대·인구 기준 (region-info·region-real-price·region-ranking)."""
 
 import re
 
@@ -32,9 +32,9 @@ LOCAL_SIDO_MESSAGE: str = '시·도 이름이라 조회할 수 없습니다 (동
 LOCAL_SIDO_HINT: str = "구나 동 이름을 주세요 (예: '송파구', '가락동')"
 # 지역 해석의 일반 hint 는 역 이름으로 다시 찾으라고 하지만 이 명령들은 역·학교·단지 이름을 받지 않는다
 LOCAL_NOT_FOUND_HINT: str = "동·구 이름을 주세요 (예: '송파구', '가락동'). 역·학교·단지 이름은 받지 않습니다"
-# region-info·region-trades·region-ranking 이 같이 쓴다 (세 명령 모두 직방 웹 지역 화면의 값이다)
+# region-info·region-real-price·region-ranking 이 같이 쓴다 (세 명령 모두 직방 웹 지역 화면의 값이다)
 LOCAL_RI_CHECK: str = '직방 지역 화면은 읍·면 단위입니다'
-# 평당 추이 그래프의 평형대 탭 (`--range`). 직방 서버의 pynAreaType 값 그대로다 (2026-11-22 실측: 모두 200)
+# 평당 추이 그래프의 평형대 탭 (`--pyeong-range`). 직방 서버의 pynAreaType 값 그대로다 (2026-11-22 실측: 모두 200)
 PRICE_RANGES: tuple[ZigbangPynAreaType, ...] = (
     '전체', '10평이하', '10평대', '20평대', '30평대', '40평대', '50평대', '60평대이상',
 )

@@ -1,4 +1,4 @@
-"""재개발 구역 목록 (search redevelopment)."""
+"""재개발 구역 목록 (search redevelopments)."""
 
 from jibsa.core.address import normalize_address
 from jibsa.core.geo import haversine_km

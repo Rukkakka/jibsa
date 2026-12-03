@@ -190,7 +190,7 @@ def get_price_trend(
     notes: list[str] = []
     chosen = f'{choice.pyeong}평' if choice.pyeong is not None else f'{choice.area_group}㎡'
     if pyeong is None and area_group is None:
-        option = '--pyeong (complex 의 pyeongs[].pyeong)' if choice.pyeong is not None else '--area (complex 의 pyeongs[].area_group)'
+        option = '--pyeong (complex 의 pyeongs[].pyeong)' if choice.pyeong is not None else '--area-group (complex 의 pyeongs[].area_group)'
         # 단지 전체를 물었는데 웹 기본값으로 평형 하나만 본 것이라 [범위] 다 (search listings --university 의 기본 종류와 같다)
         notes.append(note('범위', f'평형을 정하지 않아 당근 웹처럼 대표 평형({chosen})으로 봅니다. 다른 평형은 {option} 으로 주세요'))
     summary = None

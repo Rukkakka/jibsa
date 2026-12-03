@@ -1,4 +1,4 @@
-"""직방 service 지역 화면 공통: 동·구 해석, 결과 머리(`region`), 거래 유형·정렬 이름 찾기 (region-info·region-trades·region-ranking). 해당 없는 키를 빼는 결과·줄 기반 모델은 local.models 에 있다."""
+"""직방 service 지역 화면 공통: 동·구 해석, 결과 머리(`region`), 거래 유형·정렬 이름 찾기 (region-info·region-real-price·region-ranking). 해당 없는 키를 빼는 결과·줄 기반 모델은 local.models 에 있다."""
 
 from jibsa.core.errors import JibsaError
 from jibsa.core.korean import full_legal_division_code

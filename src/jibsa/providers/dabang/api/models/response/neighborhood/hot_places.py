@@ -1,4 +1,4 @@
-"""응답 모델: 동 안 핫플레이스 (hot-places)."""
+"""응답 모델: 동 안 핫플레이스 (region-hot-places)."""
 from pydantic import Field
 
 from jibsa.providers.dabang.api.models.response.common import (

@@ -132,7 +132,7 @@ def get_real_prices(
         raise JibsaError(
             code='INVALID_ARGUMENT',
             message='직방 실거래가는 아파트 단지만 있습니다',
-            hint='아파트 단지 ID(apt-…)를 주세요. 오피스텔 시세는 naver real-price 나 daangn real-price --item 으로 보세요',
+            hint='아파트 단지 ID(apt-…)를 주세요. 오피스텔 시세는 naver real-price 나 daangn real-price --listing 으로 보세요',
         )
     deal_type = REAL_PRICE_DEAL_TYPE_BY_TRADE[trade_type]
     all_types = trade_type == '전체'
@@ -168,7 +168,7 @@ def get_real_prices(
                 raise JibsaError(
                     code='INVALID_ARGUMENT',
                     message=f'{complex_id} 단지에 없는 평형 ID 입니다: {pyeong_id}',
-                    hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong 에 주세요',
+                    hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong-id 에 주세요',
                 )
         page += 1
         has_next = response.has_next

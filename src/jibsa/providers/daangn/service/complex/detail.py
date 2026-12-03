@@ -125,8 +125,8 @@ def complex_pyeongs(complex_type: str | None, danji: DaangnProptierDanjiModel) -
     """단지 평형 목록. 당근 웹처럼 아파트형 단지는 공급 평 묶음으로, 그 밖은 전용면적 묶음으로 묶는다 (utils `n()`).
 
     공급 평 묶음의 평형은 같은 타입 코드(ptpCd)가 든 전용면적 묶음도 함께 적는다 (어느 전용면적 묶음의 평형인지 보이게).
-    `--area` 는 아파트형이 아닌 단지만 받아(`choose_pyeong`) 아파트형은 `pyeong` 으로 고른다 (2026-11-12 실측: 헬리오시티
-    real-price·price-trend --area 84 는 INVALID_ARGUMENT). 예전에는 늘 전용면적 묶음이라 헬리오시티 84㎡ 묶음에 32평·33평이
+    `--area-group` 은 아파트형이 아닌 단지만 받아(`choose_pyeong`) 아파트형은 `pyeong` 으로 고른다 (2026-11-12 실측: 헬리오시티
+    real-price·price-trend --area-group 84 는 INVALID_ARGUMENT). 예전에는 늘 전용면적 묶음이라 헬리오시티 84㎡ 묶음에 32평·33평이
     섞였다 (#215, 2026-11-12 실측).
     """
     exclusive_by_code = {

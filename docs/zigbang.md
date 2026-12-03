@@ -19,9 +19,9 @@
 | `real-price` | 아파트 실거래가 | 아파트 단지 ID | — |
 | `listing` | 매물 하나 상세 | 매물 ID | — |
 | `catalog` | 아파트 같은 호 묶음의 매물 전부와 매물마다의 가격·상세 | 묶음 ID (`catalog_id`) | `listing` |
-| `price-trend` | 아파트 단지·평형의 월별 직방시세 추이 | 아파트 단지 ID (평형은 `--pyeong`) | — |
-| `region-info` | 동·구 지역 정보 (단지·세대 수, 평형대별 직방시세, 거래량, 평당가 추이, 구는 인구·세대) | 동·구 이름 | `region-trades`, `region-ranking`, `search complexes` |
-| `region-trades` | 동·구의 최근 등록 실거래 | 동·구 이름 | `complex`, `real-price` |
+| `price-trend` | 아파트 단지·평형의 월별 직방시세 추이 | 아파트 단지 ID (평형은 `--pyeong-id`) | — |
+| `region-info` | 동·구 지역 정보 (단지·세대 수, 평형대별 직방시세, 거래량, 평당가 추이, 구는 인구·세대) | 동·구 이름 | `region-real-price`, `region-ranking`, `search complexes` |
+| `region-real-price` | 동·구의 최근 등록 실거래 | 동·구 이름 | `complex`, `real-price` |
 | `region-ranking` | 동·구의 단지 랭킹 (거래량·상승률·하락률·시세·평당가·인기·전세가율) | 동·구 이름 | `complex`, `search listings --complex` |
 
 ### 보통 이렇게 이어서 쓴다
@@ -32,8 +32,8 @@
                             └→ real-price (아파트)
 역·학교·동 단지    search complexes → complex / search listings --complex → listing
 아파트 묶음 가격   search listings apt / --complex (mixed_prices: true) → catalog
-동·구 시세·실거래  region-info / region-trades / region-ranking → complex / real-price
-단지 시세 추이     complex → price-trend (아파트, 평형은 --pyeong)
+동·구 시세·실거래  region-info / region-real-price / region-ranking → complex / real-price
+단지 시세 추이     complex → price-trend (아파트, 평형은 --pyeong-id)
 ```
 
 ## 옵션 읽는 법
@@ -162,14 +162,14 @@ jibsa zigbang search listings room 역삼동 -t 원룸 --trade 월세 --deposit-
 | `--area-max` | 전용면적 상한 (㎡). 직방이 받지 않아 받은 뒤 거른다 범위: 0~제한 없음. | 미지정 |
 | `--supply-area-min` | 공급면적 하한 (㎡). 직방 서버에서 거른다 범위: 0~제한 없음. | 미지정 |
 | `--supply-area-max` | 공급면적 상한 (㎡). 직방 서버에서 거른다 범위: 0~제한 없음. | 미지정 |
-| `--no-new-sale` | 신규분양 매물을 빼고 본다 (직방 웹의 '신규 분양 포함' 을 끈 목록) | 꺼짐 |
+| `--no-presale` | 신규분양 매물을 빼고 본다 (직방 웹의 '신규 분양 포함' 을 끈 목록) | 꺼짐 |
 | `--next` | 앞 결과의 `next` 값. 지역·조건을 그대로 두고 주면 받은 매물 다음부터 이어 받는다 (`--limit`·`--fields` 는 바꿀 수 있다) | 미지정 |
 
 **사용 예시**
 
 ```bash
 jibsa zigbang search listings apt 역삼동 --trade 전세 --limit 20
-jibsa zigbang search listings apt 파주시 --no-new-sale
+jibsa zigbang search listings apt 파주시 --no-presale
 jibsa zigbang search listings apt 역삼동 --trade 전세 --limit 20 --next <앞 결과의 next>
 ```
 
@@ -183,7 +183,7 @@ jibsa zigbang search listings apt 역삼동 --trade 전세 --limit 20 --next <�
 
 `listing_kind` 는 `id` 매물이 어떤 종류인지 알린다. `신규분양`(분양 매물, 가격은 분양가)·`집주인`(집주인이 내놓은 매물)·`중개사`(중개사무소가 등록한 매물) 중 하나이고, 처음 보는 종류는 직방 코드 그대로, 직방이 주지 않거나 `id` 매물의 종류를 알 수 없으면(묶인 매물 ID 목록에 빈 항목이 섞여 와서 맨 앞 매물을 알 수 없을 때 포함) `null` 이다. `--fields` 로 필드를 골라도 늘 나온다. 아파트 매물에만 있는 키라 원룸·빌라·오피스텔·상가·단기임대 출력에는 없다. `coalition-` ID 줄에는 집주인이 내놓은 매물과 신규분양 매물이 함께 있어 `listing_kind` 로 가른다. 신규분양 줄은 `floor` 가 `null` 이다.
 
-줄마다 `pyeong_id`(평형 ID)와 `pyeong_name`(평 기준 평형 이름, 예: `34A`)이 있고, 직방이 주지 않으면 `null` 이다. `pyeong_id` 는 `complex` 의 `pyeongs[].pyeong_id` 와 같은 번호라 같은 단지의 그 평형 매물은 `search listings --complex <단지> --pyeong <pyeong_id>`, 실거래는 `real-price <단지> --pyeong <pyeong_id>` 에 그대로 넘긴다 (평수가 아니다).
+줄마다 `pyeong_id`(평형 ID)와 `pyeong_name`(평 기준 평형 이름, 예: `34A`)이 있고, 직방이 주지 않으면 `null` 이다. `pyeong_id` 는 `complex` 의 `pyeongs[].pyeong_id` 와 같은 번호라 같은 단지의 그 평형 매물은 `search listings --complex <단지> --pyeong-id <pyeong_id>`, 실거래는 `real-price <단지> --pyeong-id <pyeong_id>` 에 그대로 넘긴다 (평수가 아니다).
 
 **오류와 대응**
 
@@ -191,7 +191,7 @@ jibsa zigbang search listings apt 역삼동 --trade 전세 --limit 20 --next <�
 
 **주의사항**
 
-동·구 이름이면 그 동·구 하나의 직방 지역 목록을 직방 순서 그대로 준다 (빠짐 없음, `total` 은 그 목록의 수, 거리 없음). 직방 웹 기본 화면(신규 분양 포함)처럼 지역 목록 맨 앞에 신규분양 매물이 섞여 올 수 있고, 이 매물도 `total`·`--limit`·`--next` 자리에 센다. 신규분양을 빼고 보려면 `--no-new-sale` 을 준다: 신규분양 매물(`listing_kind: "신규분양"`)이 빠지고 `total` 도 그만큼 줄며, 이어 받을 때(`--next`)도 같은 옵션을 줘야 한다 (다르면 `INVALID_ARGUMENT`). 동·구 지역 목록에만 있는 옵션이라 단지 매물(`search listings --complex`)에는 없다 (직방 단지 목록이 이 값을 무시한다). 역·학교 이름(동·구가 아닌 이름)이나 좌표를 주면 직방 웹 아파트 지도의 '○○동 주변 매물보기' 처럼 그 위치가 속한 동의 목록을 준다 (강남역 → 역삼동). 그 위치에서 가까운 순이 아니고 이웃 동은 빠지며, 어느 동을 찾았는지 `notes` 의 `[범위]` 로 알린다. 역 주변 단지와 학교 배정단지는 [`search complexes`](#11-search-complexes--역학교동구-주변-아파트-단지)로 보라고 `notes` 가 알린다. 학교는 그 명령이 찾는 학교(학교 코드가 있고 `NL_` 로 시작하지 않으며 학교 ID 가 양수인 학교, 곧 직방 웹이 배정단지 목록을 보여 주는 학교)에만 권하고, 목록이 없는 학교는 그 명령이 `INVALID_ARGUMENT` 라 권하지 않는다. 권하는 검색어는 `영등포구 양평역` 처럼 사용자가 앞에 붙인 구·동 낱말을 그대로 살려, 권한 명령을 그대로 불러도 같은 곳을 찾는다. 리(양근리)는 직방 지역 목록이 받지 않아 상위 읍·면(양평읍) 전체를 찾고 `notes` 로 알리니 결과의 `address` 로 위치를 확인한다. 같은 이름의 동이 따로 있으면(당산동) 그 동만 찾고 빠진 `○가` 동을 `notes` 로 알린다. 직방 지역 목록은 그 동 단지를 먼저 주고 이웃 동 단지를 이어서 주며, `total` 도 이웃 동까지 센 수다. 아파트가 없는 작은 동은 처음부터 이웃 동 단지다 (2026-10-10 실측: 문래동1가 목록은 모두 대림동·영등포동 단지. 2026-11-11 실측: 대치동 전세 `total` 391 에 대치동 매물은 1·2쪽의 52건, 3쪽부터 이웃 동만). 이웃 동이 대부분인 쪽이면 `notes` 가 이어 받아도 그 동 매물이 거의 없다고 알린다. 동 이름으로 찾았는데 다른 동 단지가 섞이면 몇 건이 어느 동인지 `notes` 로 알리니 결과의 `address` 로 동을 확인한다 (구 단위 검색은 알리지 않는다).
+동·구 이름이면 그 동·구 하나의 직방 지역 목록을 직방 순서 그대로 준다 (빠짐 없음, `total` 은 그 목록의 수, 거리 없음). 직방 웹 기본 화면(신규 분양 포함)처럼 지역 목록 맨 앞에 신규분양 매물이 섞여 올 수 있고, 이 매물도 `total`·`--limit`·`--next` 자리에 센다. 신규분양을 빼고 보려면 `--no-presale` 을 준다: 신규분양 매물(`listing_kind: "신규분양"`)이 빠지고 `total` 도 그만큼 줄며, 이어 받을 때(`--next`)도 같은 옵션을 줘야 한다 (다르면 `INVALID_ARGUMENT`). 동·구 지역 목록에만 있는 옵션이라 단지 매물(`search listings --complex`)에는 없다 (직방 단지 목록이 이 값을 무시한다). 역·학교 이름(동·구가 아닌 이름)이나 좌표를 주면 직방 웹 아파트 지도의 '○○동 주변 매물보기' 처럼 그 위치가 속한 동의 목록을 준다 (강남역 → 역삼동). 그 위치에서 가까운 순이 아니고 이웃 동은 빠지며, 어느 동을 찾았는지 `notes` 의 `[범위]` 로 알린다. 역 주변 단지와 학교 배정단지는 [`search complexes`](#11-search-complexes--역학교동구-주변-아파트-단지)로 보라고 `notes` 가 알린다. 학교는 그 명령이 찾는 학교(학교 코드가 있고 `NL_` 로 시작하지 않으며 학교 ID 가 양수인 학교, 곧 직방 웹이 배정단지 목록을 보여 주는 학교)에만 권하고, 목록이 없는 학교는 그 명령이 `INVALID_ARGUMENT` 라 권하지 않는다. 권하는 검색어는 `영등포구 양평역` 처럼 사용자가 앞에 붙인 구·동 낱말을 그대로 살려, 권한 명령을 그대로 불러도 같은 곳을 찾는다. 리(양근리)는 직방 지역 목록이 받지 않아 상위 읍·면(양평읍) 전체를 찾고 `notes` 로 알리니 결과의 `address` 로 위치를 확인한다. 같은 이름의 동이 따로 있으면(당산동) 그 동만 찾고 빠진 `○가` 동을 `notes` 로 알린다. 직방 지역 목록은 그 동 단지를 먼저 주고 이웃 동 단지를 이어서 주며, `total` 도 이웃 동까지 센 수다. 아파트가 없는 작은 동은 처음부터 이웃 동 단지다 (2026-10-10 실측: 문래동1가 목록은 모두 대림동·영등포동 단지. 2026-11-11 실측: 대치동 전세 `total` 391 에 대치동 매물은 1·2쪽의 52건, 3쪽부터 이웃 동만). 이웃 동이 대부분인 쪽이면 `notes` 가 이어 받아도 그 동 매물이 거의 없다고 알린다. 동 이름으로 찾았는데 다른 동 단지가 섞이면 몇 건이 어느 동인지 `notes` 로 알리니 결과의 `address` 로 동을 확인한다 (구 단위 검색은 알리지 않는다).
 
 직방 아파트 API 는 방 구조·층·욕실·옵션·관리비 조건이 없어 이 명령에도 없다. 거래 유형은 매매·전세·월세이며 단기임대는 지원하지 않는다.
 
@@ -263,8 +263,8 @@ jibsa zigbang search listings store 성수동 --trade 임대 --first-floor --bus
 | `--lng` | 중심 경도 (query 대신) | 미지정 |
 | `--weekly-rent-min` | 주당 요금 하한 (만원) 범위: 0~제한 없음. | 미지정 |
 | `--weekly-rent-max` | 주당 요금 상한 (만원) 범위: 0~제한 없음. | 미지정 |
-| `--rooms` | 방 수. 1~3 은 정확히 그 수, 4 는 4개 이상 범위: 1~4. | 미지정 |
-| `--building` | 방 종류: 오피스텔, 아파트, 빌라, 원룸, 주택, 상가주택, 고시원, 펜션, 셰어하우스, 게스트하우스, 레지던스. 반복하거나 쉼표로 구분 (OR) | 미지정 |
+| `--room` | 방 수. 1~3 은 정확히 그 수, 4 는 4개 이상 범위: 1~4. | 미지정 |
+| `--type` / `-t` | 방 종류: 오피스텔, 아파트, 빌라, 원룸, 주택, 상가주택, 고시원, 펜션, 셰어하우스, 게스트하우스, 레지던스. 반복하거나 쉼표로 구분 (OR) | 미지정 |
 | `--area-min` | 전용면적 하한 (㎡) 범위: 0~제한 없음. | 미지정 |
 | `--area-max` | 전용면적 상한 (㎡) 범위: 0~제한 없음. | 미지정 |
 | `--discount` | 할인: 장기계약, 즉시. 반복하거나 쉼표로 구분 (OR) | 미지정 |
@@ -284,7 +284,7 @@ jibsa zigbang search listings store 성수동 --trade 임대 --first-floor --bus
 **사용 예시**
 
 ```bash
-jibsa zigbang search listings stay 강남역 --weekly-rent-max 50 --building 오피스텔 --option 세탁기,와이파이
+jibsa zigbang search listings stay 강남역 --weekly-rent-max 50 --type 오피스텔 --option 세탁기,와이파이
 jibsa zigbang search listings stay 강남역 --check-in 2026-11-02 --check-out 2026-11-29 --sort price --limit 5
 ```
 
@@ -304,7 +304,7 @@ jibsa zigbang search listings stay 강남역 --check-in 2026-11-02 --check-out 2
 
 가격·옵션·입주/퇴거일 조건은 서버에서 거르고, 고른 순서의 앞 `--limit` 건만 준다. 정렬은 `recommended`(직방 추천순), `price`(주당 임대료+관리비 합계), `newest`(등록 시각), `distance`(역에서 가까운 순)다. `distance` 는 직방 웹처럼 `--radius` 없이 역 이름으로 찾을 때만 된다. 가격순은 할인·청소비·직방 이용료·보증금을 넣지 않아 기간 실제 비용 순서와 다를 수 있다. 좌표·`--radius` 로 찾는 지도 경로의 가격순은 직방 웹 지도 목록처럼 핀이 주는 주당 합계(원) 기준이라, 만원 단위로 같아 보이는 매물도 원 단위로 낮은 쪽이 앞에 오고 같으면 추천순이다. 주당 요금 × 주 수를 기간 비용으로 쓰지 않는다 (청소비·이용료가 더해진다).
 
-`--check-in`·`--check-out`은 함께 지정하고, `--check-out` 은 마지막으로 머무는 날이다. 직방 검색은 입주일과 마지막 날을 포함해 7~84일(1~12주)만 받아, 그 밖이면 요청 전에 `INVALID_ARGUMENT` 로 막는다 (2026-10-10 실측: 11-02~11-07 은 "최소 7일", 11-02~2027-01-25 는 "최대 12주(84일)"로 직방이 거절). `--flexibility`는 입주일과 함께 사용한다. 방 종류·할인·층은 OR, 옵션은 AND다. `--rooms 4`는 방 4개 이상이다. 상세와 그 기간의 예약 가능 여부(`available`)는 결과의 `stay-…` ID로 [`listing`](#9-listing--매물-하나-상세)에서 본다.
+`--check-in`·`--check-out`은 함께 지정하고, `--check-out` 은 마지막으로 머무는 날이다. 직방 검색은 입주일과 마지막 날을 포함해 7~84일(1~12주)만 받아, 그 밖이면 요청 전에 `INVALID_ARGUMENT` 로 막는다 (2026-10-10 실측: 11-02~11-07 은 "최소 7일", 11-02~2027-01-25 는 "최대 12주(84일)"로 직방이 거절). `--flexibility`는 입주일과 함께 사용한다. 방 종류·할인·층은 OR, 옵션은 AND다. `--room 4`는 방 4개 이상이다. 상세와 그 기간의 예약 가능 여부(`available`)는 결과의 `stay-…` ID로 [`listing`](#9-listing--매물-하나-상세)에서 본다.
 
 ## 6. `complex` — 단지·건물 하나 정보
 
@@ -356,7 +356,7 @@ ID 접두사·형식 위반은 `INVALID_ARGUMENT`, 없는 단지·건물은 `NOT
 
 단지 이름 대신 ID를 넣는다. 단지 ID 는 `search locations <단지 이름>` 결과의 `complexes.items[].complex_id`, 역·학교·동·구 주변 단지 `search complexes <이름>` 결과의 `items[].complex_id`, `search listings apt`·`search listings room` 오피스텔 결과와 아파트 상세의 `complex_id` 에서 얻는다. 아파트 단지와 오피스텔 건물은 번호 체계가 달라 `apt-`·`officetel-` 을 붙인다.
 
-`pyeongs[].pyeong_id`는 `search listings --complex`·`real-price`의 `--pyeong`에 넣는 평형 ID이며 평수가 아니다. 후기는 본문을 내보내지 않고, 후기가 있으면 단지 페이지에서 보라고 `notes` 로 알린다. 관리사무소 연락처는 출력하지 않는다.
+`pyeongs[].pyeong_id`는 `search listings --complex`·`real-price`의 `--pyeong-id`에 넣는 평형 ID이며 평수가 아니다. 후기는 본문을 내보내지 않고, 후기가 있으면 단지 페이지에서 보라고 `notes` 로 알린다. 관리사무소 연락처는 출력하지 않는다.
 
 `estimated_*` 는 직방시세다. 직방이 실거래를 분석해 낸 추정값이라 실거래가도 호가도 아니다. 실제 거래는 [`real-price`](#8-real-price--아파트-실거래가), 지금 올라온 값은 `search listings --complex`, 직방시세가 달마다 어떻게 변했는지는 [`price-trend`](#12-price-trend--단지평형-직방시세-추이)로 본다. 아파트는 단지 정보·매물 수·학군에 평형 정보 조회가 더해 요청이 4회이고 (오피스텔 건물은 1회), 평형 정보는 덤이라 받지 못하면 평형별 면적·관리비·직방시세와 단지 직방시세만 `null` 이 되고 `notes` 의 `[실패]` 가 알린다 (학군 `schools` 도 덤이라 받지 못하면 그 값만 `null` 이고 `[실패]` 로 알린다). 순위·함께 보면 좋은 단지·토지거래허가는 단지 정보에 있어 요청이 늘지 않는다.
 
@@ -368,7 +368,7 @@ ID 접두사·형식 위반은 `INVALID_ARGUMENT`, 없는 단지·건물은 `NOT
 | --- | --- | --- |
 | `--complex` | 단지 ID. search locations 결과의 complexes.items[].complex_id 나 search 결과의 complex_id (예: apt-68579, officetel-20227) | 필수 |
 | `--trade` | 거래 유형: 전세, 월세, 매매, 단기임대(오피스텔만). 반복하거나 쉼표로 구분. 기본 전체 | 미지정 |
-| `--pyeong` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트만). 반복하거나 쉼표로 구분 (OR) 범위: 1~제한 없음. | 미지정 |
+| `--pyeong-id` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트만). 반복하거나 쉼표로 구분 (OR) 범위: 1~제한 없음. | 미지정 |
 | `--limit` | 아파트는 조회할 매물 수(제외 전), 오피스텔은 최대 결과 수. 범위: 1~120. | 아파트 20 / 오피스텔 15 |
 | `--deposit-min` | 보증금/전세금 하한 (만원) 범위: 0~제한 없음. | 미지정 |
 | `--deposit-max` | 보증금/전세금 상한 (만원) 범위: 0~제한 없음. | 미지정 |
@@ -392,7 +392,7 @@ ID 접두사·형식 위반은 `INVALID_ARGUMENT`, 없는 단지·건물은 `NOT
 **사용 예시**
 
 ```bash
-jibsa zigbang search listings --complex apt-68579 --trade 전세 --pyeong 400085
+jibsa zigbang search listings --complex apt-68579 --trade 전세 --pyeong-id 400085
 ```
 
 **반환값**
@@ -405,7 +405,7 @@ jibsa zigbang search listings --complex apt-68579 --trade 전세 --pyeong 400085
 
 **주의사항**
 
-`apt-…` 또는 `officetel-…` ID를 받는다. 기본은 거래 유형 전체다. 공통 조건은 `--trade`, 가격(`--deposit-*`, `--rent-*`, `--price-*`)이다. `--pyeong`은 아파트 전용 평형 ID이며 반복하거나 쉼표로 준 값은 OR다. 단지에 없는 평형 ID 를 주면 0건 대신 `INVALID_ARGUMENT` 이니 `complex` 결과의 `pyeongs[].pyeong_id` 를 쓴다. 직방이 단지 평형 목록을 주지 않으면 평형 ID 를 확인하지 못한 채 그 평형으로 찾고 `[참고]` 로 알린다 (끝에 'jibsa 업데이트가 필요할 수 있습니다'). 아파트에는 단기임대가 없어, 아파트 단지에 단기임대만 주면 입력 오류이고 다른 거래 유형과 함께 주면 단기임대를 빼고 찾은 뒤 `notes` 로 알린다.
+`apt-…` 또는 `officetel-…` ID를 받는다. 기본은 거래 유형 전체다. 공통 조건은 `--trade`, 가격(`--deposit-*`, `--rent-*`, `--price-*`)이다. `--pyeong-id`는 아파트 전용 평형 ID이며 반복하거나 쉼표로 준 값은 OR다. 단지에 없는 평형 ID 를 주면 0건 대신 `INVALID_ARGUMENT` 이니 `complex` 결과의 `pyeongs[].pyeong_id` 를 쓴다. 직방이 단지 평형 목록을 주지 않으면 평형 ID 를 확인하지 못한 채 그 평형으로 찾고 `[참고]` 로 알린다 (끝에 'jibsa 업데이트가 필요할 수 있습니다'). 아파트에는 단기임대가 없어, 아파트 단지에 단기임대만 주면 입력 오류이고 다른 거래 유형과 함께 주면 단기임대를 빼고 찾은 뒤 `notes` 로 알린다.
 
 오피스텔은 `search listings room` 과 같은 관리비·방 구조·면적(전용 ㎡·평)·층·욕실·옵션·시설 조건도 서버에서 적용한다. 이 조건을 아파트 ID와 함께 쓰거나, `--no-manage-cost`와 관리비 범위를 함께 쓰면 `INVALID_ARGUMENT`다.
 
@@ -425,13 +425,13 @@ jibsa zigbang search listings --complex officetel-20227 --trade 월세 --rent-ma
 | --- | --- | --- |
 | `COMPLEX_ID` | 아파트 단지 ID (search locations 결과의 complexes.items[].complex_id, search listings apt·listing의 complex_id, 예: apt-68579) | 필수 |
 | `--trade` | 매매, 전세, 월세, 전체 중 하나. 전체는 매매와 전월세를 계약일 최신 순으로 한 목록에 준다 (거래마다 `trade_type`) | 매매 |
-| `--pyeong` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트 매물의 `pyeong_id` 도 같은 번호). 기본 전체 평형 범위: 1~제한 없음. | 미지정 |
+| `--pyeong-id` | 평형 ID (complex 결과의 pyeongs[].pyeong_id, 아파트 매물의 `pyeong_id` 도 같은 번호). 기본 전체 평형 범위: 1~제한 없음. | 미지정 |
 | `--limit` | 최대 거래 수 범위: 1~1200. | 120 |
 
 **사용 예시**
 
 ```bash
-jibsa zigbang real-price apt-68579 --trade 매매 --pyeong 400085 --limit 20
+jibsa zigbang real-price apt-68579 --trade 매매 --pyeong-id 400085 --limit 20
 jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 ```
 
@@ -447,20 +447,20 @@ jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 | `registered` | 매매 | 등기까지 마무리된 거래. 값은 `true` 또는 `null` 뿐이다 | 표시가 없으면 `null`. '등기 안 됨' 이 아니라 모름이다 (아래). 전월세는 키가 없다 |
 | `new_high`·`new_low` | 매매·전세 | 신고가·신저가 거래 (최근 3년 안 최고·최저가를 경신) | 직방이 표시하지 않았으면 `false`. 월세는 키가 없다 |
 | `price_per_pyeong_manwon` | 매매 | 공급면적 3.3㎡당 가격 (만원 정수). 직방이 계산해 반올림한 값을 그대로 낸다 | 직방이 주지 않으면 `null`. 전월세는 키가 없다 |
-| `jeonse_ratio_percent` | 전세, `--pyeong` 을 준 조회 | 전세가율 (`30.5` 처럼 % 값(0~100), 반올림하지 않은 직방 값) | 전세가 아닌 거래, `--pyeong` 없는 조회, 직방이 값을 주지 않은 거래는 키가 없다 |
+| `jeonse_ratio_percent` | 전세, `--pyeong-id` 를 준 조회 | 전세가율 (`30.5` 처럼 % 값(0~100), 반올림하지 않은 직방 값) | 전세가 아닌 거래, `--pyeong-id` 없는 조회, 직방이 값을 주지 않은 거래는 키가 없다 |
 | `presale_price_diff_manwon` | 분양권 거래 | 분양가 대비 차액 (만원 정수. 거래가가 분양가보다 높으면 양수, 낮으면 음수, 같으면 `0`) | 분양권인데 직방이 값을 주지 않으면 `null`. 분양권이 아닌 거래(입주권 포함)는 직방이 값을 주지 않으면 키가 없다 |
 
-`registered` 는 직방이 2023년 1월 이후에 계약한 거래만 등기 여부를 표시하고 등기된 거래에만 값을 준다. 그래서 `null` 은 2023년 이전 계약이거나 아직 등기 전이라는 뜻이지 '등기가 안 됐다' 가 아니다. `false` 는 나오지 않는다. `new_high` 는 단지 역대 최고가가 아니라 최근 3년 안에서 가장 높은 거래가를 경신했다는 직방 표시다 (`new_low` 도 같다). `jeonse_ratio_percent` 는 0~100 백분율이고 (30.5 는 30.5%), 분모는 그 달의 직방 시세라 단지 실거래 매매가로 다시 나눈 값과 다를 수 있다. 직방은 전세가율을 평형 하나를 지정한 조회에서만 주므로 `--pyeong` 없이 부르면 전세 거래에도 키가 없다. `presale_price_diff_manwon` 의 분양가는 직방이 층별 분양가(없으면 청약홈 분양가)로 정한 값이다. 거래의 `pyeong_name` 과 `--pyeong` 의 평형 ID 는 아파트 매물·`complex` 의 `pyeong_id`·`pyeongs[].pyeong_id` 와 같은 체계다.
+`registered` 는 직방이 2023년 1월 이후에 계약한 거래만 등기 여부를 표시하고 등기된 거래에만 값을 준다. 그래서 `null` 은 2023년 이전 계약이거나 아직 등기 전이라는 뜻이지 '등기가 안 됐다' 가 아니다. `false` 는 나오지 않는다. `new_high` 는 단지 역대 최고가가 아니라 최근 3년 안에서 가장 높은 거래가를 경신했다는 직방 표시다 (`new_low` 도 같다). `jeonse_ratio_percent` 는 0~100 백분율이고 (30.5 는 30.5%), 분모는 그 달의 직방 시세라 단지 실거래 매매가로 다시 나눈 값과 다를 수 있다. 직방은 전세가율을 평형 하나를 지정한 조회에서만 주므로 `--pyeong-id` 없이 부르면 전세 거래에도 키가 없다. `presale_price_diff_manwon` 의 분양가는 직방이 층별 분양가(없으면 청약홈 분양가)로 정한 값이다. 거래의 `pyeong_name` 과 `--pyeong-id` 의 평형 ID 는 아파트 매물·`complex` 의 `pyeong_id`·`pyeongs[].pyeong_id` 와 같은 체계다.
 
 **오류와 대응**
 
-오피스텔 ID·범위·거래 유형 위반, 그 단지에 없는 `--pyeong` 은 `INVALID_ARGUMENT`. 없는 단지는 `NOT_FOUND` (거래가 아직 없는 단지는 오류 없이 0건이다).
+오피스텔 ID·범위·거래 유형 위반, 그 단지에 없는 `--pyeong-id` 는 `INVALID_ARGUMENT`. 없는 단지는 `NOT_FOUND` (거래가 아직 없는 단지는 오류 없이 0건이다).
 
 **주의사항**
 
-아파트 `apt-…` ID만 받는다 (오피스텔 건물은 `INVALID_ARGUMENT`). `--trade`는 매매·전세·월세·전체 중 하나, 기본 매매다. 평형을 지정하지 않으면 전체 평형이며 `--pyeong`에는 `complex`의 `pyeongs[].pyeong_id`나 아파트 매물의 `pyeong_id`를 넣는다.
+아파트 `apt-…` ID만 받는다 (오피스텔 건물은 `INVALID_ARGUMENT`). `--trade`는 매매·전세·월세·전체 중 하나, 기본 매매다. 평형을 지정하지 않으면 전체 평형이며 `--pyeong-id`에는 `complex`의 `pyeongs[].pyeong_id`나 아파트 매물의 `pyeong_id`를 넣는다.
 
-`--trade 전체` 는 직방이 합쳐 주는 목록 그대로라 매매와 전월세가 계약일 최신 순으로 섞여 나오고, 계약일이 같으면 전월세가 매매 앞이다. 결과의 `trade_type` 은 `전체` 이고 거래마다 `trade_type`(`매매`·`전세`·`월세`)이 맨 앞에 붙는다 (한 유형만 조회하면 거래마다 없다). 전월세가 많은 단지는 앞쪽 `--limit` 건이 전월세뿐일 수 있으니 매매가 필요하면 `--trade 매매` 로 따로 부른다. 평형을 주는 `--pyeong` 과 함께 쓸 수 있다. 전체는 유형으로 거르지 않고 받은 그대로 내서, 전세·월세만 고를 때 쓰는 아래 쪽 수 안내가 붙지 않는다. 직방이 거래 유형을 모르는 값이나 빈 값으로 준 거래는 어느 `--trade` 에서든 빼고 `notes` 에 `[제외] 거래 유형을 읽지 못한 실거래 N건을 뺐습니다. jibsa 업데이트가 필요할 수 있습니다` 로 알린다.
+`--trade 전체` 는 직방이 합쳐 주는 목록 그대로라 매매와 전월세가 계약일 최신 순으로 섞여 나오고, 계약일이 같으면 전월세가 매매 앞이다. 결과의 `trade_type` 은 `전체` 이고 거래마다 `trade_type`(`매매`·`전세`·`월세`)이 맨 앞에 붙는다 (한 유형만 조회하면 거래마다 없다). 전월세가 많은 단지는 앞쪽 `--limit` 건이 전월세뿐일 수 있으니 매매가 필요하면 `--trade 매매` 로 따로 부른다. 평형을 주는 `--pyeong-id` 와 함께 쓸 수 있다. 전체는 유형으로 거르지 않고 받은 그대로 내서, 전세·월세만 고를 때 쓰는 아래 쪽 수 안내가 붙지 않는다. 직방이 거래 유형을 모르는 값이나 빈 값으로 준 거래는 어느 `--trade` 에서든 빼고 `notes` 에 `[제외] 거래 유형을 읽지 못한 실거래 N건을 뺐습니다. jibsa 업데이트가 필요할 수 있습니다` 로 알린다.
 
 실제 계약 가격·날짜를 최근 계약 순으로 조회한다. 호가나 기관 추정 시세와 구분해서 읽는다. 결과는 네이버 `real-price` 와 같은 모양이고 `presale` 은 입주권·분양권 거래다 (당근 `real-price` 는 `renewal` 대신 계약 종류 `contract_type` 과 갱신요구권 사용 `renewal_right` 를 준다). 직방은 전세·월세를 한데 묶어 줘서 한쪽만 고르면 받은 뒤 거르고 다음 페이지를 조회하므로, 거래가 부족하면 요청한 개수보다 적게 반환할 수 있다. 전세·월세는 최근 전월세 거래 1200건(24페이지)까지만 보고, 그 안에서 다 채우지 못하면 본 범위를 `notes` 로 알린다. 서버의 `hasNext`와 받은 결과로 `has_more`를 계산한다. 직방이 `hasNext` 를 주지 않으면 더 있는지 몰라 `has_more`·`total` 이 `null` 이고 `notes` 의 `[참고]` 로 알린다. `--limit`에서 멈췄으면 `notes`에서 `--limit`을 늘리라고 안내하고, 24페이지까지 보고도 더 오래된 거래가 남았을 때만 `url`의 직방 단지 페이지로 안내한다. 갱신 계약 여부는 직방이 주지 않아 `renewal` 이 항상 `null` 이다.
 
@@ -470,7 +470,7 @@ jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `ITEM_ID` | 직방 매물 ID. 검색 결과의 id 그대로 (search 는 숫자, store 는 'store-123', stay 는 'stay-123', 아파트 제휴 매물은 'coalition-123') | 필수 |
+| `LISTING_ID` | 직방 매물 ID. 검색 결과의 id 그대로 (search 는 숫자, store 는 'store-123', stay 는 'stay-123', 아파트 제휴 매물은 'coalition-123') | 필수 |
 | `--check-in` | 단기임대(stay-…)만: 입주일 (YYYY-MM-DD). --check-out 과 함께 주면 그 기간에 예약할 수 있는지(available)를 붙인다 | 미지정 |
 | `--check-out` | 단기임대(stay-…)만: 마지막으로 머무는 날 (YYYY-MM-DD). 직방은 이 날까지 이용일로 센다 (1주 = 11-02~11-08). --check-in 과 함께 | 미지정 |
 
@@ -526,7 +526,7 @@ jibsa zigbang listing store-123
 
 | 필드 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |
-| `pyeong_id`·`pyeong_name` | 평형 ID와 평 기준 평형 이름 (예: `34A`). `pyeong_id` 는 `complex` 의 `pyeongs[].pyeong_id` 와 같은 번호라 `search listings --complex <단지> --pyeong`·`real-price <단지> --pyeong` 에 그대로 넘긴다 | 직방이 주지 않으면 `null` |
+| `pyeong_id`·`pyeong_name` | 평형 ID와 평 기준 평형 이름 (예: `34A`). `pyeong_id` 는 `complex` 의 `pyeongs[].pyeong_id` 와 같은 번호라 `search listings --complex <단지> --pyeong-id`·`real-price <단지> --pyeong-id` 에 그대로 넘긴다 | 직방이 주지 않으면 `null` |
 | `favorite_count` | 웹 하트 옆의 찜 수. 0 도 그대로 낸다 (웹은 0 이면 숫자를 그리지 않는다). 원룸·빌라·오피스텔은 웹 www 에서 찜 수를 그리지 않아(앱만) 키가 없다 | 직방이 주지 않으면 `null` |
 | `residence_type` | 직방의 중개대상물 종류 (예: `"아파트"`). 원룸·빌라·오피스텔의 건축물 용도와는 다른 값이다 | 제휴 매물은 직방이 주지 않아 `null`. 빈 글자·공백뿐인 글자로 주어도 `null` |
 
@@ -604,26 +604,26 @@ jibsa zigbang catalog 8260358-trade --fields id,price_manwon,deposit_manwon,floo
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
 | `QUERY` | 역·학교·동·구 이름 (예: 강남역, 해누리중학교, 가락동, 송파구). 이름 끝이 '역' 이면 역(역에서 1.5km 안), '학교' 면 초·중·고등학교(대학교는 찾지 못한다), 그 밖은 동·구다 | 필수 |
-| `--order` | 직방 웹 탭: 인기(많이 본 순), 최근입주(곧 입주하거나 최근 1년 안 입주한 단지만), 시세급변동(1주간 시세가 급변동한 단지만), 평당가(평당 가격이 높은 순). 동·구는 최근입주만 받는다 | 역·학교 인기, 동·구 최근입주 |
+| `--tab` | 직방 웹 탭: 인기(많이 본 순), 최근입주(곧 입주하거나 최근 1년 안 입주한 단지만), 시세급변동(1주간 시세가 급변동한 단지만), 평당가(평당 가격이 높은 순). 동·구는 최근입주만 받는다 | 역·학교 인기, 동·구 최근입주 |
 | `--limit` | 받을 단지 수 범위: 1~120. | 20 |
 
 **사용 예시**
 
 ```bash
 jibsa zigbang search complexes 강남역 --limit 10
-jibsa zigbang search complexes 해누리중학교 --order 평당가
+jibsa zigbang search complexes 해누리중학교 --tab 평당가
 jibsa zigbang search complexes 가락동
 ```
 
 **반환값**
 
-`place`(찾은 이름), `place_type`(`역`·`학교`·`동`·`구`, 시·군은 `구`, 리는 상위 읍·면이라 `동`), `place_address`(찾은 곳의 주소), `total`(고른 목록(`--order`)의 단지 수, 역은 1.5km 안. 직방이 주지 않으면 `null`), `returned`, `limit`, `has_more`, `next`(이어 받기가 없어 늘 `null`), `items`를 준다. 단지마다 `complex_id`(`apt-…`), `name`, `address`, `household_count`(세대수), `distance_km`, `url`(직방 단지 페이지), `highlight`가 있다. 단지 좌표는 주지 않는다. 학교 이름을 주면 직방 웹 학교 화면의 학교 정보 `school` 이 `items` 앞에 붙는다 (아래 표, 학교가 아니면 키가 없다).
+`place`(찾은 이름), `place_type`(`역`·`학교`·`동`·`구`, 시·군은 `구`, 리는 상위 읍·면이라 `동`), `place_address`(찾은 곳의 주소), `total`(고른 목록(`--tab`)의 단지 수, 역은 1.5km 안. 직방이 주지 않으면 `null`), `returned`, `limit`, `has_more`, `next`(이어 받기가 없어 늘 `null`), `items`를 준다. 단지마다 `complex_id`(`apt-…`), `name`, `address`, `household_count`(세대수), `distance_km`, `url`(직방 단지 페이지), `highlight`가 있다. 단지 좌표는 주지 않는다. 학교 이름을 주면 직방 웹 학교 화면의 학교 정보 `school` 이 `items` 앞에 붙는다 (아래 표, 학교가 아니면 키가 없다).
 
-- `total`: 최근입주·시세급변동은 그 조건에 든 단지만 담아 그 곳의 전체 단지 수가 아니다 (2026-11-20 실측: 강남역 인기 112곳·최근입주 2곳·시세급변동 55곳, 가락동 최근입주 1곳). 동·구는 최근입주 목록뿐이라 `total` 이 그 동·구의 전체 단지 수가 아니다. 역·학교 주변 단지 전체에서 가까운 곳을 고르려면 `--order` 를 빼고(인기) `--limit` 을 늘려 받아 `distance_km` 로 고른다.
+- `total`: 최근입주·시세급변동은 그 조건에 든 단지만 담아 그 곳의 전체 단지 수가 아니다 (2026-11-20 실측: 강남역 인기 112곳·최근입주 2곳·시세급변동 55곳, 가락동 최근입주 1곳). 동·구는 최근입주 목록뿐이라 `total` 이 그 동·구의 전체 단지 수가 아니다. 역·학교 주변 단지 전체에서 가까운 곳을 고르려면 `--tab` 을 빼고(인기) `--limit` 을 늘려 받아 `distance_km` 로 고른다.
 
 - `address`: 역은 지번 주소, 학교·동·구는 직방 단지 카드의 구·동까지의 주소(예: `송파구 가락동`)다.
 - `distance_km`: 역·학교에서의 거리(km)다. 직방이 준 m 값을 km 로 바꿔 소수 둘째 자리까지 내고, 학교는 직방이 거리를 '462m'·'1.1km' 같은 글자로만 줘서 그 글자를 km 로 바꾼 값이다. 동·구는 거리가 없어 키가 없다.
-- `highlight`: 직방 웹 단지 카드의 둘째 줄을 그 글자 그대로 낸다. `--order` 마다 뜻이 다르다. 인기는 지역 순위(예: `가락동 1위 · 송파구 1위`), 최근입주는 입주 시기(예: `2026. 1 입주`), 시세급변동은 1주 시세 변동률(예: `-3.23%`), 평당가는 평당 가격(예: `14,758만 / 3.3㎡`)이다. 카드를 받지 못했거나 직방이 주지 않으면 `null`.
+- `highlight`: 직방 웹 단지 카드의 둘째 줄을 그 글자 그대로 낸다. `--tab` 마다 뜻이 다르다. 인기는 지역 순위(예: `가락동 1위 · 송파구 1위`), 최근입주는 입주 시기(예: `2026. 1 입주`), 시세급변동은 1주 시세 변동률(예: `-3.23%`), 평당가는 평당 가격(예: `14,758만 / 3.3㎡`)이다. 카드를 받지 못했거나 직방이 주지 않으면 `null`.
 
 학교 이름이면 `school`(학교 정보)이 붙는다. 직방 웹 학교 화면(`/home/apt/schools/{학교코드}`)의 값이고 출처는 학교알리미·학구도안내서비스다. 전화·홈페이지·주소·좌표는 내지 않는다. `sigungu` 는 학교가 있는 구 이름이고 `sigungu_` 로 시작하는 값은 웹이 '{구} 평균' 으로 보여 주는 같은 구 학교 평균이다. 웹은 값이 없거나 `0` 인 칸을 숨기지만 jibsa 는 없으면 `null`, `0` 은 `0` 으로 낸다.
 
@@ -648,37 +648,37 @@ jibsa zigbang search complexes 가락동
 - 이름 끝이 '역' 인데 직방 지역 검색 결과가 하나도 없으면 `REGION_NOT_FOUND`, 결과는 있는데 그 이름의 역이 없으면(직방이 역 ID 를 0 이하로 준 역 포함) `INVALID_ARGUMENT` 다. 둘 다 `hint` 가 역 이름 전체나 학교·동·구 예시를 알린다 (이 명령에는 `--lat/--lng` 가 없어 좌표 옵션은 권하지 않는다).
 - 학교 이름으로 초·중·고등학교를 찾지 못하면(대학교 포함) `REGION_NOT_FOUND`. 직방 웹이 배정단지 목록을 보여 주지 않는 학교(학교 코드가 없거나 `NL_` 로 시작하는 학교)는 `INVALID_ARGUMENT` 다. 직방이 학교 상세에 학교 정보나 학교 ID 를 주지 않으면 `UPSTREAM_ERROR`, 학교 ID 칸이 아예 없는 응답은 형식 오류라 `PARSE_ERROR` 다.
 - 직방이 단지 수만 주고 단지 ID 목록을 주지 않으면 `UPSTREAM_ERROR` 다 (잠시 뒤 다시 부르고, 계속되면 jibsa 업데이트가 필요할 수 있다).
-- 동·구에 `--order 최근입주` 가 아닌 값을 주면 `INVALID_ARGUMENT` 이고 지역을 찾기 전에 막는다. 시·도 이름(서울·경기도)도 `INVALID_ARGUMENT` 이니 구·동 이름을 준다.
+- 동·구에 `--tab 최근입주` 가 아닌 값을 주면 `INVALID_ARGUMENT` 이고 지역을 찾기 전에 막는다. 시·도 이름(서울·경기도)도 `INVALID_ARGUMENT` 이니 구·동 이름을 준다.
 - 같은 이름의 역·학교·동·구는 [`search listings room`](#2-search-listings-room--원룸빌라오피스텔-매물-찾기)처럼 `REGION_AMBIGUOUS` 이고, 구가 있는 시(성남시)와 `○가` 로 나뉜 동(성수동)도 합치지 않고 `REGION_AMBIGUOUS` 로 후보를 알린다. 못 찾은 동·구는 `REGION_NOT_FOUND` 이고, 행정동 이름(`화곡제1동`)이면 `hint` 가 법정동 이름으로 찾으라고 알린다 ([`search listings apt`](#3-search-listings-apt--아파트-매물-찾기)와 같다).
-- `--order` 에 없는 값은 `INVALID_ARGUMENT`.
+- `--tab` 에 없는 값은 `INVALID_ARGUMENT`.
 
 **주의사항**
 
-순서는 `--order` 탭의 직방 웹 목록 순서라 역·학교도 가까운 순이 아니니 가까운 단지는 `distance_km` 로 고른다. `notes` 가 어느 웹 목록인지 알리고, 최근입주·시세급변동이면 '…만 담아 그 곳의 전체 단지가 아닙니다' 를, 그 가운데 역·학교는 `--order` 를 빼고(인기) `--limit` 을 늘려 받아 `distance_km` 로 고르라는 말도 덧붙인다. 동·구는 직방 웹 지역 화면에 최근입주 목록뿐이라 다른 순서는 받지 않는다. 리(양근리)는 직방 지역 목록이 받지 않아 상위 읍·면(양평읍)의 목록이라 `place` 는 찾은 이름 그대로이고 순서 안내의 이름은 읍·면이며, 단지 `address` 가 읍·면까지라 리 안의 단지를 가를 수 없다고 `[범위]` 로 알린다 (단지 위치는 `url` 의 단지 페이지에서 확인). 학교 목록에는 직방 웹 학교 화면 하단의 '학군배정 정보는 지역에 따라 실제 배정과 다소 차이가 있을 수 있습니다' 가 `notes` 로 붙으니 최종 배정은 교육청 학구도로 확인한다. 이어 받기(`--next`)는 없고, 단지가 `--limit` 보다 많으면 `[일부]` 로 알리니 `--limit` 을 늘린다 (안내는 역을 '주변 단지 N곳 중 앞 M곳', 학교를 '배정단지 N곳 중 앞 M곳', 동·구를 '단지 N곳 중 앞 M곳' 으로 부르고, 최근입주·시세급변동이면 앞에 순서 이름을 붙여 어느 목록의 수인지 밝힌다: '시세급변동 주변 단지 …'). 직방이 `--limit` 보다 적게 줬으면 `total` 이 더 커도 더 받을 수 없어 `has_more` 가 `false` 이고 `[참고]` 로 알린다. 요청은 이름 찾기 1회, 학교는 학교 상세 1회(웹처럼 그 `detail.id` 로 배정단지를 찾는다. 검색 결과의 번호는 직방이 학교 번호를 다시 매겨 쓰지 않는다. 배정단지 이름·세대수·거리와 `school` 도 이 응답이라 배정단지가 0곳이어도 부른다), 단지 ID 1회, 역은 주변 단지 정보 1회(단지가 있을 때만), 그리고 단지 카드가 받는 단지 15곳마다 1회라 `--limit` 이 크면 늘어난다 (동·구는 주변 단지 정보가 없다). 역·학교·동·구는 좌표를 쓰지 않아 직방이 그 곳의 좌표를 주지 않아도 찾는다. 분양·분양 예정 단지도 직방 웹처럼 함께 나온다. 단지의 매물은 `complex_id` 를 [`search listings --complex`](#7-search-listings---complex--단지건물-안-매물-목록)에, 단지 정보는 [`complex`](#6-complex--단지건물-하나-정보)에 넘긴다. 역 이름으로 아파트 매물을 찾는 [`search listings apt <역 이름>`](#3-search-listings-apt--아파트-매물-찾기)은 역 주변 단지가 아니라 역이 속한 동의 목록이다.
+순서는 `--tab` 탭의 직방 웹 목록 순서라 역·학교도 가까운 순이 아니니 가까운 단지는 `distance_km` 로 고른다. `notes` 가 어느 웹 목록인지 알리고, 최근입주·시세급변동이면 '…만 담아 그 곳의 전체 단지가 아닙니다' 를, 그 가운데 역·학교는 `--tab` 을 빼고(인기) `--limit` 을 늘려 받아 `distance_km` 로 고르라는 말도 덧붙인다. 동·구는 직방 웹 지역 화면에 최근입주 목록뿐이라 다른 순서는 받지 않는다. 리(양근리)는 직방 지역 목록이 받지 않아 상위 읍·면(양평읍)의 목록이라 `place` 는 찾은 이름 그대로이고 순서 안내의 이름은 읍·면이며, 단지 `address` 가 읍·면까지라 리 안의 단지를 가를 수 없다고 `[범위]` 로 알린다 (단지 위치는 `url` 의 단지 페이지에서 확인). 학교 목록에는 직방 웹 학교 화면 하단의 '학군배정 정보는 지역에 따라 실제 배정과 다소 차이가 있을 수 있습니다' 가 `notes` 로 붙으니 최종 배정은 교육청 학구도로 확인한다. 이어 받기(`--next`)는 없고, 단지가 `--limit` 보다 많으면 `[일부]` 로 알리니 `--limit` 을 늘린다 (안내는 역을 '주변 단지 N곳 중 앞 M곳', 학교를 '배정단지 N곳 중 앞 M곳', 동·구를 '단지 N곳 중 앞 M곳' 으로 부르고, 최근입주·시세급변동이면 앞에 순서 이름을 붙여 어느 목록의 수인지 밝힌다: '시세급변동 주변 단지 …'). 직방이 `--limit` 보다 적게 줬으면 `total` 이 더 커도 더 받을 수 없어 `has_more` 가 `false` 이고 `[참고]` 로 알린다. 요청은 이름 찾기 1회, 학교는 학교 상세 1회(웹처럼 그 `detail.id` 로 배정단지를 찾는다. 검색 결과의 번호는 직방이 학교 번호를 다시 매겨 쓰지 않는다. 배정단지 이름·세대수·거리와 `school` 도 이 응답이라 배정단지가 0곳이어도 부른다), 단지 ID 1회, 역은 주변 단지 정보 1회(단지가 있을 때만), 그리고 단지 카드가 받는 단지 15곳마다 1회라 `--limit` 이 크면 늘어난다 (동·구는 주변 단지 정보가 없다). 역·학교·동·구는 좌표를 쓰지 않아 직방이 그 곳의 좌표를 주지 않아도 찾는다. 분양·분양 예정 단지도 직방 웹처럼 함께 나온다. 단지의 매물은 `complex_id` 를 [`search listings --complex`](#7-search-listings---complex--단지건물-안-매물-목록)에, 단지 정보는 [`complex`](#6-complex--단지건물-하나-정보)에 넘긴다. 역 이름으로 아파트 매물을 찾는 [`search listings apt <역 이름>`](#3-search-listings-apt--아파트-매물-찾기)은 역 주변 단지가 아니라 역이 속한 동의 목록이다.
 
 ## 12. `price-trend` — 단지·평형 직방시세 추이
 
-아파트 단지의 매매 직방시세 평당가를 달마다 본다 (직방 웹 단지 화면 직방시세 그래프 '3.3㎡ 당 평균가격'). `--pyeong` 을 주면 그 평형의 월별 직방시세와 거래(최저·최고가·건수)를 준다. 직방시세는 직방이 실거래를 분석한 추정값이지 실거래가도 호가도 아니다 (실거래는 [`real-price`](#8-real-price--아파트-실거래가)).
+아파트 단지의 매매 직방시세 평당가를 달마다 본다 (직방 웹 단지 화면 직방시세 그래프 '3.3㎡ 당 평균가격'). `--pyeong-id` 를 주면 그 평형의 월별 직방시세와 거래(최저·최고가·건수)를 준다. 직방시세는 직방이 실거래를 분석한 추정값이지 실거래가도 호가도 아니다 (실거래는 [`real-price`](#8-real-price--아파트-실거래가)).
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
 | `COMPLEX_ID` | 아파트 단지 ID (`complex` 결과의 `complex_id`, 예: apt-38487). 오피스텔은 시세 추이가 없다 | 필수 |
 | `--period` | 기간: 1년, 3년, 전체 (직방 웹 기간 탭 '최근1년'·'최근3년'·'전체기간' 과 같은 기간이다) | 3년 |
-| `--compare` | 함께 볼 비교 단지 ID. 결과의 `comparable_complexes` 에 있는 단지만 받는다. 반복하거나 쉼표로 구분, 최대 3곳 (웹은 1곳). `--pyeong` 과 함께 못 쓴다 | 미지정 |
-| `--pyeong` | 평형 ID (`complex` 결과의 `pyeongs[].pyeong_id`). 주면 단지 추이 대신 그 평형의 월별 추이를 준다. 범위: 1~제한 없음. | 미지정 |
-| `--trade` | 평형 추이의 거래 탭: 전체, 매매, 전월세. `--pyeong` 과 함께만 쓴다 | 전체 |
+| `--compare` | 함께 볼 비교 단지 ID. 결과의 `comparable_complexes` 에 있는 단지만 받는다. 반복하거나 쉼표로 구분, 최대 3곳 (웹은 1곳). `--pyeong-id` 와 함께 못 쓴다 | 미지정 |
+| `--pyeong-id` | 평형 ID (`complex` 결과의 `pyeongs[].pyeong_id`). 주면 단지 추이 대신 그 평형의 월별 추이를 준다. 범위: 1~제한 없음. | 미지정 |
+| `--trade` | 평형 추이의 거래 탭: 전체, 매매, 전월세. `--pyeong-id` 와 함께만 쓴다 | 전체 |
 
 **사용 예시**
 
 ```bash
 jibsa zigbang price-trend apt-38487
 jibsa zigbang price-trend apt-38487 --period 1년 --compare apt-16629
-jibsa zigbang price-trend apt-38487 --pyeong 161661 --trade 매매
+jibsa zigbang price-trend apt-38487 --pyeong-id 161661 --trade 매매
 ```
 
 **반환값**
 
-단지 추이(`--pyeong` 없음): `complex_id`, `period`, `comparable_complexes`, `lines` 를 준다.
+단지 추이(`--pyeong-id` 없음): `complex_id`, `period`, `comparable_complexes`, `lines` 를 준다.
 
 | 필드 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |
@@ -688,7 +688,7 @@ jibsa zigbang price-trend apt-38487 --pyeong 161661 --trade 매매
 
 직방은 줄을 단지 ID 오름차순으로 주고 구를 끝에 붙여, 첫 줄이 조회 단지가 아닐 수 있다. 위치로 읽지 말고 `kind` 로 가른다. `kind` 는 줄 이름으로 정한다: `--compare` 로 준 단지의 이름이면 `비교 단지`, 마지막 줄이면 `구`, 남은 줄이 `단지` 다. 직방시세가 없는 단지(분양예정 등)는 조회 단지 줄 없이 구 줄만 와서(비교 단지가 있으면 비교 단지 줄과 구 줄) 줄 수가 비교 단지 + 구이고, 마지막 줄이 `구`, 나머지가 `비교 단지` 다 (비교 없이 한 줄이면 그 줄이 `구`). 이때 `[참고]` 가 '구 줄만 있다' 고 알린다. 이름이 겹치거나 줄 수가 (조회 단지 + 비교 단지 + 구) 도 (비교 단지 + 구) 도 아니거나 빈 줄을 뺐으면 판정하지 않고 모든 줄의 `kind` 가 `null` 이다.
 
-평형 추이(`--pyeong`): `complex_id`, `pyeong_id`, `period`, `trade_tab`(고른 `--trade` 값), `months[]` 를 준다. 달마다 `month`(`YYYY-MM`, 날짜로 읽지 못하면 `null` 이고 `[참고]` 가 `추이 월` 로 알린다)와 `sale`·`jeonse_wolse` 키가 있고, 고르지 않은 탭의 키는 없다 (`--trade 전체` 는 둘 다, `매매` 는 `sale` 만, `전월세` 는 `jeonse_wolse` 만). 직방이 그 달의 그 탭 기록을 주지 않으면 그 값이 `null` 이다. 매매·전월세 기록은 월로 맞춘 목록이다. 금액은 만원이다.
+평형 추이(`--pyeong-id`): `complex_id`, `pyeong_id`, `period`, `trade_tab`(고른 `--trade` 값), `months[]` 를 준다. 달마다 `month`(`YYYY-MM`, 날짜로 읽지 못하면 `null` 이고 `[참고]` 가 `추이 월` 로 알린다)와 `sale`·`jeonse_wolse` 키가 있고, 고르지 않은 탭의 키는 없다 (`--trade 전체` 는 둘 다, `매매` 는 `sale` 만, `전월세` 는 `jeonse_wolse` 만). 직방이 그 달의 그 탭 기록을 주지 않으면 그 값이 `null` 이다. 매매·전월세 기록은 월로 맞춘 목록이다. 금액은 만원이다.
 
 `months` 가 비는 모양은 아래와 같다. 직방이 그 평형의 월 목록 자체를 주지 않으면 `months` 가 `null`(모름)이고 `[참고]` 로 알린다: 평형을 확인했으면 직방 응답 형식이 바뀐 것이라 끝에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙고, 평형 목록의 빈 항목 때문에 평형을 확인하지 못했으면 단지에 없는 평형 ID 일 수 있다며 `complex` 결과의 `pyeongs[].pyeong_id` 로 확인하라고 한다. 월 목록은 왔는데 고른 탭의 기록이 모두 없으면 평형을 확인했을 때 `[]` 이고 `[참고]` '이 평형에 {기간} 동안 직방 {매매·전월세} 시세·거래 기록이 없습니다' 다 (`--trade 전체` 는 탭 이름 없이 '직방 시세·거래'). 한 탭만 기록이 없는 평형이 있어 탭을 밝힌다. 평형을 확인하지 못했으면 같은 응답이 없는 평형 ID 와 구별되지 않아 `[]` 가 아니라 `null` 이다. 직방이 월 목록을 빈 목록으로 주면 `[]` 이고 같은 '기록이 없습니다' `[참고]` 다. 빈 항목을 빼서 비면 `[]` 이고 `[제외]` 만 나온다.
 
@@ -705,7 +705,7 @@ jibsa zigbang price-trend apt-38487 --pyeong 161661 --trade 매매
 
 **오류와 대응**
 
-오피스텔 ID·형식 위반, `--compare` 가 4곳 이상이거나 후보 밖 단지·조회 단지 자신·같은 단지 두 번, `--compare` 와 `--pyeong` 을 함께 줌, `--trade` 만 줌(`--pyeong` 없이), `--period`·`--trade` 허용값 밖은 `INVALID_ARGUMENT`. 후보 밖 단지는 `hint` 가 후보를 알린다. 직방 비교 후보 목록에 빈 항목이나 단지 ID 가 없는 후보가 와서 빼고 읽었으면 그것도 `hint` 끝에 알린다 (그런 후보는 직방 웹에서도 고를 수 없어 후보 밖과 같이 `INVALID_ARGUMENT` 다). 그 단지에 없는 평형 ID 도 `INVALID_ARGUMENT` 이고 `hint` 가 `complex` 결과의 `pyeongs[].pyeong_id` 를 쓰라고 알린다 (직방은 다른 단지의 평형 ID 에도 값을 줘서 단지 평형 정보로 먼저 확인한다). 직방에 평형 정보가 없는 단지도 `INVALID_ARGUMENT` 이고 `hint` 가 `--pyeong` 을 빼고 단지 추이를 보라고 알린다. 직방이 단지 평형 목록 자체를 주지 않으면(평형 정보가 없는 단지와 다르다) 평형을 확인할 수 없어 `UPSTREAM_ERROR` 이고 `hint` 끝에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다. `--compare` 를 줬는데 직방이 비교 후보 목록 자체를 주지 않아도(후보가 `[]` 인 단지와 다르다) 후보를 확인할 수 없어 `UPSTREAM_ERROR` 이고 `hint` 끝에 같은 문구가 붙는다.
+오피스텔 ID·형식 위반, `--compare` 가 4곳 이상이거나 후보 밖 단지·조회 단지 자신·같은 단지 두 번, `--compare` 와 `--pyeong-id` 를 함께 줌, `--trade` 만 줌(`--pyeong-id` 없이), `--period`·`--trade` 허용값 밖은 `INVALID_ARGUMENT`. 후보 밖 단지는 `hint` 가 후보를 알린다. 직방 비교 후보 목록에 빈 항목이나 단지 ID 가 없는 후보가 와서 빼고 읽었으면 그것도 `hint` 끝에 알린다 (그런 후보는 직방 웹에서도 고를 수 없어 후보 밖과 같이 `INVALID_ARGUMENT` 다). 그 단지에 없는 평형 ID 도 `INVALID_ARGUMENT` 이고 `hint` 가 `complex` 결과의 `pyeongs[].pyeong_id` 를 쓰라고 알린다 (직방은 다른 단지의 평형 ID 에도 값을 줘서 단지 평형 정보로 먼저 확인한다). 직방에 평형 정보가 없는 단지도 `INVALID_ARGUMENT` 이고 `hint` 가 `--pyeong-id` 를 빼고 단지 추이를 보라고 알린다. 직방이 단지 평형 목록 자체를 주지 않으면(평형 정보가 없는 단지와 다르다) 평형을 확인할 수 없어 `UPSTREAM_ERROR` 이고 `hint` 끝에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다. `--compare` 를 줬는데 직방이 비교 후보 목록 자체를 주지 않아도(후보가 `[]` 인 단지와 다르다) 후보를 확인할 수 없어 `UPSTREAM_ERROR` 이고 `hint` 끝에 같은 문구가 붙는다.
 
 **주의사항**
 
@@ -717,19 +717,19 @@ jibsa zigbang price-trend apt-38487 --pyeong 161661 --trade 매매
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
-| `--range` | 평당가 추이 그래프의 평형대: 전체, 10평이하, 10평대, 20평대, 30평대, 40평대, 50평대, 60평대이상. 평형대별 시세(`by_pyeong_range`)는 늘 모든 평형대다 | 전체 |
+| `REGION` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
+| `--pyeong-range` | 평당가 추이 그래프의 평형대: 전체, 10평이하, 10평대, 20평대, 30평대, 40평대, 50평대, 60평대이상. 평형대별 시세(`by_pyeong_range`)는 늘 모든 평형대다 | 전체 |
 
 **사용 예시**
 
 ```bash
 jibsa zigbang region-info 송파구
-jibsa zigbang region-info 가락동 --range 30평대
+jibsa zigbang region-info 가락동 --pyeong-range 30평대
 ```
 
 **반환값**
 
-`region`, `complex_count`, `household_count`, `estimated_ranges`, `by_pyeong_range`, `monthly_volumes`, `price_trend`, `price_movement`, 구는 `population` 을 준다. `region` 은 `name`(직방 지역 정보의 이름, 예: `성남시 분당구`)·`level`(`동`·`구`, 시·군·구는 `구`)·`address`·`legal_division_code`(법정동코드 10자리)이고 `region-trades`·`region-ranking` 도 같은 모양이다.
+`region`, `complex_count`, `household_count`, `estimated_ranges`, `by_pyeong_range`, `monthly_volumes`, `price_trend`, `price_movement`, 구는 `population` 을 준다. `region` 은 `name`(직방 지역 정보의 이름, 예: `성남시 분당구`)·`level`(`동`·`구`, 시·군·구는 `구`)·`address`·`legal_division_code`(법정동코드 10자리)이고 `region-real-price`·`region-ranking` 도 같은 모양이다.
 
 | 필드 | 뜻 | 값이 없을 때 |
 | --- | --- | --- |
@@ -737,25 +737,25 @@ jibsa zigbang region-info 가락동 --range 30평대
 | `estimated_ranges` | 전체 평형의 최저·최고 직방시세 매매가 (`sale` 키 안 `lowest`·`highest` 의 `price_manwon`. 웹 '매매 {최저} ~ {최고}') | 두 끝이 모두 직방이 주지 않거나 `0` 이면 `sale` 이 `null`, 한 끝만 그러면 그 `price_manwon` 만 `null` |
 | `by_pyeong_range[]` | 평형대별 직방시세 (웹 평형 탭). `pyeong_range`(`전체`·`10평 이하`·`10평대`~`50평대`·`60평대 이상`)·`estimated_prices`(`sale` 키 안 `price_per_pyeong_manwon`, 평균 매매 평당가 만원/3.3㎡)·`estimated_ranges`(`sale` 키 안 `lowest`·`highest` 의 `price_manwon`). 전체 먼저 작은 평형대 순이고, 웹처럼 평균 매매 평당가나 전월세 평당가가 `0` 인 평형대는 뺀다. 직방이 실거래를 분석한 추정값이지 실거래가가 아니다 | 직방이 주지 않으면 `null`, 모두 빠졌으면 `[]`. 직방이 평균 매매 평당가를 주지 않으면 `estimated_prices` 의 `sale` 이 `null` 이고, 최저·최고 매매가가 모두 `0` 이면 `estimated_ranges` 의 `sale` 이 `null`, 한 끝만 `0` 이면 그 끝의 `price_manwon` 만 `null` |
 | `monthly_volumes[]` | 월별 거래량 (건). `month`(`YYYY-MM`, 읽지 못하면 `null` 이고 `[참고]` 로 알린다)·`trade_counts`(`sale`·`jeonse`·`wolse` 키별 건수). 오래된 달부터이고 마지막 달은 이번 달이라 아직 채워지는 중이다. 웹 '전체' 는 셋의 합이지만 합은 내지 않는다 | 조회를 받지 못했거나 직방이 목록을 주지 않았으면 `null` 이고 `[실패]` |
-| `price_trend` | 평당가 추이 (웹: 평당가 높은 단지 최대 3개와 그 지역 1줄). `pyeong_range`(`--range` 값. `by_pyeong_range[].pyeong_range` 의 이름표와 빈칸이 다르다)와 `lines[]`(`name`·`kind`(`단지`·`지역`)·`months[]`(`month`(읽지 못하면 `null` 이고 `[참고]` 로 알린다)·`price_per_pyeong_manwon`, 직방이 0 을 준 달은 그 달 항목을 남기고 값만 `null`)). 줄 이름이 `region.name` 과 같으면 `지역`, 아니면 `단지` 다. 줄 이름이나 지역 이름이 빈 글자라 판정할 수 없으면 `kind` 가 `null` (줄 이름이 빈 글자면 `name` 도 `null`) | 조회를 받지 못했거나 직방이 평당가 추이나 줄 목록을 주지 않았으면 `null` 이고 `[실패]` |
+| `price_trend` | 평당가 추이 (웹: 평당가 높은 단지 최대 3개와 그 지역 1줄). `pyeong_range`(`--pyeong-range` 값. `by_pyeong_range[].pyeong_range` 의 이름표와 빈칸이 다르다)와 `lines[]`(`name`·`kind`(`단지`·`지역`)·`months[]`(`month`(읽지 못하면 `null` 이고 `[참고]` 로 알린다)·`price_per_pyeong_manwon`, 직방이 0 을 준 달은 그 달 항목을 남기고 값만 `null`)). 줄 이름이 `region.name` 과 같으면 `지역`, 아니면 `단지` 다. 줄 이름이나 지역 이름이 빈 글자라 판정할 수 없으면 `kind` 가 `null` (줄 이름이 빈 글자면 `name` 도 `null`) | 조회를 받지 못했거나 직방이 평당가 추이나 줄 목록을 주지 않았으면 `null` 이고 `[실패]` |
 | `price_movement` | 웹 그래프 위 문구('3주 연속 시세가 상승하고 있어요'): `streak_weeks`·`direction`(`상승`·`하락`·`지속`) | 직방이 주 수와 흐름을 모두 주지 않았거나(웹도 그리지 않는다) 평당가 추이를 받지 못했거나 직방이 평당가 추이를 주지 않았으면 `null` (뒤의 둘은 `[실패]`) |
 | `population` | 구만. `people[]`(월별 연령대별 인구: `month`·`population`·`age_0_9`·`age_10_19`·`age_20_29`·`age_30_39`·`age_40_49`·`age_50_59`·`age_60_over`)와 `household_months[]`(월별 가구원 수별 세대: `month`·`household_count`·`one`·`two`·`three`·`four`·`five_plus`). `age_60_over` 는 60세 이상 전체다 (직방 칸 이름은 `age_60_69` 지만 일곱 칸의 합이 `population` 과 같다). 기간은 지난달까지 5년이다 | 동은 서버가 빈 목록을 주고 웹도 인구 탭이 없어 `population` 키가 없다. 직방이 빈 목록을 주면 `[]`, 받지 못했으면 `null` (`people` 과 `household_months` 는 따로) |
 
 **오류와 대응**
 
-`--range` 허용값 밖은 지역을 찾기 전에 `INVALID_ARGUMENT`. 시·도 이름(서울·경기도)은 `INVALID_ARGUMENT` 이니 구·동 이름을 준다. 못 찾은 이름은 `REGION_NOT_FOUND` 이고 `hint` 가 동·구 이름을 주라고 알린다 (역·학교·단지 이름은 받지 않는다). 같은 이름의 동·구, 구가 있는 시(성남시), `○가` 로 나뉜 동(성수동)은 [`search listings apt`](#3-search-listings-apt--아파트-매물-찾기)처럼 `REGION_AMBIGUOUS` 다. 리는 상위 읍·면으로 찾고 `[범위]` 로 알린다. 지역 정보 조회가 404 여서 동·구는 찾았는데 직방에 그 지역 정보가 없으면 `NOT_FOUND`(`직방에 '<지역 이름>' 지역 정보가 없습니다`)이고 `hint` 가 이웃 동·구 이름(동이면 그 동이 속한 구)으로 다시 부르라고 알린다. 이 오류는 `region-info` 의 지역 정보 조회에서만 나고 `region-trades`·`region-ranking` 의 지역 해석 오류에는 없다.
+`--pyeong-range` 허용값 밖은 지역을 찾기 전에 `INVALID_ARGUMENT`. 시·도 이름(서울·경기도)은 `INVALID_ARGUMENT` 이니 구·동 이름을 준다. 못 찾은 이름은 `REGION_NOT_FOUND` 이고 `hint` 가 동·구 이름을 주라고 알린다 (역·학교·단지 이름은 받지 않는다). 같은 이름의 동·구, 구가 있는 시(성남시), `○가` 로 나뉜 동(성수동)은 [`search listings apt`](#3-search-listings-apt--아파트-매물-찾기)처럼 `REGION_AMBIGUOUS` 다. 리는 상위 읍·면으로 찾고 `[범위]` 로 알린다. 지역 정보 조회가 404 여서 동·구는 찾았는데 직방에 그 지역 정보가 없으면 `NOT_FOUND`(`직방에 '<지역 이름>' 지역 정보가 없습니다`)이고 `hint` 가 이웃 동·구 이름(동이면 그 동이 속한 구)으로 다시 부르라고 알린다. 이 오류는 `region-info` 의 지역 정보 조회에서만 나고 `region-real-price`·`region-ranking` 의 지역 해석 오류에는 없다.
 
 **주의사항**
 
-요청은 지역 검색 1회, 지역 정보 1회, 거래량·평당가 추이 각 1회로 동 4회, 구는 인구·세대가 더해 6회다. 거래량·평당가 추이·인구·세대는 덤 조회라 하나가 실패하면 그 값만 `null` 이고 `[실패]` 로 알린다 (예외 없이 끝났어도 직방이 목록을 주지 않으면 같은 `[실패]` 에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다). 평당가 추이 줄이 1개 이하이면 웹은 그래프 대신 '직방 시세가 있는 아파트 단지가 없습니다' 를 보여 주고, jibsa 는 `[참고]` 로 알린다. 직방시세(`estimated_*`, `price_trend`)는 직방이 실거래를 분석한 추정값이고 실거래가가 아니다. 실거래는 [`region-trades`](#14-region-trades--동구-최근-실거래)나 [`real-price`](#8-real-price--아파트-실거래가)로 본다. 이 값들은 동·구 하나의 것이라 구 안의 동 비교는 동마다 부른다.
+요청은 지역 검색 1회, 지역 정보 1회, 거래량·평당가 추이 각 1회로 동 4회, 구는 인구·세대가 더해 6회다. 거래량·평당가 추이·인구·세대는 덤 조회라 하나가 실패하면 그 값만 `null` 이고 `[실패]` 로 알린다 (예외 없이 끝났어도 직방이 목록을 주지 않으면 같은 `[실패]` 에 'jibsa 업데이트가 필요할 수 있습니다' 가 붙는다). 평당가 추이 줄이 1개 이하이면 웹은 그래프 대신 '직방 시세가 있는 아파트 단지가 없습니다' 를 보여 주고, jibsa 는 `[참고]` 로 알린다. 직방시세(`estimated_*`, `price_trend`)는 직방이 실거래를 분석한 추정값이고 실거래가가 아니다. 실거래는 [`region-real-price`](#14-region-real-price--동구-최근-실거래)나 [`real-price`](#8-real-price--아파트-실거래가)로 본다. 이 값들은 동·구 하나의 것이라 구 안의 동 비교는 동마다 부른다.
 
-## 14. `region-trades` — 동·구 최근 실거래
+## 14. `region-real-price` — 동·구 최근 실거래
 
 동·구에 최근 **등록된** 아파트 실거래를 본다 (직방 웹 지역 화면 '실거래'). 계약일 순이 아니라 등록일 기준 목록이다. 금액은 만원이다.
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
+| `REGION` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
 | `--trade` | 매매, 전세, 월세 중 하나 | 매매 |
 | `--period` | 등록 기간: 오늘, 어제, 7일(웹 '최근 일주일'), 15일, 30일 | 오늘 |
 | `--sort` | 정렬 (웹 이름 그대로, 빈칸 없이도 받는다). 매매: 최신 등록순, 가격 낮은순, 가격 높은순, 시세 비교순, 공시가격 대비 낮은순. 전세: 최신 등록순, 가격 낮은순, 가격 높은순, 전세가 비교순. 월세: 최신 등록순, 월세 높은순, 보증금 높은순. 거래 유형에 없는 정렬은 `INVALID_ARGUMENT` | 그 거래의 첫 정렬(최신 등록순) |
@@ -764,8 +764,8 @@ jibsa zigbang region-info 가락동 --range 30평대
 **사용 예시**
 
 ```bash
-jibsa zigbang region-trades 송파구 --period 7일 --limit 10
-jibsa zigbang region-trades 가락동 --trade 전세 --sort 가격높은순 --period 30일
+jibsa zigbang region-real-price 송파구 --period 7일 --limit 10
+jibsa zigbang region-real-price 가락동 --trade 전세 --sort 가격높은순 --period 30일
 ```
 
 **반환값**
@@ -808,7 +808,7 @@ jibsa zigbang region-trades 가락동 --trade 전세 --sort 가격높은순 --pe
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
+| `REGION` | 동·구 이름 (예: 송파구, 가락동). 시·도, 역·학교·단지 이름은 받지 않는다 | 필수 |
 | `--trade` | 매매, 전세, 월세 중 하나 | 매매 |
 | `--sort` | 순위 기준 (웹 이름 그대로, 빈칸 없이도 받는다). 매매: 거래량 많은순, 하락률 높은순, 상승률 높은순, 시세 높은순, 평당가 높은순, 인기 단지순. 전세: 거래량 많은순, 하락률 높은순, 상승률 높은순, 시세 높은순, 전세가율 높은순. 월세: 거래량 많은순뿐. 거래 유형에 없는 기준은 `INVALID_ARGUMENT` | 그 거래의 첫 기준(거래량 많은순) |
 | `--period` | 집계 기간: 이번주, 지난주, 이번달, 지난달, 올해, 작년. 시세·평당가·전세가율 순위는 기간과 상관없이 시세 기준일 순위다 | 이번달 |
@@ -873,16 +873,16 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 | 가격 (만원) | `--deposit-min/max`, `--rent-min/max`, `--price-min/max` | 같음 | 같음 + `--key-money-min/max` (권리금, 요약에서 거름) | `--weekly-rent-min/max` (주당) |
 | 관리비 (만원) | `--manage-cost-min/max`, `--no-manage-cost` | — | `--manage-cost-min/max` (요약에서 거름) | — |
 | 면적 (㎡) | `--area-min/max` (전용), `--area-pyeong-min/max` (평, 함께 주면 둘 다 만족) | `--area-min/max` (전용, 받은 뒤 거름), `--supply-area-min/max` (공급, 서버에서) | `--area-min/max` (상한은 미만) | `--area-min/max` (전용) |
-| 방 | `--room` 오픈형원룸, 분리형원룸, 복층형원룸, 투룸, 쓰리룸, 포룸이상 (OR) | — | — | `--rooms` 1~3 (정확히), 4 (4개 이상) |
+| 방 | `--room` 오픈형원룸, 분리형원룸, 복층형원룸, 투룸, 쓰리룸, 포룸이상 (OR) | — | — | `--room` 1~3 (정확히), 4 (4개 이상) |
 | 층 | `--floor` 지상, 반지하, 옥탑방, 1층 (OR) | — | `--first-floor` | `--floor` 지하, 1층, 2-10층, 11층이상, 옥탑 (OR) |
 | 욕실 | `--bathroom` 1, 2 (정확히), 3 (3개 이상) | — | — | — |
 | 정렬 | — | — | — | `--sort recommended` 직방 추천순 (기본), `price` 주당 임대료+관리비 낮은 순, `newest` 최근 등록순, `distance` 역에서 가까운 순 (`--radius` 없는 역 이름 검색만) |
 | 옵션 (AND) | `--option` 에어컨, 냉장고, 세탁기, 가스레인지, 인덕션, 전자레인지, 책상, 책장, 침대, 옷장, 신발장, 싱크대 | — | — | `--option` 에어컨, 침대, 세탁기, 와이파이, 건조기, 정수기 등 32종 (`jibsa zigbang search listings stay --help`) |
-| 기타 | `--condition` 즉시입주, 남향, 엘리베이터, 주차, CCTV, 반려동물, 전세대출, 전기차충전 (AND) | — | `--business` 업종(카페/커피, 편의점/슈퍼 …) 또는 대분류(휴게음식점, 일반음식/주류점, 스포츠/마사지/오락, 판매업, 기타) (OR) | `--building` 오피스텔, 아파트, 빌라, 원룸, 주택, 상가주택, 고시원, 펜션, 셰어하우스, 게스트하우스, 레지던스 (OR), `--discount` 장기계약, 즉시, `--pet`, `--structure` 복층·단층, `--parking`, `--elevator`, `--check-in/--check-out` (YYYY-MM-DD, 함께), `--flexibility` (±일) |
+| 기타 | `--condition` 즉시입주, 남향, 엘리베이터, 주차, CCTV, 반려동물, 전세대출, 전기차충전 (AND) | — | `--business` 업종(카페/커피, 편의점/슈퍼 …) 또는 대분류(휴게음식점, 일반음식/주류점, 스포츠/마사지/오락, 판매업, 기타) (OR) | `--type` / `-t` 오피스텔, 아파트, 빌라, 원룸, 주택, 상가주택, 고시원, 펜션, 셰어하우스, 게스트하우스, 레지던스 (OR), `--discount` 장기계약, 즉시, `--pet`, `--structure` 복층·단층, `--parking`, `--elevator`, `--check-in/--check-out` (YYYY-MM-DD, 함께), `--flexibility` (±일) |
 
 ## 조회 한도
 
-아파트 검색(동·구·`--complex apt-…`)의 `--limit`은 기본 20·최대 120이다. 요청당 동·구는 최대 20건, `--complex`는 최대 50건이며 실제 받은 원본 개수로 조회 예산을 센다. 중복·거래 불가·조건 불일치로 제외한 만큼 추가 조회하지 않는다. 결과 부족 및 최대값 도달 시 안내한다. 원룸 검색과 오피스텔 단지 검색도 기본 15·최대 120이며 같은 방식으로 직방 목록 순으로 확인한 매물 수로 예산을 세고 제외한 만큼 채우지 않는다 (원룸 검색에서 종류가 여럿이면 종류별로 나눈다). 상가는 가격 조건을 서버가 받지 않아 직방 목록 앞의 후보를 `max(limit × 5, 60)`건까지 확인해 결과를 채운다 (채우지 않으면 가격 조건을 건 검색이 거의 비어 온다). 단기임대는 기본 15·최대 120이고, 고른 순서의 앞 `limit`건만 요약을 받는다. `search locations`은 후보 목록 각각 기본 120·최대 1200, `search complexes` 는 기본 20·최대 120, `region-trades` 는 기본 20·최대 120, `region-ranking` 은 기본 10·최대 100(직방 웹이 100위까지만 보여 준다), `real-price`는 기본 120·최대 1200이다. `catalog` 는 묶음 매물을 20건마다 요청 1회로 앞 120건까지 받고 호 정보를 1회 더 받는다.
+아파트 검색(동·구·`--complex apt-…`)의 `--limit`은 기본 20·최대 120이다. 요청당 동·구는 최대 20건, `--complex`는 최대 50건이며 실제 받은 원본 개수로 조회 예산을 센다. 중복·거래 불가·조건 불일치로 제외한 만큼 추가 조회하지 않는다. 결과 부족 및 최대값 도달 시 안내한다. 원룸 검색과 오피스텔 단지 검색도 기본 15·최대 120이며 같은 방식으로 직방 목록 순으로 확인한 매물 수로 예산을 세고 제외한 만큼 채우지 않는다 (원룸 검색에서 종류가 여럿이면 종류별로 나눈다). 상가는 가격 조건을 서버가 받지 않아 직방 목록 앞의 후보를 `max(limit × 5, 60)`건까지 확인해 결과를 채운다 (채우지 않으면 가격 조건을 건 검색이 거의 비어 온다). 단기임대는 기본 15·최대 120이고, 고른 순서의 앞 `limit`건만 요약을 받는다. `search locations`은 후보 목록 각각 기본 120·최대 1200, `search complexes` 는 기본 20·최대 120, `region-real-price` 는 기본 20·최대 120, `region-ranking` 은 기본 10·최대 100(직방 웹이 100위까지만 보여 준다), `real-price`는 기본 120·최대 1200이다. `catalog` 는 묶음 매물을 20건마다 요청 1회로 앞 120건까지 받고 호 정보를 1회 더 받는다.
 
 `--limit`은 최종 출력 개수의 상한이며 API 요청 한 번의 크기를 뜻하지 않는다. 유형마다 조회 방식·서버 필터·후처리·요청 상한이 달라 결과가 부족할 수 있다. 일부 조회·범위 밖 결과·지원하지 않는 유형은 `notes`를 확인한다. CLI에 `--offset`·`--cursor`는 없다. 새 검색에서 같은 목록·순서를 보장하지 않는다.
 
@@ -920,8 +920,8 @@ jibsa zigbang region-ranking 가락동 --trade 전세 --sort 전세가율높은�
 | 아파트 목록 `catalog_id` | `catalog` 에 그대로 전달 |
 | 아파트 목록 `listing_ids` | 하나씩 `listing` 에 그대로 전달 |
 | `complex_id` | `complex`·`search listings --complex`, 아파트는 `real-price`에도 전달 |
-| `pyeongs[].pyeong_id` | 아파트 평형 필터 `--pyeong` |
-| 아파트 매물 `pyeong_id` | `search listings --complex <단지> --pyeong`·`real-price <단지> --pyeong` (`pyeongs[].pyeong_id` 와 같은 번호) |
+| `pyeongs[].pyeong_id` | 아파트 평형 필터 `--pyeong-id` |
+| 아파트 매물 `pyeong_id` | `search listings --complex <단지> --pyeong-id`·`real-price <단지> --pyeong-id` (`pyeongs[].pyeong_id` 와 같은 번호) |
 | `returned` | `items` 의 실제 반환 개수 |
 | `boundary` / `radius_km` | 동·지역 경계 검색 또는 반경 검색 범위 |
 | `notes` | 조회 범위·부족한 결과·정렬 등의 안내 |
@@ -957,7 +957,7 @@ jibsa zigbang search listings room --help
 | 직방 주거 상세 (`listing`) | `parking_count`, `household_count`, `direction_criterion` | 총 주차 대수(직방이 `0.4` 처럼 소수로 주기도 한다, 아파트는 단지 전체), 주차 계산에 쓰는 매물 측 세대수(단지 전체 세대수와 다를 수 있음, 아파트는 직방이 주지 않아 `null`), 방향 기준(안방·거실). 모르면 `null` |
 | 직방 오피스텔 (`search listings room`, `search listings --complex`, `listing`) | `complex_id`, `complex_name`(상세만) | 건물 ID (예: `"officetel-20227"`)와 건물 이름. `zigbang complex`·`search listings --complex` 에 넘겨 그 건물 매물을 본다. 원룸·빌라는 키가 없다 |
 | 직방 원룸·빌라·오피스텔 (`search listings room`, `search listings --complex officetel-…`, `listing`) | `hug_lessor`, `actual_listing_checked`, `nearby_facilities`, `delivery_services`, `building_trades` | 목록 줄과 상세의 HUG 안심임대인·실매물 확인 꼬리표(`true`·`false`, 직방이 배지 목록을 주지 않으면 `null`), 상세의 주변 생활 시설·배송 업체 이름·같은 건물(필지) 실거래. 앞의 둘은 상세에서도 같은 값이고, 뒤의 셋은 상세에만 있다. 값이 없을 때(`null`·`[]`)와 상세 공통 값(`confirmed_date`·`non_compliant_building`·`manage_cost_*`)은 [`listing`](#9-listing--매물-하나-상세) 표에 있다 |
-| 직방 아파트 (`search listings apt`, `search listings --complex`) | `complex_id`, `complex_name`, `supply_area_m2`, `mixed_prices`, `catalog_id`, `listing_ids`, `realtor_count`, `listing_kind`, `pyeong_id`, `pyeong_name` | 단지 ID(`zigbang complex`·`search listings --complex` 에 넘긴다), 단지명·동, 공급면적(㎡), 같은 호를 올린 매물끼리 가격이 달라 가격이 묶음 최저가인지, 묶음 ID(`zigbang catalog` 에 넘긴다), 상세를 볼 수 있는 묶인 매물 ID 전부, 같은 호를 올린 매물(중개사) 수, 매물 종류(신규분양·집주인·중개사, 신규분양이면 가격은 분양가, 처음 보는 종류는 직방 코드 그대로, 모르면 `null`), 평형 ID(`--pyeong` 에 넘긴다)와 평 기준 평형 이름(모르면 `null`). `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count` 는 목록에만 있고 (`listing_kind` 와 함께 `--fields` 로 골라도 늘 나온다) ([`search listings apt`](#3-search-listings-apt--아파트-매물-찾기) 반환값), `complex_id`·`complex_name`·`supply_area_m2`·`listing_kind`·`pyeong_id`·`pyeong_name` 은 아파트 `listing` 상세와 `catalog` 매물에도 있고, 상세·`catalog` 에는 `favorite_count` 와 원룸·빌라·오피스텔 상세와 같은 공통 값(`confirmed_date`·`actual_listing_checked`·`non_compliant_building`·`hug_lessor`·`manage_cost_excludes`·`manage_cost_period`·`manage_cost_method`)도 있다. 아파트 상세에서 비는 값은 [`listing`](#9-listing--매물-하나-상세)에 있다 |
+| 직방 아파트 (`search listings apt`, `search listings --complex`) | `complex_id`, `complex_name`, `supply_area_m2`, `mixed_prices`, `catalog_id`, `listing_ids`, `realtor_count`, `listing_kind`, `pyeong_id`, `pyeong_name` | 단지 ID(`zigbang complex`·`search listings --complex` 에 넘긴다), 단지명·동, 공급면적(㎡), 같은 호를 올린 매물끼리 가격이 달라 가격이 묶음 최저가인지, 묶음 ID(`zigbang catalog` 에 넘긴다), 상세를 볼 수 있는 묶인 매물 ID 전부, 같은 호를 올린 매물(중개사) 수, 매물 종류(신규분양·집주인·중개사, 신규분양이면 가격은 분양가, 처음 보는 종류는 직방 코드 그대로, 모르면 `null`), 평형 ID(`--pyeong-id` 에 넘긴다)와 평 기준 평형 이름(모르면 `null`). `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count` 는 목록에만 있고 (`listing_kind` 와 함께 `--fields` 로 골라도 늘 나온다) ([`search listings apt`](#3-search-listings-apt--아파트-매물-찾기) 반환값), `complex_id`·`complex_name`·`supply_area_m2`·`listing_kind`·`pyeong_id`·`pyeong_name` 은 아파트 `listing` 상세와 `catalog` 매물에도 있고, 상세·`catalog` 에는 `favorite_count` 와 원룸·빌라·오피스텔 상세와 같은 공통 값(`confirmed_date`·`actual_listing_checked`·`non_compliant_building`·`hug_lessor`·`manage_cost_excludes`·`manage_cost_period`·`manage_cost_method`)도 있다. 아파트 상세에서 비는 값은 [`listing`](#9-listing--매물-하나-상세)에 있다 |
 | 직방 상가 (`search listings store`) | `business`, `key_money_manwon`, `vacant_section` | 업종(현재·직전, 공실이면 `기타`), 권리금(만원, 업종이 사무실이고 직방이 주지 않으면 키가 없다), 이 지역 비어있는 상가 묶음에서 온 줄인지(공실 묶음이 있거나 `--business` 를 줄 때만 있고 `--fields` 로 골라도 늘 나온다. [`search listings store`](#4-search-listings-store--상가사무실-매물-찾기) 주의사항). 상세는 `recommended_business`·`vacancy`·`lease_unit`·`interior`·`toilet`·`heating` 도 준다. 직방 상가에는 방 정보가 없어 `room_type`(목록·상세)과 `room_count`·`bathroom_count`·`direction`·`move_in`·`options`·`manage_cost_includes`(상세) 키가 없다 |
 | 직방 단기임대 (`search listings stay`) | `weekly_rent_manwon`, `weekly_manage_cost_manwon`, `room_count`, `bathroom_count`, `discounts` | 주당 임대료·관리비(만원), 방·욕실 수, 할인 조건(예: `"4주 이상 10% 할인"`, `"오늘부터 1일 이내 입주 시 7만원 할인"`. 직방 웹 상세처럼 장기계약은 주 수·할인율·주당 임대료가 모두 있을 때, 즉시입주는 금액이 있을 때만 나온다. 주당 임대료가 없거나 0 이면 장기계약 할인이 있어도 빠지므로, 이때 `discounts` 가 `[]` 여도 할인이 없다는 뜻은 아니다. 즉시입주 할인 금액은 원 단위까지 만원으로 써 2,500원이면 `"오늘 입주 시 0.25만원 할인"` 이다. 그 기간에 실제로 깎이는 금액은 직방이 로그인해야 계산해 보여 줘서 주지 않는다). 요금이 주 단위라 `rent_manwon`·`manage_cost_manwon` 키가 없다. 상세는 `review_count`·`review_rating`(후기 수·평균 평점)과 `host_other_listings`·`host_other_listing_count`(임대인의 다른 방 앞 10건과 전체 수)도 준다 ([`listing`](#9-listing--매물-하나-상세) 표). 상세는 `deposit_manwon`·`cleaning_fee_manwon`·`contract_weeks_range`(`lowest`·`highest`, 주)·`max_guests`·`duplex`·`refund_policy`(유연·표준·엄격), `parking`(`가능`·`가능 (유료)`·`가능 (무료)`·`제한적 가능`·`제한적 가능 (유료)`·`제한적 가능 (무료)`·`불가`) 도 준다. 상세에 `--check-in/--check-out` 을 주면 그 기간을 예약할 수 있는지 `available`(직방 일정이 없거나 일정 목록에서 빈 항목을 빼고 읽었으면 `null`)이 붙는다. 상세에는 주방·거실 수(`kitchen_count`·`living_room_count`), 주차 대수·방식(`parking_count`·`parking_method`), 반려동물 동반(`pet_allowed`·`pet_cleaning_fee_manwon`), 입·퇴실 시각·방식(`check_in_time`·`check_out_time`·`check_in_method`·`check_out_method`), 예약 불가 기간(`unavailable_periods`), 위약금 표(`refund_rules`)도 있다. 값이 없을 때(키 없음·`null`·`0`)는 [`listing`](#9-listing--매물-하나-상세) 표에 있다 |
 

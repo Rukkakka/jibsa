@@ -144,7 +144,7 @@ def get_complex(
     """단지 정보·매물 수·호가 범위·평형·배정 초등학교·평형 묶음을 한 번에 모은다 (아파트 단지 5회, 빌라 단지는 종류를 모르면 5회·알면 4회).
 
     재건축(A04) 단지는 사업 단계·시공사·계획 세대수를 1회 더 물어 `reconstruction` 으로 붙인다.
-    평형 묶음(`pyeong_groups`)은 `--pyeong` 과 상관없이 1회 물어 붙인다 (웹은 단지형 빌라에서 부르지 않아 빌라 단지는 묻지 않고 키가 없다).
+    평형 묶음(`pyeong_groups`)은 `--pyeong-id` 와 상관없이 1회 물어 붙인다 (웹은 단지형 빌라에서 부르지 않아 빌라 단지는 묻지 않고 키가 없다).
 
     단지로 등록된 빌라(A05·A06·A07)는 아파트 단지 엔드포인트가 성공 응답에 빈 결과를 주므로,
     그때 빌라 단지 엔드포인트로 다시 묻는다. 빌라 단지에는 동 수·건설사·방 수가 없다.
@@ -217,7 +217,7 @@ def get_complex(
             client, complex_number, unique_pyeongs[0], complex_.type or None, today or kst_today(), notes,
         )
     elif len(unique_pyeongs) > 1:
-        notes.append('평형 관리비·시세·실거래 요약·평당가는 --pyeong 을 하나만 줄 때 붙습니다')
+        notes.append('평형 관리비·시세·실거래 요약·평당가는 --pyeong-id 를 하나만 줄 때 붙습니다')
 
     address = complex_.address
     summary = NaverComplexSummary(

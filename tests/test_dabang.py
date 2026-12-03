@@ -1,3 +1,6 @@
+import json
+
+import httpx
 import pytest
 from httpx import (
     Client,
@@ -7,6 +10,7 @@ from httpx import (
     Response,
 )
 
+from jibsa.cli.app import run
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.response.common import (
     DabangComplexEducationModel,
@@ -265,3 +269,41 @@ def test_empty_403_means_missing_id_only_when_the_id_is_in_the_path() -> None:
     assert not is_missing_id(error(400, '{"msg":"사용이 중지된 버전입니다."}'.encode()), in_path=False)
     # 본문이 있는 403 은 차단 페이지일 수 있다
     assert not is_missing_id(error(403, b'<html>blocked</html>'))
+
+
+# --- 옛 이름 안내 ---
+
+
+@pytest.mark.parametrize('argv,new_name', [
+    (['search', 'listings', 'apt', '역삼동', '--households-min', '100'], '--household-min'),
+    (['search', 'listings', 'apt', '역삼동', '--area-pyeong-min', '20'], '--supply-area-pyeong-min'),
+    (['search', 'listings', 'officetel', '역삼동', '--area-pyeong-max', '20'], '--contract-area-pyeong-max'),
+    (['search', 'listings', 'room', '역삼동', '--built-within', '5'], '--building-age-max'),
+    (['search', 'listings', '--complex', 'x', '--pyeong', '1'], '--pyeong-id'),
+    (['search', 'sales', '강남구', '--state', '접수중'], '--status'),
+    (['sale-schedule', '--from', '2026-12-01'], '--start-date'),
+    (['region-hot-places', '역삼동', '-t', '미쉐린'], '--guide'),
+    (['hot-places', '역삼동'], 'region-hot-places'),
+    (['popular-listings', '역삼동'], 'region-popular-listings'),
+    (['real-price', '58291f83f0b5ef73a0e653bd57e3', '--years', '1'], '--period'),
+    (['nearby', '--sale', 'x'], '--presale'),
+    (['region-ranking', '강남구', '--by', '평균가'], '--sort'),
+    (['real-price', 'x', '--pyeong', '1'], '--pyeong-id'),
+    (['neighborhood', '역삼동'], 'region-info'),
+    (['trade-rankings'], 'trade-ranking'),
+])
+def test_old_dabang_names_hint_new_names(
+    argv: list[str],
+    new_name: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_request(*args, **kwargs) -> None:
+        raise AssertionError('옛 이름 안내는 요청 전에 나와야 합니다')
+
+    monkeypatch.setattr(httpx.Client, 'send', unexpected_request)
+    assert run(['dabang', *argv]) == 2
+    error = json.loads(capsys.readouterr().err)['error']
+    assert error['code'] == 'INVALID_ARGUMENT'
+    assert new_name in error['hint']
+    assert '없앴습니다' not in error['hint']

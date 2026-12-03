@@ -41,5 +41,5 @@ RECONSTRUCTION_STEP_LABELS: dict[str, str] = {
 """재건축 사업 단계 코드 (사이트 COMPLEX_RECONSTRUCTION_STEP, 2026-10-10 확인)."""
 
 
-# 단지 요약에서 --pyeong 을 하나만 줄 때만 붙이는 평형 정보
+# 단지 요약에서 --pyeong-id 를 하나만 줄 때만 붙이는 평형 정보
 PYEONG_SCOPED_FIELDS: frozenset[str] = frozenset({'pyeong_manage_cost', 'estimated_prices', 'trade_summary', 'asking_price_per_pyeong'})

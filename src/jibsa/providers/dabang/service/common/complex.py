@@ -45,7 +45,7 @@ def fetch_complex(client: DabangClient, complex_id: str) -> DabangComplexResultM
 
 
 def primary_space_of(result: DabangComplexResultModel) -> tuple[int, bool] | None:
-    """`--pyeong` 이 없을 때 쓰는 평형 (평형 번호, 다방이 대표로 준 평형인지). 단지에 평형이 없으면 None.
+    """`--pyeong-id` 가 없을 때 쓰는 평형 (평형 번호, 다방이 대표로 준 평형인지). 단지에 평형이 없으면 None.
 
     다방이 대표를 주지 않으면(없거나 0) 웹처럼 첫 평형이다. complex 의 representative_pyeong_id 와 real-price·price-trend·
     nearby-complexes 가 같이 써서 단지 정보가 알리는 대표 평형과 조회하는 평형이 같다.

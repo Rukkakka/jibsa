@@ -37,25 +37,25 @@ def stderr_error(capsys: pytest.CaptureFixture[str]) -> dict:
         ['nope'],                                         # 없는 명령
         ['zigbang', 'listing'],                              # 필수 인자 누락
         ['naver', 'search', 'listings', '--lat', '37.5', '--lng', '127.0', '--sort', '거리순'],  # 없는 정렬
-        ['naver', 'real-price', 'abc', '--pyeong', '1'],                   # 타입 오류 (complex·items 는 단지 이름도 받는다)
+        ['naver', 'real-price', 'abc', '--pyeong-id', '1'],                   # 타입 오류 (complex·items 는 단지 이름도 받는다)
         ['naver', 'search', 'listings', '역삼동', '--limit', '121'],  # 조회 한도 초과
         ['naver', 'search', 'complexes', '역삼동', '--limit', '121'],
         ['naver', 'real-price', '100001'],                 # 필수 평형 번호 누락
-        ['naver', 'complex', '100001', '--pyeong', '0'],   # 평형 ID 는 1부터
+        ['naver', 'complex', '100001', '--pyeong-id', '0'],   # 평형 ID 는 1부터
         ['zigbang', 'search', 'listings', 'room', '역삼동', '--radius', '9'],  # 범위 오류
-        ['naver', 'real-price', '100001', '--pyeong', '1', '--trade', '매매,전세'],  # 하나만 받는 옵션에 여러 값
-        ['naver', 'real-price', '100001', '--pyeong', '1', '--period', '2년'],         # 없는 기간
-        ['naver', 'real-price', '100001', '--pyeong', '1', '--period', '1년', '--pages', '2'],  # 기간과 페이지를 함께
-        ['naver', 'real-price', '100001', '--pyeong', '1', '--group', '--around-km', '0.5'],  # 아파트 묶음과 빌라 주변 실거래를 함께
-        ['naver', 'market-price', '100001', '--pyeong', '1', '--period', '10년'],
+        ['naver', 'real-price', '100001', '--pyeong-id', '1', '--trade', '매매,전세'],  # 하나만 받는 옵션에 여러 값
+        ['naver', 'real-price', '100001', '--pyeong-id', '1', '--period', '2년'],         # 없는 기간
+        ['naver', 'real-price', '100001', '--pyeong-id', '1', '--period', '1년', '--limit', '20'],  # 기간과 거래 수를 함께
+        ['naver', 'real-price', '100001', '--pyeong-id', '1', '--group', '--radius', '0.5'],  # 아파트 묶음과 빌라 주변 실거래를 함께
+        ['naver', 'market-price', '100001', '--pyeong-id', '1', '--period', '10년'],
         ['daangn', 'search', 'listings'],                                        # 동 이름도 좌표도 없음
         ['daangn', 'search', 'listings', '역삼동', '--lat', '37.5', '--lng', '127.0'],  # 동 이름과 좌표를 함께
         ['daangn', 'search', 'listings', '역삼동', '--station', '역삼역'],  # 위치 입력은 하나만
         ['daangn', 'search', 'listings', '--station', '역삼역', '--zoom', '14'],  # 줌은 지도 범위 검색만
         ['daangn', 'search', 'locations'],                                        # 동 이름도 좌표도 없음
-        ['daangn', 'real-price'],                                    # 단지 ID 도 --item 도 없음
-        ['daangn', 'real-price', '100', '--item', '200'],            # 단지 ID 와 --item 을 함께
-        ['daangn', 'real-price', '--item', '200', '--area', '84'],   # --area 는 단지로 볼 때만
+        ['daangn', 'real-price'],                                    # 단지 ID 도 --listing 도 없음
+        ['daangn', 'real-price', '100', '--listing', '200'],         # 단지 ID 와 --listing 을 함께
+        ['daangn', 'real-price', '--listing', '200', '--area-group', '84'],  # --area-group 은 단지로 볼 때만
         ['daangn', 'region-real-price', '강남구', '--new-high', '--trade', '전세'],  # 신고가는 매매만
         ['daangn', 'region-real-price', '강남구', '--trade', '월세', '--sort', '가격'],  # 없앤 --sort 는 바뀐 사용법 안내 (CHANGED_USAGE)
         ['daangn', 'search', 'commute'],                                       # 회사 위치도 좌표도 없음
@@ -68,10 +68,10 @@ def stderr_error(capsys: pytest.CaptureFixture[str]) -> dict:
         ['daangn', 'search', 'complexes', '역삼동', '--lat', '37.5', '--lng', '127.0'],  # 지역 이름과 좌표를 함께
         ['daangn', 'search', 'complexes', '역삼동', '--zoom', '14'],                     # 줌은 좌표 범위만
         ['daangn', 'real-price', '100', '--month', '2026-8'],                       # 계약 연월은 YYYY-MM
-        ['daangn', 'real-price', '100', '--month', '2026-08', '--years', '1'],       # 한 달과 기간을 함께
-        ['daangn', 'real-price', '--item', '200', '--month', '2026-08'],              # 매물 건물 실거래는 달을 받지 않는다
-        ['naver', 'trend', '역삼동', '--trade', '월세'],                        # 네이버가 월세 추이를 주지 않는다
-        ['naver', 'trend', '역삼동', '--pyeong-range', '35'],                   # 평형대는 10평 단위
+        ['daangn', 'real-price', '100', '--month', '2026-08', '--period', '1년'],    # 한 달과 기간을 함께
+        ['daangn', 'real-price', '--listing', '200', '--month', '2026-08'],              # 매물 건물 실거래는 달을 받지 않는다
+        ['naver', 'region-trend', '역삼동', '--trade', '월세'],                        # 네이버가 월세 추이를 주지 않는다
+        ['naver', 'region-trend', '역삼동', '--pyeong-range', '35'],                   # 평형대는 10평 단위
         ['naver', 'search', 'listings', '한남동', '--redevelopment', '9000001'],  # 구역과 지역을 함께
         ['naver', 'search', 'listings', '--redevelopment', '9000001', '--room', '원룸'],  # 구역 매물에 없는 조건
         ['zigbang', 'search', 'listings', 'room', '역삼동', '--trade', '전세', '--rent-max', '50'],  # 서버가 무시하는 가격 조건
@@ -97,7 +97,7 @@ def test_removed_daangn_command_hint_names_naver_redevelopment(capsys: pytest.Ca
     # 없앤 명령은 Typer 의 'No such command ...' 문구를 정규식으로 읽어 찾는다 (subcommand_hint 도 같은 정규식).
     # Typer 를 올려 문구가 바뀌면 일반 --help 안내로 조용히 바뀌어 위 테스트로는 드러나지 않는다
     assert run(['daangn', 'developments', '역삼역']) == 2
-    assert 'jibsa naver search redevelopment' in stderr_error(capsys)['hint']
+    assert 'jibsa naver search redevelopments' in stderr_error(capsys)['hint']
 
 
 @pytest.mark.parametrize('command,place,options', [
@@ -128,7 +128,7 @@ def test_daangn_invalid_filters_do_not_request_location(
 @pytest.mark.parametrize(
     ('arg', 'joined'),
     [
-        ('--complex 111515 --pyeong 8,9 --compact', True),  # zsh 에서 따옴표 없는 $P 로 넘긴 옵션 묶음
+        ('--complex 111515 --pyeong-id 8,9 --compact', True),  # zsh 에서 따옴표 없는 $P 로 넘긴 옵션 묶음
         ('대치동 --limit 5', True),                         # 지역 인자에 옵션이 붙음
         ('-t 아파트', True),
         ('역삼동 719-28', False),                           # 번지의 '-' 는 옵션이 아니다

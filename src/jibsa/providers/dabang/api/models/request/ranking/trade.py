@@ -1,4 +1,4 @@
-"""요청 모델: 전국에서 기간 안 거래가 많은 단지 (trade-rankings)."""
+"""요청 모델: 전국에서 기간 안 거래가 많은 단지 (trade-ranking)."""
 from pydantic import (
     Field,
 )

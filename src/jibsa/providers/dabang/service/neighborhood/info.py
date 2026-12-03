@@ -1,4 +1,4 @@
-"""동 하나의 동네정보 (neighborhood)."""
+"""동 하나의 동네정보 (region-info)."""
 from jibsa.core.korean import particle
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,

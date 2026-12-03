@@ -49,7 +49,7 @@ def get_redevelopment(
         raise JibsaError(
             code='NOT_FOUND',
             message=f'네이버 재개발 구역을 찾지 못했습니다: {area_number}',
-            hint='구역 번호는 naver search redevelopment 결과의 redevelopment_id 를 쓰세요',
+            hint='구역 번호는 naver search redevelopments 결과의 redevelopment_id 를 쓰세요',
         )
     stats = unwrap(
         client.run_request_complex_redevelopment_area_article_stats_v1(

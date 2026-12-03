@@ -32,7 +32,7 @@ PAGE_SIZE: int = 24
 DEFAULT_LIST_LIMIT: int = 24
 MAX_LIST_LIMIT: int = 120
 MANWON_PER_EOK: int = 10000
-# search schools·hot-places 의 --limit. 다방 동네정보 목록은 30줄씩 주고(31 이상은 400) 웹도 30줄씩 쪽을 넘긴다. 쪽 넘김을 4쪽까지 한 번에 받는다
+# search schools·region-hot-places 의 --limit. 다방 동네정보 목록은 30줄씩 주고(31 이상은 400) 웹도 30줄씩 쪽을 넘긴다. 쪽 넘김을 4쪽까지 한 번에 받는다
 REGION_INFO_DEFAULT_LIMIT: int = REGION_INFO_PAGE_LIMIT
 REGION_INFO_MAX_LIMIT: int = REGION_INFO_PAGE_LIMIT * 4
 # 매물·단지 주소. 서버가 지도 화면으로 넘겨 준다 (2026-10-25 실측: /room/{id} → 302 /map/onetwo?…detail_type=room,

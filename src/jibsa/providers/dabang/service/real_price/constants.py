@@ -14,7 +14,8 @@ SEARCH_TYPE_BY_TRADE: dict[RealPriceTrade, DabangRealPriceSearchType] = {'매매
 TRADE_BY_SEARCH_TYPE: dict[str, RealPriceTrade] = {search_type: trade for trade, search_type in SEARCH_TYPE_BY_TRADE.items()}
 
 TRADE_BY_PRICE_TYPE: dict[str, TradeType] = {'SALE': '매매', 'LEASE': '전세', 'MONTHLY': '월세'}
-REAL_PRICE_MAX_YEARS: int = 3
+# 웹 단지 실거래 기간 토글 이름 → 햇수. 기본 3년 (2026-12-03 웹 조사: 토글 '1년'(ONE)·'3년'(THREE), 초기값 THREE)
+REAL_PRICE_PERIOD_YEARS: dict[str, int] = {'1년': 1, '3년': 3}
 REAL_PRICE_MAX_PAGES: int = 4
 REAL_PRICE_MAX_LIMIT: int = REAL_PRICE_PAGE_LIMIT * REAL_PRICE_MAX_PAGES
 

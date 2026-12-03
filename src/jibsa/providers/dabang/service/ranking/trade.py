@@ -1,4 +1,4 @@
-"""전국에서 기간 안 거래가 많은 단지 (trade-rankings)."""
+"""전국에서 기간 안 거래가 많은 단지 (trade-ranking)."""
 
 from jibsa.core.address import normalize_address
 from jibsa.core.notes import (
