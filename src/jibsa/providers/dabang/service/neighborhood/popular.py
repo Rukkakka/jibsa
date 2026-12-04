@@ -1,4 +1,4 @@
-"""동 안 인기 매물 (popular-listings)."""
+"""동 안 인기 매물 (region-popular-listings)."""
 from jibsa.core.listing import (
     Listing,
     listing_as,

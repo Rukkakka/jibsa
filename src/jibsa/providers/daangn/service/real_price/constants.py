@@ -53,6 +53,10 @@ PRICE_CHART_TRADE_BY_TRADE_TYPE: dict[str, DaangnPriceChartTradeType] = {'매매
 PRICE_TREND_PERIODS: dict[str, int] = {'1년': 12, '3년': 36, '전체': 180}
 
 
+# 실거래 --period 이름표 → 햇수. 같은 화면 시세 그래프 탭(PRICE_TREND_PERIODS)과 같은 이름이고 전체는 기간 없음이다
+REAL_PRICE_PERIOD_YEARS: dict[str, int | None] = {'1년': 1, '3년': 3, '전체': None}
+
+
 # 웹 그래프 머리의 '최근 3개월 평균': 이번 달과 그 전 3개월 (4개 달)
 PRICE_TREND_RECENT_MONTHS: int = 3
 

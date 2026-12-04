@@ -39,7 +39,7 @@ class DabangPyeong(BaseModel):
 
     pyeong_id: Annotated[
         int,
-        Field(description='평형 ID. real-price·price-trend·search listings --complex 의 --pyeong 값')
+        Field(description='평형 ID. real-price·price-trend·search listings --complex 의 --pyeong-id 값')
     ]
     name: Annotated[
         str | None,
@@ -316,7 +316,7 @@ class DabangComplexDetail(Result):
     representative_pyeong_id: Annotated[
         int | None,
         Field(description=(
-            '대표 평형 ID (real-price·price-trend·nearby-complexes 에 --pyeong 이 없을 때 쓴다). 다방이 대표를 주지 않으면 '
+            '대표 평형 ID (real-price·price-trend·nearby-complexes 에 --pyeong-id 가 없을 때 쓴다). 다방이 대표를 주지 않으면 '
             '다방 웹처럼 첫 평형이고, 평형이 없으면 null'
         ))
     ] = None

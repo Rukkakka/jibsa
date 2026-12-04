@@ -48,7 +48,7 @@ UNREAD_DATE_FIELDS: dict[str, str] = {
 
 
 def years_ago(today: date, years: int) -> str:
-    """`years` 년 전 같은 날 (2월 29일이면 28일). 실거래 기간(`--period`·`--years`)의 시작일이다."""
+    """`years` 년 전 같은 날 (2월 29일이면 28일). 실거래 기간(`--period`)의 시작일이다."""
     try:
         return today.replace(year=today.year - years).isoformat()
     except ValueError:

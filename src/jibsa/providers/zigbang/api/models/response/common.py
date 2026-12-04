@@ -503,7 +503,7 @@ class ZigbangItemCatalogModel(ZigbangBaseResponseModel):
     ] = None
     danji_room_type_id: Annotated[
         int | None,
-        Field(description='평형 ID. 단지 정보(complex)의 pyeongs[].id·--pyeong 값과 같다', alias='danjiRoomTypeId')
+        Field(description='평형 ID. 단지 정보(complex)의 pyeongs[].id·--pyeong-id 값과 같다', alias='danjiRoomTypeId')
     ] = None
     room_type_title: Annotated[
         ZigbangRoomTypeTitleModel | None,

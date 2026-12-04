@@ -1,4 +1,4 @@
-"""요청 모델: 동 안 핫플레이스 (hot-places)."""
+"""요청 모델: 동 안 핫플레이스 (region-hot-places)."""
 from pydantic import (
     Field,
 )

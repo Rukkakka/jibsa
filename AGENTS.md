@@ -66,7 +66,7 @@ CLI 직접 조회나 원본 응답으로 확인한다.
 - [README.md](docs/development/README.md) — 개발 환경 설치, 검증과 테스트 원칙, 매일 API 감시
 - [architecture.md](docs/development/architecture.md) — 계층 구조, 요청 흐름, 요청 제한
 - [provider-conventions.md](docs/development/provider-conventions.md) — provider 모듈 작성 규칙 (action id 명명, 재시도, 모델 배치, 웹 화면과의 대응, 서버 필터와 클라이언트 후처리)
-- [output-contract.md](docs/development/output-contract.md) — CLI 출력·에러·exit code 규약, `Listing` 필드 규칙, 칸 이름 규칙 (용어집, 새 칸을 만들 때 따른다)
+- [output-contract.md](docs/development/output-contract.md) — CLI 출력·에러·exit code 규약, `Listing` 필드 규칙, 칸 이름 규칙 (용어집, 새 칸을 만들 때 따른다), 입력 이름 규칙 (새 명령·옵션·위치 인자의 이름을 지을 때 따른다)
 - [code-style.md](docs/development/code-style.md) — 문자열, import 순서, pydantic 선언, 타입 힌트, docstring, 테스트 코드 형식
 - [workflow.md](docs/development/workflow.md) — 이슈 → 브랜치 → 커밋 → PR 절차
 - [release.md](docs/development/release.md) — 버전 번호 규칙, CHANGELOG 쓰는 법, 릴리스·태그·GitHub Release 절차

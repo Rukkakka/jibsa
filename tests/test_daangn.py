@@ -5,6 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from jibsa.cli.app import run
 from jibsa.core.notes import UPDATE_MAYBE_NEEDED
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.response.common import (
@@ -904,7 +905,7 @@ def test_commute_unknown_subway_time_is_not_zero() -> None:
     assert any('지하철 시간을 모르는 역' in note for note in result.notes)
 
 
-# 회사 역은 웹처럼 넣지 않아 --max-minutes 안에 역이 없으면 빈 결과다. 에러 대신 회사 역 주변을 볼 명령을 알린다
+# 회사 역은 웹처럼 넣지 않아 --subway-minutes-max 안에 역이 없으면 빈 결과다. 에러 대신 회사 역 주변을 볼 명령을 알린다
 def test_commute_no_station_within_max_minutes_notes_workplace_station() -> None:
     requests: list[tuple[str, dict]] = []
     with commute_client(requests) as client:
@@ -913,7 +914,7 @@ def test_commute_no_station_within_max_minutes_notes_workplace_station() -> None
     assert not [name for name, _ in requests if name == 'station']
     assert any(
         '지하철 1분 안에는 조건에 맞는 매물이 있는 역이 없습니다' in note and "--station '테스트1호선 테스트역'" in note
-        and '--max-minutes 를 늘리고' in note
+        and '--subway-minutes-max 를 늘리고' in note
         for note in result.notes
     )
 
@@ -1460,3 +1461,26 @@ def test_trending_latest_trade_is_unknown_when_realsale_list_is_null_or_has_blan
     result = list_trending_complexes(client, DaangnTrendingRegion(level='전국'))
     assert [complex_.latest_trades for complex_ in result.items] == [{'sale': None}, {'sale': None}, {'sale': None}, {}]
     assert sum(note.startswith('[제외]') and '당근 인기 단지 최근 매매' in note and '빈 항목 2개' in note for note in result.notes) == 1
+
+
+# 이름을 바꾼 옵션을 옛 이름으로 부르면 요청 전에 막고 새 이름을 알린다 (CHANGED_USAGE)
+@pytest.mark.parametrize('argv,new_name', [
+    (['search', 'listings', '역삼동', '--option', '복층'], '--condition'),
+    (['search', 'listings', '역삼동', '--room-count', '2개'], '--room'),
+    (['search', 'listings', '역삼동', '--approval', '5년이내'], '--building-age'),
+    (['search', 'listings', '역삼동', '--with-manage-cost'], '--rent-includes-manage-cost'),
+    (['search', 'commute', '--station', '강남역', '--max-minutes', '20'], '--subway-minutes-max'),
+    (['search', 'complexes', '역삼동', '--approval', '5년이내'], '--building-age'),
+    (['real-price', '--item', '1'], '--listing'),
+    (['real-price', '10667600', '--area', '84'], '--area-group'),
+    (['real-price', '100', '--years', '1'], '--period'),
+    (['popular-listings', '역삼동'], 'region-popular-listings'),
+    (['price-trend', '10667600', '--area', '84'], '--area-group'),
+    (['region-reviews', '역삼동', '--top', '5'], '--limit'),
+])
+def test_renamed_options_hint_new_name(argv: list[str], new_name: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(['daangn', *argv]) == 2
+    error = json.loads(capsys.readouterr().err)['error']
+    assert error['code'] == 'INVALID_ARGUMENT'
+    assert new_name in error['hint']
+    assert '없앴습니다' not in error['hint']

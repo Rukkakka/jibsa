@@ -230,7 +230,7 @@ def guide_command(
         jibsa guide zigbang listing
     """
     if topic is not None:
-        topic = check_choice(topic, GUIDE_TOPICS, 'TOPIC')
+        topic = check_choice(topic, GUIDE_TOPICS, 'topic')
     # 파일이 없는 깨진 설치와 없는 절도 에러 JSON 으로 낸다
     with handle_errors('guide'):
         if topic is None:

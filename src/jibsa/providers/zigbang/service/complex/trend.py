@@ -379,12 +379,12 @@ def _check_pyeong(complex_id: str, pyeong_id: int, room_info: ZigbangDanjisRoomT
         raise JibsaError(
             code='INVALID_ARGUMENT',
             message=f'{complex_id} 단지는 직방에 평형 정보가 없습니다',
-            hint=f'평형 시세 추이를 볼 수 없는 단지입니다. --pyeong 을 빼고 jibsa zigbang price-trend {complex_id} 로 단지 추이를 보세요',
+            hint=f'평형 시세 추이를 볼 수 없는 단지입니다. --pyeong-id 옵션을 빼고 jibsa zigbang price-trend {complex_id} 로 단지 추이를 보세요',
         )
     raise JibsaError(
         code='INVALID_ARGUMENT',
         message=f'{complex_id} 단지에 없는 평형입니다 (평형 ID: {pyeong_id})',
-        hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong 에 주세요',
+        hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong-id 에 주세요',
     )
 
 

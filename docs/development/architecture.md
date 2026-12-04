@@ -22,7 +22,7 @@ cli/                 Typer 명령. 인자 검증 → service 호출 → emit / h
 소스끼리는 서로 모른다. `providers/<source>/` 와 `cli/<source>.py` 는 다른 소스의 provider·CLI 코드를 import 하지 않고, 공통
 코드(`core/`, `cli/common/` 등)만 쓴다. 한 소스가 못 찾은 이름을 다른 소스로 대신 찾으면 그 소스 웹과 다른 결과가 나오고,
 한 소스의 요청 제한·장애가 다른 소스 명령으로 번진다. 예전에는 당근이 못 찾은 이름의 좌표를 직방(막히면 네이버)으로 찾았다
-(#215 에서 뺌). 다른 소스가 필요하면 에러 `hint` 에 그 명령을 글로만 알린다 (`jibsa naver search redevelopment …`). 소스 목록을
+(#215 에서 뺌). 다른 소스가 필요하면 에러 `hint` 에 그 명령을 글로만 알린다 (`jibsa naver search redevelopments …`). 소스 목록을
 모두 아는 곳은 `cli/app.py`(명령 등록, `limits`)와 `cli/usage.py`(소스별 사용법 힌트 표 합치기)뿐이다. `tests/test_cli.py` 의 `test_sources_do_not_import_each_other` 가 막는다.
 
 - **client** 는 HTTP 호출과 응답 검증만 한다. 응답을 `<Source>{Action}ResponseModel`

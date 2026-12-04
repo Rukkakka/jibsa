@@ -191,7 +191,7 @@ def school_info_of(detail: ZigbangSchoolDetailModel) -> ZigbangSchoolInfo:
 
 
 def complex_order_of(kind: QueryPlaceKind, order: ZigbangComplexOrder | None) -> ZigbangComplexOrder:
-    """`--order` 의 웹 탭 이름. 안 주면 역·학교는 인기, 동·구는 최근입주다.
+    """`--tab` 의 웹 탭 이름. 안 주면 역·학교는 인기, 동·구는 최근입주다.
 
     웹 지역 화면(`/home/apt/locals/{법정동코드}`)에는 최근입주 목록뿐이고 인기 순서는 화면 버튼으로 가는 길이 없어
     (2026-11-19 웹 조사), 동·구는 웹에 없는 목록을 만들지 않으려고 최근입주 말고는 받지 않는다.
@@ -204,8 +204,8 @@ def complex_order_of(kind: QueryPlaceKind, order: ZigbangComplexOrder | None) ->
     if order not in (None, '최근입주'):
         raise JibsaError(
             code='INVALID_ARGUMENT',
-            message=f"동·구 단지 목록은 최근입주만 있습니다 (받지 않는 --order 값: '{order}')",
-            hint='역·학교 이름으로 찾거나(예: 강남역) --order 를 빼거나 최근입주로 주세요',
+            message=f"동·구 단지 목록은 최근입주만 있습니다 (받지 않는 --tab 값: '{order}')",
+            hint='역·학교 이름으로 찾거나(예: 강남역) --tab 을 빼거나 최근입주로 주세요',
         )
     return '최근입주'
 
@@ -223,7 +223,7 @@ def _order_note(place_type: ZigbangComplexPlaceType, name: str, order: ZigbangCo
         text = f'직방 웹 {tab} 순서입니다 ({COMPLEX_ORDER_DESCRIPTIONS[order]})'
     if place_type in AROUND_PLACE_TYPES:
         text += (
-            '. 가까운 순이 아닙니다. 주변 단지 전체에서 가까운 곳은 --order 를 빼고(인기) --limit 을 늘려 받아 distance_km 로 고르세요' if subset
+            '. 가까운 순이 아닙니다. 주변 단지 전체에서 가까운 곳은 --tab 을 빼고(인기) --limit 을 늘려 받아 distance_km 로 고르세요' if subset
             else '. 가까운 순이 아닙니다. 가까운 단지는 distance_km 로 고르세요'
         )
     return text

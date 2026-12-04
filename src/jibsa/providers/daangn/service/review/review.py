@@ -50,12 +50,12 @@ def map_url(*names: str, suffix: str = '') -> str:
 
 
 def _more_top_hint(top: int) -> str:
-    """`--top` 을 늘리라는 안내 끝말 (이 명령은 `--limit` 이 아니라 `--top` 으로 개수를 정한다)."""
-    return more_hint(top, TOP_MAX, None, option='--top')
+    """`--limit` 을 늘리라는 안내 끝말."""
+    return more_hint(top, TOP_MAX, None)
 
 
 def _cut_note(label: str, total: int, top: int, *, page_name: str | None = None, count_known: bool = True) -> str | None:
-    """`--top` 으로 잘랐을 때 [일부] 안내. 후기가 있는 `label`(단지·건물)이 `total` 곳이다.
+    """`--limit` 으로 잘랐을 때 [일부] 안내. 후기가 있는 `label`(단지·건물)이 `total` 곳이다.
 
     `page_name`(동·구)을 주면 당근 후기 페이지가 상한만큼만 준 수라는 뜻으로 '페이지가 준 단지 N곳' 이라 쓴다
     (그 수가 지역의 전체 단지 수로 읽히지 않게). `count_known` 이 False 면 빈 항목이 후기 있는 `label` 이었을 수 있어 수를 모르니 수를 빼고 쓴다.
@@ -121,7 +121,7 @@ def _review_buildings(
         notes.append(note('제외', f'당근이 건물 ID 를 주지 않은 후기 건물 {page.dropped_buildings}곳은 뺐습니다'))
     cut = _cut_note('건물', len(page.buildings), top)
     if cut:
-        # `--top` 이 이미 최대값이면 늘릴 수 없으니 구는 동으로 좁혀 보게 한다
+        # `--limit` 이 이미 최대값이면 늘릴 수 없으니 구는 동으로 좁혀 보게 한다
         notes.append(cut + (_dong_guide(region, dongs, '건물은') if top >= TOP_MAX else ''))
     return [
         DaangnReviewBuilding(
@@ -168,7 +168,7 @@ def _review_complexes(
     if cut:
         notes.append(cut)
     if capped:
-        # 당근이 단지를 상한만큼 줬으니 더 있을 수 있다. 구·세종 동 페이지의 20곳은 기본 `--top`(20)에서도 전부로 읽히지 않게 --top 과
+        # 당근이 단지를 상한만큼 줬으니 더 있을 수 있다. 구·세종 동 페이지의 20곳은 기본 `--limit`(20)에서도 전부로 읽히지 않게 --limit 과
         # 상관없이 알린다 (2026-11-20 사용자 결정)
         if dong_page:
             notes.append(note('일부', f'당근 동 후기 페이지는 단지를 {page_cap}곳까지만 줍니다. 후기가 있는 단지가 더 있을 수 있습니다'))

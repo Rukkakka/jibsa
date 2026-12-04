@@ -133,7 +133,7 @@ def search_listings(
         scope = f'{place.name} 안'
         notes.append(note('범위', f'{scope}을 찾았습니다 (반경으로 찾으려면 --radius)'))
     if conditions.built_within_years is not None:
-        # 다방은 사용승인 날짜가 아니라 연도로 센다 (2026-10-31 실측: --built-within 2 에 2024-02-21 승인, 10 에 2016-02-03 승인
+        # 다방은 사용승인 날짜가 아니라 연도로 센다 (2026-10-31 실측: --building-age-max 2 에 2024-02-21 승인, 10 에 2016-02-03 승인
         # 건물이 들어오고 그 앞 해 승인은 없었다). 목록에 사용승인일이 없어 다시 거를 수 없으니 실제 기준 날짜를 알린다.
         # 날짜로 '10년 이내' 를 믿은 에이전트가 2016-10-17 승인 건물을 10년 이내로 추천했다. 연도 기준만 알리자 그 연도 기준을
         # 사용자의 '10년 이내' 로 받아 2016-02 승인 건물을 추천해(2026-10-31 재검증), 오늘 기준 날짜와 함께 알린다
@@ -141,7 +141,7 @@ def search_listings(
         today = datetime.now(KST).date()
         notes.append(note(
             '참고',
-            f'다방은 사용승인 연도로 셉니다. --built-within {years} 결과에는 {today.year - years}-01-01 이후 승인이 모두 들어가, '
+            f'다방은 사용승인 연도로 셉니다. --building-age-max {years} 결과에는 {today.year - years}-01-01 이후 승인이 모두 들어가, '
             f'오늘 기준 {years}년 이내({years_ago(today, years)} 이후 승인)가 아닌 건물도 섞입니다. 날짜로 고르려면 --details 의 '
             'approved_date 로 확인하세요',
         ))

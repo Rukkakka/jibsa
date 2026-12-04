@@ -20,8 +20,10 @@ from jibsa.cli.common.options import (
     RentMaxOption,
     RentMinOption,
     UsageHints,
+    check_choice,
     csv_parts,
     infer_trade_types,
+    renamed_options,
     require_finite,
     require_korea,
     split_csv,
@@ -144,6 +146,7 @@ from jibsa.providers.daangn.service.real_price.constants import (
     PRICE_CHART_TRADE_BY_TRADE_TYPE,
     PRICE_TREND_PERIODS,
     REAL_PRICE_MAX_LIMIT,
+    REAL_PRICE_PERIOD_YEARS,
 )
 from jibsa.providers.daangn.service.real_price.models.complex import (
     DaangnRealPriceBaseResult,
@@ -321,7 +324,7 @@ YearlyRentMinOption = Annotated[int | None, typer.Option(min=0, help='연세 하
 YearlyRentMaxOption = Annotated[int | None, typer.Option(min=0, help='연세 상한 (만원, 1년치). --trade 연세 와 함께')]
 WithManageCostOption = Annotated[
     bool,
-    typer.Option('--with-manage-cost', help='월세 범위를 월세 + 관리비로 비교 (당근 "관리비 포함"). --rent-min/--rent-max 와 함께'),
+    typer.Option('--rent-includes-manage-cost', help='월세 범위를 월세 + 관리비로 비교 (당근 "관리비 포함"). --rent-min/--rent-max 와 함께'),
 ]
 AreaMinOption = Annotated[float | None, typer.Option(min=0, help='유형별 면적 하한 (㎡): 일반 매물 전용, 주택·건물·공장 연면적, 토지 대지면적')]
 AreaMaxOption = Annotated[float | None, typer.Option(min=0, help='유형별 면적 상한 (㎡): 일반 매물 전용, 주택·건물·공장 연면적, 토지 대지면적')]
@@ -331,7 +334,7 @@ FloorOption = Annotated[
 ]
 RoomCountOption = Annotated[
     list[str] | None,
-    typer.Option('--room-count', help=f"방 개수: {', '.join(ROOM_COUNT_FILTER_BY_LABEL)}. 반복하거나 쉼표로 구분"),
+    typer.Option('--room', help=f"방 개수: {', '.join(ROOM_COUNT_FILTER_BY_LABEL)}. 반복하거나 쉼표로 구분"),
 ]
 StructureOption = Annotated[
     list[str] | None,
@@ -339,9 +342,11 @@ StructureOption = Annotated[
 ]
 # 한 값만 받는다. 반복은 공통 층 `repeated_option` 이 막고, 여기서는 쉼표로 둘 이상 준 것만 막는다. search complexes 의 단지
 # 사용승인일도 같다
+# 리뷰 오탐 (2026-12-02): 다른 소스의 --building-age-max(연수 상한)는 이 이름표 하나로 옮길 값이 없어 힌트 표에 두지 않는다.
+# 사용법 오류 message 가 이미 'Possible options: --building-age' 를 알린다
 ApprovalOption = Annotated[
     str | None,
-    typer.Option('--approval', help=f"사용승인일: {', '.join(BUILDING_APPROVAL_FILTER_BY_LABEL)} 중 하나"),
+    typer.Option('--building-age', help=f"사용승인일: {', '.join(BUILDING_APPROVAL_FILTER_BY_LABEL)} 중 하나"),
 ]
 DealOption = Annotated[
     str | None,
@@ -349,14 +354,14 @@ DealOption = Annotated[
 ]
 ExtraOption = Annotated[
     list[str] | None,
-    typer.Option('--option', help=f"기타 조건: {', '.join(OPTION_FILTER_BY_LABEL)}. 반복하거나 쉼표로 구분"),
+    typer.Option('--condition', help=f"기타 조건: {', '.join(OPTION_FILTER_BY_LABEL)}. 반복하거나 쉼표로 구분"),
 ]
 MoveInNowOption = Annotated[bool, typer.Option('--move-in-now', help='즉시 입주 가능한 매물만')]
 NO_APPLIANCE_FILTER: str = '당근에는 가전·가구 옵션 조건이 없습니다'
 NO_DIRECTION_FILTER: str = '당근에는 방향 조건이 없습니다'
 NO_BATHROOM_FILTER: str = '당근에는 욕실 수 조건이 없습니다'
 AREA_IN_M2: str = '당근 면적은 ㎡ 로 주세요: --area-min·--area-max (1평 = 3.3058㎡)'
-MANAGE_COST_WITH_RENT: str = '당근은 관리비만 따로 거르지 않습니다. 월세와 관리비 합으로 거르려면 --rent-max 와 --with-manage-cost'
+MANAGE_COST_WITH_RENT: str = '당근은 관리비만 따로 거르지 않습니다. 월세와 관리비 합으로 거르려면 --rent-max 와 --rent-includes-manage-cost'
 # 같은 이름 지역을 고르던 --city 를 없앤 명령 (#215). 동·구를 받는 명령은 매물 검색을 포함해 모두 CHANGED_USAGE 가 이 안내를 준다. 매물 검색도
 # LISTING_HINTS 에 두었더니 '-' 로 시작하는 안내라 옵션 줄로 읽혀 '이 명령에서는 이렇게 주세요: --city 를 없앴습니다' 가 됐다 (2026-11-12 리뷰)
 SAME_NAME_REGION_HINT: str = "같은 이름 지역은 '강남구 신사동'·'서울 중구' 처럼 이름 앞에 구·시·도를 붙여 주세요"
@@ -364,16 +369,17 @@ CITY_REMOVED_HINT: str = f'--city 를 없앴습니다. {SAME_NAME_REGION_HINT}'
 # 매물 조건 옵션에 다른 소스 표현을 옮겨 쓴 사용법 오류의 안내. 매물 조건을 같이 받는 search listings·search commute 가 함께 쓴다.
 # 위치·범위 옵션의 안내는 명령마다 따로 둔다 (LISTING_HINTS·COMMUTE_HINTS)
 CONDITION_OPTION_HINTS: dict[str, str] = {
-    '--condition': '--option',
-    '--facility': '--option',
-    '--room': '--room-count 2개 (방 1개는 -t 원룸)',
-    '--one-room-shape': '--structure 오픈형',
+    '--facility': '--condition',
     '--move-in': '--move-in-now',
     '--bathroom': NO_BATHROOM_FILTER,
     '--direction': NO_DIRECTION_FILTER,
     '--sort': '당근 동·지도 범위 목록은 최근 게시 순, 역·대학 주변 목록은 당근 목록 순으로만 줍니다',
     '--area-pyeong-min': AREA_IN_M2,
     '--area-pyeong-max': AREA_IN_M2,
+    '--supply-area-pyeong-min': AREA_IN_M2,
+    '--supply-area-pyeong-max': AREA_IN_M2,
+    '--contract-area-pyeong-min': AREA_IN_M2,
+    '--contract-area-pyeong-max': AREA_IN_M2,
     '--manage-cost-min': MANAGE_COST_WITH_RENT,
     '--manage-cost-max': MANAGE_COST_WITH_RENT,
 }
@@ -382,24 +388,24 @@ CONDITION_OPTION_HINTS: dict[str, str] = {
 LISTING_HINTS: UsageHints = UsageHints(
     by_value={
         **{value: f'--floor {value}' for value in FLOOR_FILTER_BY_LABEL},
-        **{value: f'--room-count {value}' for value in ROOM_COUNT_FILTER_BY_LABEL},
+        **{value: f'--room {value}' for value in ROOM_COUNT_FILTER_BY_LABEL},
         **{value: f'--structure {value}' for value in STRUCTURE_FILTER_BY_LABEL},
-        **{value: f'--option {value}' for value in OPTION_FILTER_BY_LABEL},
+        **{value: f'--condition {value}' for value in OPTION_FILTER_BY_LABEL},
         **dict.fromkeys(
             ('에어컨', '냉장고', '세탁기', '가스레인지', '인덕션', '전자레인지', '책상', '책장', '침대', '옷장', '신발장', '싱크대', '풀옵션'),
             NO_APPLIANCE_FILTER,
         ),
-        '반려동물': '--option 반려동물가능',
-        '전세대출': '--option 대출가능',
-        '주차': '--option 주차가능',
-        '옥탑방': '--option 옥탑',
-        '복층형원룸': '--option 복층',
+        '반려동물': '--condition 반려동물가능',
+        '전세대출': '--condition 대출가능',
+        '주차': '--condition 주차가능',
+        '옥탑방': '--condition 옥탑',
+        '복층형원룸': '--condition 복층',
         '오픈형원룸': '--structure 오픈형',
         '분리형원룸': '--structure 분리형',
         '원룸': '-t 원룸',
-        '투룸': '--room-count 2개',
-        '쓰리룸': '--room-count 3개',
-        '포룸이상': '--room-count 4개이상',
+        '투룸': '--room 2개',
+        '쓰리룸': '--room 3개',
+        '포룸이상': '--room 4개이상',
         '즉시입주': '--move-in-now',
         '바로입주': '--move-in-now',
         '지하층': '--floor 반지하',
@@ -437,15 +443,15 @@ COMMUTE_HINTS: UsageHints = LISTING_HINTS._replace(by_option={
         '정렬 옵션이 없습니다'
     ),
     '--city': f'통근 검색에는 --city 가 없습니다. 회사 위치의 {SAME_NAME_REGION_HINT}',
-    '--expand': '통근 검색에는 --expand 가 없습니다. 어느 역까지 넣을지는 --max-minutes(회사 역까지 지하철 시간)로 정합니다',
+    '--expand': '통근 검색에는 --expand 가 없습니다. 어느 역까지 넣을지는 --subway-minutes-max(회사 역까지 지하철 시간)로 정합니다',
     # 매물 검색의 --radius 안내(--zoom 으로 범위)는 통근 검색에 --zoom 이 없어 맞지 않는다 (2026-11-12 리뷰). 매물 검색에도
     # --radius 가 없어 역 하나는 반경 없이 역 주변 목록으로 안내한다 (같은 날 리뷰: 안내대로 --radius 를 주면 또 오류였다)
     '--radius': (
-        '통근 검색은 반경을 받지 않고 역마다 당근 역 주변 매물을 줍니다. 어느 역까지 넣을지는 --max-minutes(회사 역까지 지하철 시간)로 '
+        '통근 검색은 반경을 받지 않고 역마다 당근 역 주변 매물을 줍니다. 어느 역까지 넣을지는 --subway-minutes-max(회사 역까지 지하철 시간)로 '
         '정합니다. 역 하나의 주변 매물은 jibsa daangn search listings --station <역> 으로 찾으세요 (범위는 당근이 정합니다)'
     ),
     '--zoom': (
-        '통근 검색은 지도 화면 범위를 받지 않고 역마다 당근 역 주변 매물을 줍니다. 어느 역까지 넣을지는 --max-minutes 로 정합니다'
+        '통근 검색은 지도 화면 범위를 받지 않고 역마다 당근 역 주변 매물을 줍니다. 어느 역까지 넣을지는 --subway-minutes-max 로 정합니다'
     ),
     '--household-min': COMPLEX_CONDITION_IN_COMMUTE,
     '--household-max': COMPLEX_CONDITION_IN_COMMUTE,
@@ -469,59 +475,79 @@ COMPLEX_ID_HINT: str = (
 )
 # 개발 호재 명령을 뺀 뒤 재개발·재건축 구역을 보는 곳
 REDEVELOPMENT_HINT: str = (
-    "당근 웹이 개발 호재를 없애 이 명령을 뺐습니다. 재개발·재건축 구역은 'jibsa naver search redevelopment <지역>' 으로 "
+    "당근 웹이 개발 호재를 없애 이 명령을 뺐습니다. 재개발·재건축 구역은 'jibsa naver search redevelopments <지역>' 으로 "
     "찾고 'jibsa naver redevelopment <구역 번호>' 로 봅니다"
 )
 # real-price --month 의 계약 연월 (YYYY-MM). 서버에는 YYYYMM 으로 보낸다
 MONTH_PATTERN: re.Pattern[str] = re.compile(r'\d{4}-(0[1-9]|1[0-2])')
 # 동·구를 받는 명령(지역 실거래·후기·단지 목록)의 지역 인자
 REGION_ARGUMENT_HELP: str = "동 이름(예: '역삼동') 또는 구 이름(예: '강남구', '수원시 장안구'). 같은 이름이 여러 곳이면 '강남구 신사동' 처럼 구·시·도를 붙인다"
+# 매물 조건 옵션 중 이름이 바뀐 것 (search listings·search commute 공용)
+RENAMED_CONDITION_OPTIONS: dict[str, str] = renamed_options({
+    '--with-manage-cost': '--rent-includes-manage-cost',
+    '--option': '--condition',
+    '--room-count': '--room',
+    '--approval': '--building-age',
+})
 # 예전 문서(0.12.0 까지)대로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint, #192). 없앤 명령은
 # 그룹 경로 뒤에 그 이름을 붙여 찾는다. preschools 는 뺀 옵션을 줬을 때만 알리고, 지역·역 이름(띄어 써도)은 단지 ID
 # 검사(`complex_id_value`)가 알린다
 CHANGED_USAGE: dict[str, ChangedUsage] = {
-    'jibsa daangn preschools': ChangedUsage(
+    'jibsa daangn preschools': ChangedUsage(by_option=dict.fromkeys(
+        ('--lat', '--lng', '--radius', '--type', '-t', '--limit'),
         f'이 명령은 지역·역 이름·반경 대신 단지 ID 하나만 받습니다 (예: jibsa daangn preschools 10697092). {COMPLEX_ID_HINT}',
-        removed_options=frozenset({'--lat', '--lng', '--radius', '--type', '-t', '--limit'}),
-    ),
-    'jibsa daangn price-trend': ChangedUsage(
-        "--years 를 없앴습니다. 당근 웹 시세 그래프 탭처럼 --period '1년'·'3년'·'전체' 로 주세요 (예: --period 3년)",
-        removed_options=frozenset({'--years'}),
-    ),
-    'jibsa daangn good-neighborhoods': ChangedUsage(
-        '--limit 을 없앴습니다. 당근 웹 좋은 동네 추천처럼 늘 5곳입니다. 다른 동은 --region 으로 지역을 바꿔 찾으세요',
-        removed_options=frozenset({'--limit'}),
-    ),
+    )),
+    'jibsa daangn price-trend': ChangedUsage(by_option={
+        '--years': "--years 를 없앴습니다. 당근 웹 시세 그래프 탭처럼 --period '1년'·'3년'·'전체' 로 주세요 (예: --period 3년)",
+        **renamed_options({'--area': '--area-group'}),
+    }),
+    'jibsa daangn good-neighborhoods': ChangedUsage(by_option={
+        '--limit': '--limit 을 없앴습니다. 당근 웹 좋은 동네 추천처럼 늘 5곳입니다. 다른 동은 --region 으로 지역을 바꿔 찾으세요',
+    }),
     'jibsa daangn developments': ChangedUsage(REDEVELOPMENT_HINT),
     'jibsa daangn development': ChangedUsage(REDEVELOPMENT_HINT),
-    **{
-        f'jibsa daangn {command}': ChangedUsage(CITY_REMOVED_HINT, removed_options=frozenset({'--city'}))
-        for command in ('search listings', 'region-reviews', 'search complexes')
-    },
+    # 이름이 바뀐 옵션 안내. 매물 조건 옵션은 search listings 와 search commute 가 같은 별칭을 쓴다
+    'jibsa daangn search listings': ChangedUsage(by_option={'--city': CITY_REMOVED_HINT, **RENAMED_CONDITION_OPTIONS}),
+    'jibsa daangn search commute': ChangedUsage(
+        by_option={**RENAMED_CONDITION_OPTIONS, **renamed_options({'--max-minutes': '--subway-minutes-max'})},
+    ),
+    'jibsa daangn search complexes': ChangedUsage(
+        by_option={'--city': CITY_REMOVED_HINT, **renamed_options({'--approval': '--building-age'})},
+    ),
+    'jibsa daangn region-reviews': ChangedUsage(
+        by_option={'--city': CITY_REMOVED_HINT, **renamed_options({'--top': '--limit'})},
+    ),
+    'jibsa daangn real-price': ChangedUsage(by_option={
+        **renamed_options({'--item': '--listing', '--area': '--area-group'}),
+        '--years': "옵션 이름이 바뀌었습니다: --years → --period (값은 '1년'·'3년'·'전체' 중 하나, 예: --period 3년)",
+    }),
     # 동·구를 다 받지 않는 명령은 공용 안내의 예시('강남구 신사동'·'서울 중구')를 따르면 또 막힌다. 인기 급상승 단지는 동을 받지
     # 않아 예전 사용법('역삼동 --city 강남구')의 --city 값인 구를 권한다 (2026-11-13 리뷰·실측: '강남구 신사동' 을 따르면 '동입니다')
-    'jibsa daangn trending-complexes': ChangedUsage(
-        '--city 를 없앴습니다. 이 명령은 동을 받지 않고 시·도·구 이름 하나를 받습니다. --city 에 주던 구 이름을 그대로 주세요 '
-        "(예: jibsa daangn trending-complexes 강남구, 같은 이름 구는 '서울 중구' 처럼 시·도를 붙입니다). 지역을 빼면 전국입니다",
-        removed_options=frozenset({'--city'}),
-    ),
-    'jibsa daangn popular-listings': ChangedUsage(
-        "--city 를 없앴습니다. 이 명령은 동 이름만 받습니다. 같은 이름 동은 '강남구 신사동' 처럼 동 이름 앞에 구·시·도를 붙여 주세요",
-        removed_options=frozenset({'--city'}),
-    ),
-    # 지역 실거래 정렬은 당근 웹처럼 서버 값 하나(매매 가격 순·전월세 최신 순)라 --sort 를 없앴다 (#215). 힌트는 명령마다
-    # 하나라 두 옵션을 함께 앞에 둔다 (--sort 만 줬는데 --city 안내부터 읽지 않게, 2026-11-12 리뷰)
-    'jibsa daangn region-real-price': ChangedUsage(
-        f'--city·--sort 를 없앴습니다. {SAME_NAME_REGION_HINT}. '
-        '정렬은 당근 웹처럼 매매는 가격 순(최근 공개일부터), 전세·월세는 최신 순으로 정해져 있습니다',
-        removed_options=frozenset({'--city', '--sort'}),
-    ),
+    'jibsa daangn trending-complexes': ChangedUsage(by_option={
+        '--city': (
+            '--city 를 없앴습니다. 이 명령은 동을 받지 않고 시·도·구 이름 하나를 받습니다. --city 에 주던 구 이름을 그대로 주세요 '
+            "(예: jibsa daangn trending-complexes 강남구, 같은 이름 구는 '서울 중구' 처럼 시·도를 붙입니다). 지역을 빼면 전국입니다"
+        ),
+    }),
+    'jibsa daangn popular-listings': ChangedUsage('이 명령은 region-popular-listings 로 이름이 바뀌었습니다 (예: jibsa daangn region-popular-listings 역삼동)'),
+    'jibsa daangn region-popular-listings': ChangedUsage(by_option={
+        '--city': (
+            "--city 를 없앴습니다. 이 명령은 동 이름만 받습니다. 같은 이름 동은 '강남구 신사동' 처럼 동 이름 앞에 구·시·도를 붙여 주세요"
+        ),
+    }),
+    # 지역 실거래 정렬은 당근 웹처럼 서버 값 하나(매매 가격 순·전월세 최신 순)라 --sort 를 없앴다 (#215). 안내는 옵션마다 따로라
+    # --sort 만 줬을 때 --city 안내가 먼저 나오지 않는다 (2026-11-12 리뷰에서 명령마다 하나인 힌트에 두 옵션을 함께 앞에 두던 문제)
+    'jibsa daangn region-real-price': ChangedUsage(by_option={
+        '--city': CITY_REMOVED_HINT,
+        '--sort': '--sort 를 없앴습니다. 정렬은 당근 웹처럼 매매는 가격 순(최근 공개일부터), 전세·월세는 최신 순으로 정해져 있습니다',
+    }),
     # 학교는 같은 이름이 여러 곳이면 후보의 학교 코드로 고른다 (#215)
-    'jibsa daangn school': ChangedUsage(
-        '--city 를 없앴습니다. 같은 이름 학교가 여러 곳이면 에러의 candidates 에 나온 school_code 로 다시 부르세요 '
-        '(예: jibsa daangn school B100000749)',
-        removed_options=frozenset({'--city'}),
-    ),
+    'jibsa daangn school': ChangedUsage(by_option={
+        '--city': (
+            '--city 를 없앴습니다. 같은 이름 학교가 여러 곳이면 에러의 candidates 에 나온 school_code 로 다시 부르세요 '
+            '(예: jibsa daangn school B100000749)'
+        ),
+    }),
 }
 # --trade 없이 가격만 준 매물 검색의 안내 (_listing_conditions)
 NO_TRADE_WITH_PRICE_NOTE: str = (
@@ -630,14 +656,14 @@ def _complexes_named(client: DaangnClient, query: str) -> str:
 
 
 def _manage_cost_filtered_note(how: str) -> str:
-    """--with-manage-cost 결과에 관리비가 null 인 매물이 있을 때의 안내. `how` 는 관리비 금액을 보는 법.
+    """--rent-includes-manage-cost 결과에 관리비가 null 인 매물이 있을 때의 안내. `how` 는 관리비 금액을 보는 법.
 
     당근 서버가 월세+관리비로 걸렀지만 목록 카드에는 관리비가 없다 (docs/daangn.md). 2026-10-31 에이전트 검증: 관리비가 null 이라
     '월세+관리비를 확인할 수 없다' 며 조건에 맞는 매물을 모두 뺐다. 문서에만 있던 내용이라 결과 옆에 둔다
     """
     return note(
         '참고',
-        '--with-manage-cost 로 당근이 월세+관리비 기준으로 걸렀습니다. 목록에는 관리비가 없어 manage_cost_manwon 이 '
+        '--rent-includes-manage-cost 로 당근이 월세+관리비 기준으로 걸렀습니다. 목록에는 관리비가 없어 manage_cost_manwon 이 '
         f'null 이어도 조건에는 맞습니다. 관리비 금액은 {how}',
     )
 
@@ -712,13 +738,13 @@ def _listing_conditions(
     만들 때 ValidationError 가 나므로 `handle_errors` 안에서 부른다.
 
     Raises:
-        typer.BadParameter: 모르는 라벨이거나 사용승인일·거래 방식을 둘 이상 줬을 때, 월세 범위 없이 --with-manage-cost 를 줬을 때,
+        typer.BadParameter: 모르는 라벨이거나 사용승인일·거래 방식을 둘 이상 줬을 때, 월세 범위 없이 --rent-includes-manage-cost 를 줬을 때,
             준 --trade 에 금액 조건이 걸릴 거래가 없을 때 (연세만 + 월세 범위, 연세 없이 연세 범위 등).
     """
     if with_manage_cost and rent_min is None and rent_max is None:
         # 월세 범위의 비교 기준만 바꾸는 옵션이라 혼자서는 서버가 거르지 않는다 (2026-10-23 실측: 세종 반곡동 월세 122건이
         # 옵션을 줘도 122건). 받아 두면 관리비까지 따져 거른 줄 안다
-        raise typer.BadParameter('월세 범위를 월세 + 관리비로 비교하는 옵션이라 --rent-min/--rent-max 와 함께 주세요', param_hint='--with-manage-cost')
+        raise typer.BadParameter('월세 범위를 월세 + 관리비로 비교하는 옵션이라 --rent-min/--rent-max 와 함께 주세요', param_hint='--rent-includes-manage-cost')
     property_types = split_csv(property_type, PROPERTY_TYPES, '--type', LISTING_HINTS)
     has_rent = rent_min is not None or rent_max is not None
     has_yearly = yearly_rent_min is not None or yearly_rent_max is not None
@@ -744,10 +770,10 @@ def _listing_conditions(
         # 당근 웹은 거래 유형을 고르지 않으면 가격 범위만 보내 그 금액이 없는 다른 거래 매물도 나온다. 예전에는 jibsa 가 가격
         # 조건으로 거래 유형을 짐작해 넣었다. 웹처럼 짐작하지 않고 알린다 (#215, 2026-11-11 사용자 결정)
         trade_notes.append(note('참고', NO_TRADE_WITH_PRICE_NOTE))
-    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
+    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--building-age')
     deals = split_csv([deal] if deal is not None else None, tuple(DEAL_FILTER_BY_LABEL), '--deal')
     if len(approvals) > 1 or len(deals) > 1:
-        raise typer.BadParameter('사용승인일과 거래 방식은 하나만 받습니다', param_hint='--approval / --deal')
+        raise typer.BadParameter('사용승인일과 거래 방식은 하나만 받습니다', param_hint='--building-age / --deal')
     conditions = DaangnListingConditions(
         property_types=property_types,
         trade_types=trade_types,
@@ -763,11 +789,11 @@ def _listing_conditions(
         area_min=area_min,
         area_max=area_max,
         floors=split_csv(floor, tuple(FLOOR_FILTER_BY_LABEL), '--floor', LISTING_HINTS),
-        room_counts=split_csv(room_count, tuple(ROOM_COUNT_FILTER_BY_LABEL), '--room-count', LISTING_HINTS),
+        room_counts=split_csv(room_count, tuple(ROOM_COUNT_FILTER_BY_LABEL), '--room', LISTING_HINTS),
         structures=split_csv(structure, tuple(STRUCTURE_FILTER_BY_LABEL), '--structure', LISTING_HINTS),
         building_approval=approvals[0] if approvals else None,
         deal=deals[0] if deals else None,
-        options=split_csv(option, tuple(OPTION_FILTER_BY_LABEL), '--option', LISTING_HINTS),
+        options=split_csv(option, tuple(OPTION_FILTER_BY_LABEL), '--condition', LISTING_HINTS),
         move_in_now=move_in_now,
         household_min=household_min,
         household_max=household_max,
@@ -778,7 +804,7 @@ def _listing_conditions(
 
 @search_app.command('locations')
 def region_command(
-    keyword: Annotated[
+    query: Annotated[
         str | None,
         typer.Argument(help='지역·역·대학·학교·단지 이름 (예: 역삼동, 강남구, 역삼역, 연세대학교, 은마). --lat/--lng 를 주면 생략')
     ] = None,
@@ -792,7 +818,7 @@ def region_command(
     결과의 이름을 그대로 다른 명령에 넘긴다: 지역은 search listings <지역>, 역은 --station, 대학은 --university,
     학교는 school, 단지는 complex_id 를 --complex·complex 에.
     """
-    _require_one_place(keyword, lat, lng, 'KEYWORD', '지역·역·대학·학교·단지 이름')
+    _require_one_place(query, lat, lng, 'query', '지역·역·대학·학교·단지 이름')
     with handle_errors(SOURCE), DaangnClient() as client:
         if lat is not None and lng is not None:
             try:
@@ -802,7 +828,8 @@ def region_command(
             emit({'lat': lat, 'lng': lng, 'regions': _page([region.model_dump()], total=1, has_more=False)}, pretty)
             return
         # 좌표가 없으면 _require_one_place 가 이름을 요구했다
-        assert keyword is not None
+        assert query is not None
+        keyword = query
         query = ' '.join(keyword.split())
         if not query:
             # 공백만 준 검색어는 요청 모델이 영어 메시지(INVALID_ARGUMENT)로 막는다. 다른 지역 이름 입력처럼 못 찾음과 사용법을 알린다
@@ -1081,8 +1108,8 @@ def search_command(
     도보 분(walk_minutes)과 함께, --university 는 웹 대학 페이지의 대학 주변 목록을 준다. 이름은 당근 웹 검색창과 같이 정확히
     같은 곳만 찾는다.
 
-    예: jibsa daangn search listings 역삼동 -t 원룸 --trade 월세 --deposit-max 1000 --rent-max 70 --option 반려동물가능
-    예: jibsa daangn search listings --station 역삼역 -t 원룸 --trade 월세 --option 반려동물가능
+    예: jibsa daangn search listings 역삼동 -t 원룸 --trade 월세 --deposit-max 1000 --rent-max 70 --condition 반려동물가능
+    예: jibsa daangn search listings --station 역삼역 -t 원룸 --trade 월세 --condition 반려동물가능
     예: jibsa daangn search listings --university '연세대학교 신촌캠퍼스' -t 원룸 --trade 월세 --limit 10 --details
     예: jibsa daangn search listings --address '테헤란로 152' -t 오피스텔 --trade 월세
     예: jibsa daangn search listings 노형동 --trade 연세 --yearly-rent-max 1000
@@ -1104,7 +1131,7 @@ def search_command(
                 '--complex는 지역·역·대학·주소·좌표·줌·세대수·주차대수 조건과 함께 사용할 수 없습니다', param_hint='--complex',
             )
     else:
-        _require_one_target(region, station, university, lat, lng, 'REGION', address=address)
+        _require_one_target(region, station, university, lat, lng, 'region', address=address)
     if zoom is not None and (station is not None or university is not None):
         raise typer.BadParameter(
             '--zoom 은 구 이름·--lat/--lng·--address 로 지도 화면 범위를 찾을 때만 씁니다. 역·대학 주변 목록은 당근이 범위를 정합니다',
@@ -1282,7 +1309,7 @@ def search_command(
 
 @app.command('listing')
 def item_command(
-    item_id: Annotated[int, typer.Argument(min=1, help='당근 매물 ID (search listings 결과의 id)')],
+    listing_id: Annotated[int, typer.Argument(min=1, help='당근 매물 ID (search listings 결과의 id)')],
     trade: Annotated[
         str | None,
         typer.Option(
@@ -1297,7 +1324,7 @@ def item_command(
     if len(trade_type) > 1:
         raise typer.BadParameter(f"거래 조건은 하나만 받습니다 ({', '.join(TRADE_TYPES)} 중 하나)", param_hint='--trade')
     with handle_errors(SOURCE), DaangnClient() as client:
-        detail = get_listing(client, item_id, trade_type[0] if trade_type else None)
+        detail = get_listing(client, listing_id, trade_type[0] if trade_type else None)
         emit(detail, pretty)
 
 
@@ -1323,17 +1350,17 @@ def real_price_command(
         int | None,
         typer.Argument(
             parser=complex_id_value,
-            help='단지 ID (search locations <단지 이름> 의 complexes, 아파트·오피스텔 listing 의 complex_id). --item 을 주면 생략',
+            help='단지 ID (search locations <단지 이름> 의 complexes, 아파트·오피스텔 listing 의 complex_id). --listing 을 주면 생략',
         )
     ] = None,
     item: Annotated[
         int | None,
-        typer.Option('--item', min=1, help='매물 ID. 단지 대신 그 매물이 있는 건물의 비슷한 면적 실거래를 본다')
+        typer.Option('--listing', min=1, help='매물 ID. 단지 대신 그 매물이 있는 건물의 비슷한 면적 실거래를 본다')
     ] = None,
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세 중 하나')] = '매매',
     area: Annotated[
         int | None,
-        typer.Option(min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 단지로 볼 때만. 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 전체 평형')
+        typer.Option('--area-group', min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 단지로 볼 때만. 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 전체 평형')
     ] = None,
     pyeong: Annotated[
         int | None,
@@ -1345,41 +1372,43 @@ def real_price_command(
     # 기본 120건(약 4~5천 토큰)이지만 낮추지 않는다. 에이전트는 대개 가이드의 '처음에는 작게' 를 따라 --limit 을 직접 준다
     # (2026-10-23 에이전트 검증: 이 명령을 부른 sonnet 2명 모두 --limit 8 을 줬다. 기본값으로 부른 건 검증에서 뺀 haiku 뿐이다)
     limit: Annotated[int, typer.Option(min=1, max=REAL_PRICE_MAX_LIMIT, help='최대 거래 수')] = 120,
-    years: Annotated[
-        int | None,
+    period: Annotated[
+        str | None,
         typer.Option(
-            min=1, max=30,
-            help='최근 몇 년 안 계약만 (오늘 기준). 당근은 기간을 받지 않아 최근 계약부터 넘기다 그 앞 거래가 나오면 멈춘다. 기본 기간 없음',
+            '--period',
+            help=f"기간: {', '.join(REAL_PRICE_PERIOD_YEARS)} (오늘 기준 그 안 계약만, 당근 웹 시세 그래프 탭과 같은 이름). "
+            '당근은 기간을 받지 않아 최근 계약부터 넘기다 그 앞 거래가 나오면 멈춘다. 기본 전체',
         ),
     ] = None,
     month: Annotated[
         str | None,
         typer.Option(
             '--month',
-            help='한 달의 계약만 (YYYY-MM, 예: 2026-08. 당근 웹 시세 그래프에서 달을 누른 목록). 단지로 볼 때만, --years 와 함께 쓰지 않는다',
+            help='한 달의 계약만 (YYYY-MM, 예: 2026-08. 당근 웹 시세 그래프에서 달을 누른 목록). 단지로 볼 때만, --period 와 함께 쓰지 않는다',
         ),
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
     """단지 또는 매물 건물의 실거래가 (국토부 신고 기준, 최근 계약 순). cancelled: true 는 해제된 거래.
 
-    예: jibsa daangn real-price 10667600 --pyeong 32 --years 3 --limit 1200
+    예: jibsa daangn real-price 10667600 --pyeong 32 --period 3년 --limit 1200
     예: jibsa daangn real-price 10667600 --pyeong 32 --month 2026-08
     """
     if (complex_id is None) == (item is None):
-        raise typer.BadParameter('단지 ID 와 --item 중 하나만 주세요', param_hint='COMPLEX_ID / --item')
+        raise typer.BadParameter('단지 ID 와 --listing 중 하나만 주세요', param_hint='complex_id / --listing')
     if item is not None and (area is not None or pyeong is not None):
-        raise typer.BadParameter('--area·--pyeong 은 단지 ID 로 볼 때만 씁니다 (매물은 비슷한 면적 거래가 온다)', param_hint='--area / --pyeong')
+        raise typer.BadParameter('--area-group·--pyeong 은 단지 ID 로 볼 때만 씁니다 (매물은 비슷한 면적 거래가 온다)', param_hint='--area-group / --pyeong')
     if month is not None:
         if item is not None:
             # 웹 매물 실거래 쿼리(useTransactionArticlePagination_Query)에는 계약 연월 변수가 없다 (2026-11-12 번들 대조)
             raise typer.BadParameter('--month 는 단지 ID 로 볼 때만 씁니다 (당근 매물 건물 실거래는 달을 받지 않는다)', param_hint='--month')
-        if years is not None:
-            raise typer.BadParameter('--month(한 달)와 --years(최근 몇 년)는 함께 쓸 수 없습니다. 하나만 주세요', param_hint='--month / --years')
+        if period is not None:
+            raise typer.BadParameter('--month(한 달)와 --period(기간)는 함께 쓸 수 없습니다. 하나만 주세요', param_hint='--month / --period')
         if not MONTH_PATTERN.fullmatch(month):
             raise typer.BadParameter(f"계약 연월은 YYYY-MM 으로 주세요 (예: 2026-08): '{month}'", param_hint='--month')
     if area is not None and pyeong is not None:
-        raise typer.BadParameter('--area(전용면적 묶음)와 --pyeong(공급 평형) 중 하나만 주세요', param_hint='--area / --pyeong')
+        raise typer.BadParameter('--area-group(전용면적 묶음)과 --pyeong(공급 평형) 중 하나만 주세요', param_hint='--area-group / --pyeong')
+    years = REAL_PRICE_PERIOD_YEARS[check_choice(period, REAL_PRICE_PERIOD_YEARS, '--period')] if period is not None else None
     trade_types = split_csv([trade], REAL_PRICE_TRADE_TYPES, '--trade')
     if len(trade_types) != 1:
         raise typer.BadParameter('실거래가는 거래 유형을 하나만 받습니다 (매매, 전세, 월세 중 하나)', param_hint='--trade')
@@ -1388,7 +1417,7 @@ def real_price_command(
         if item is not None:
             result = get_listing_real_prices(client, item, trade_type=trade_types[0], limit=limit, years=years)
         else:
-            # 위에서 단지 ID 와 --item 중 정확히 하나만 받았다
+            # 위에서 단지 ID 와 --listing 중 정확히 하나만 받았다
             assert complex_id is not None
             result = get_real_prices(
                 client, complex_id, trade_type=trade_types[0], area_group=area, pyeong=pyeong, limit=limit, years=years,
@@ -1455,7 +1484,7 @@ def commute_command(
     lng: Annotated[float | None, typer.Option(help='회사 경도 (이름 대신)')] = None,
     max_minutes: Annotated[
         int,
-        typer.Option(min=1, max=90, help='타는 역에서 회사 역까지 지하철 시간 상한 (분)')
+        typer.Option('--subway-minutes-max', min=1, max=90, help='타는 역에서 회사 역까지 지하철 시간 상한 (분)')
     ] = 30,
     property_type: PropertyTypeOption = None,
     trade: TradeOption = None,
@@ -1483,18 +1512,18 @@ def commute_command(
 ) -> None:
     """회사까지 지하철로 갈 수 있는 역 주변 매물을 역별로 찾는다 (당근 웹 출퇴근 지도).
 
-    회사에서 가장 가까운 역을 찾고, 그 역까지 --max-minutes 안에 오는 역들 중 가까운 역부터 최대 10곳의
+    회사에서 가장 가까운 역을 찾고, 그 역까지 --subway-minutes-max 안에 오는 역들 중 가까운 역부터 최대 10곳의
     주변 매물을 모은다. 조건은 search listings 와 같고 당근 서버에서 건다.
 
-    예: jibsa daangn search commute --station 강남역 --max-minutes 20 -t 원룸 --trade 월세 --rent-max 70
-    예: jibsa daangn search commute --address '테헤란로 152' --max-minutes 20 -t 원룸 --trade 월세
+    예: jibsa daangn search commute --station 강남역 --subway-minutes-max 20 -t 원룸 --trade 월세 --rent-max 70
+    예: jibsa daangn search commute --address '테헤란로 152' --subway-minutes-max 20 -t 원룸 --trade 월세
     """
     validate_ranges(
         ('deposit', deposit_min, deposit_max), ('rent', rent_min, rent_max),
         ('yearly-rent', yearly_rent_min, yearly_rent_max),
         ('price', price_min, price_max), ('area', area_min, area_max),
     )
-    _require_one_target(workplace, station, university, lat, lng, 'WORKPLACE', address=address)
+    _require_one_target(workplace, station, university, lat, lng, 'workplace', address=address)
     with handle_errors(SOURCE), DaangnClient() as client:
         conditions, notes = _listing_conditions(
             property_type=property_type, trade=trade,
@@ -1552,7 +1581,7 @@ def region_reviews_command(
     region: Annotated[str, typer.Argument(help=REGION_ARGUMENT_HELP)],
     top: Annotated[
         int,
-        typer.Option(min=1, max=TOP_MAX, help='후기 많은 단지·건물 수 (동은 그 동의 단지·건물, 구의 단지는 당근 구 후기 페이지의 20곳까지)'),
+        typer.Option('--limit', min=1, max=TOP_MAX, help='후기 많은 단지·건물 수 (동은 그 동의 단지·건물, 구의 단지는 당근 구 후기 페이지의 20곳까지)'),
     ] = TOP_DEFAULT,
     pretty: PrettyOption = None,
 ) -> None:
@@ -1605,7 +1634,7 @@ def complexes_command(
     예: jibsa daangn search complexes '강남구 역삼동' -t 아파트 --sort 가격높은순 --household-min 500
     예: jibsa daangn search complexes --lat 37.5006 --lng 127.0366 --zoom 14 -t 오피스텔
     """
-    _require_one_place(region, lat, lng, 'REGION', '동·구 이름')
+    _require_one_place(region, lat, lng, 'region', '동·구 이름')
     if zoom is not None and region is not None:
         raise typer.BadParameter('--zoom 은 --lat/--lng 로 지도 화면 범위를 찾을 때만 씁니다. 동·구는 그 지역 단지 목록이라 범위가 없습니다', param_hint='--zoom')
     require_finite('--parking-min', parking_min)
@@ -1620,9 +1649,9 @@ def complexes_command(
     sorts = split_csv([sort], tuple(COMPLEX_SORT_BY_LABEL), '--sort')
     if len(sorts) != 1:
         raise typer.BadParameter(f"정렬은 하나만 받습니다 ({', '.join(COMPLEX_SORT_BY_LABEL)} 중 하나)", param_hint='--sort')
-    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--approval')
+    approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--building-age')
     if len(approvals) > 1:
-        raise typer.BadParameter('사용승인일은 하나만 받습니다', param_hint='--approval')
+        raise typer.BadParameter('사용승인일은 하나만 받습니다', param_hint='--building-age')
     trade_type = trade_types[0] if trade_types else DEFAULT_COMPLEX_TRADE_TYPE
     # 거래 유형에 없는 가격 조건은 당근이 무시하므로 조건이 걸린 줄 알지 않도록 막는다
     if trade_type != '매매' and (price_min is not None or price_max is not None):
@@ -1674,7 +1703,7 @@ def complexes_command(
 
 @app.command('school')
 def school_command(
-    name: Annotated[
+    school: Annotated[
         str,
         typer.Argument(help="학교 이름 (예: '역삼초등학교'. 일부만 줘도 된다) 또는 학교 코드 (예: B100000749). 여러 곳이면 후보의 school_code 로 다시 부른다")
     ],
@@ -1694,7 +1723,7 @@ def school_command(
     with handle_errors(SOURCE), DaangnClient() as client:
         result = get_school(
             client,
-            name,
+            school,
             complex_types=split_csv(complex_type, tuple(COMPLEX_TYPE_FILTER_BY_LABEL), '--type'),
             household_min=household_min,
             limit=limit,
@@ -1717,7 +1746,7 @@ def price_trend_command(
     ] = None,
     area: Annotated[
         int | None,
-        typer.Option(min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 대표 평형')
+        typer.Option('--area-group', min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 대표 평형')
     ] = None,
     trade: Annotated[
         str,
@@ -1740,7 +1769,7 @@ def price_trend_command(
     if len(periods) != 1:
         raise typer.BadParameter(f"기간은 하나만 받습니다 ({', '.join(PRICE_TREND_PERIODS)} 중 하나)", param_hint='--period')
     if area is not None and pyeong is not None:
-        raise typer.BadParameter('--area(전용면적 묶음)와 --pyeong(공급 평형) 중 하나만 주세요', param_hint='--area / --pyeong')
+        raise typer.BadParameter('--area-group(전용면적 묶음)과 --pyeong(공급 평형) 중 하나만 주세요', param_hint='--area-group / --pyeong')
     with handle_errors(SOURCE), DaangnClient() as client:
         result = get_price_trend(
             client, complex_id, trade_type=trade_types[0], pyeong=pyeong, area_group=area, period=periods[0],
@@ -1804,7 +1833,7 @@ def compare_command(
     예: jibsa daangn compare 10697092 10699673 10697091 --area 84
     """
     if len(set(complex_ids)) > COMPARE_MAX_COMPLEXES:
-        raise typer.BadParameter(f'단지는 최대 {COMPARE_MAX_COMPLEXES}개까지 비교합니다', param_hint='COMPLEX_IDS')
+        raise typer.BadParameter(f'단지는 최대 {COMPARE_MAX_COMPLEXES}개까지 비교합니다', param_hint='complex_ids')
     require_finite('--area', area)
     with handle_errors(SOURCE), DaangnClient() as client:
         result = compare_complexes(client, complex_ids, area_m2=area)
@@ -1879,9 +1908,9 @@ def trending_complexes_command(
         emit(result, pretty)
 
 
-@app.command('popular-listings')
+@app.command('region-popular-listings')
 def popular_listings_command(
-    dong: Annotated[str, typer.Argument(help='동 이름 (예: 역삼동). 순위는 그 동이 속한 구 전체다 (구가 없는 세종은 그 동 안)')],
+    region: Annotated[str, typer.Argument(help='동 이름 (예: 역삼동). 순위는 그 동이 속한 구 전체다 (구가 없는 세종은 그 동 안)')],
     property_type: Annotated[
         list[str] | None,
         typer.Option('--type', '-t', help=f"{', '.join(POPULAR_PROPERTY_TYPES)} 중 하나 (당근 웹 순위 화면이 받는 종류). 기본 전체")
@@ -1894,7 +1923,7 @@ def popular_listings_command(
 ) -> None:
     """구 전체에서 조회수 많은 매물 순위 (당근 웹처럼 30위까지). 요청 2회.
 
-    예: jibsa daangn popular-listings 역삼동 -t 원룸
+    예: jibsa daangn region-popular-listings 역삼동 -t 원룸
     """
     # 하나만 받지만 목록으로 받는다. 한 값 옵션을 두 번 주면 공통 층 `repeated_option`(cli/usage.py)이 요청 전에 막지만 list 옵션은
     # 세지 않아, 두 개 이상이 이 함수까지 와 아래 전용 문구로 알릴 수 있다 (2026-11-12 리뷰, 2026-11-20 고침. 당근의 다른 명령 -t 는 반복을 받는다)
@@ -1904,6 +1933,6 @@ def popular_listings_command(
         raise typer.BadParameter('매물 종류는 하나만 받습니다 (당근 웹 순위 화면은 종류 하나로 열린다)', param_hint='--type')
     with handle_errors(SOURCE), DaangnClient() as client:
         result = list_popular_listings(
-            client, resolve_dong(client, dong), property_type=property_types[0] if property_types else None, limit=limit,
+            client, resolve_dong(client, region), property_type=property_types[0] if property_types else None, limit=limit,
         )
         emit(result, pretty, fields=fields)

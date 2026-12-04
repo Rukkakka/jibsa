@@ -128,11 +128,11 @@ class DaangnRegionReviews(Result):
     ] = []
     top_complexes: Annotated[
         list[DaangnReviewComplex] | None,
-        Field(description='후기가 있는 단지 (후기 많은 순, --top 개까지). 구로 찾으면 그 구의 단지 (당근 구 후기 페이지가 후기 많은 단지를 20곳까지만 줘 더 있을 수 있다), 동으로 찾으면 그 동의 단지 (동 후기 페이지가 500곳까지 주고 후기 없는 단지가 뒤에 붙어, 후기 있는 단지는 대개 다 온다), 구가 없는 시(세종)의 동은 그 동의 단지 (구 후기 페이지 모양이라 20곳까지). 단지 ID 가 없는 것은 뺀다. 후기 페이지가 없어 모르면 null')
+        Field(description='후기가 있는 단지 (후기 많은 순, --limit 개까지). 구로 찾으면 그 구의 단지 (당근 구 후기 페이지가 후기 많은 단지를 20곳까지만 줘 더 있을 수 있다), 동으로 찾으면 그 동의 단지 (동 후기 페이지가 500곳까지 주고 후기 없는 단지가 뒤에 붙어, 후기 있는 단지는 대개 다 온다), 구가 없는 시(세종)의 동은 그 동의 단지 (구 후기 페이지 모양이라 20곳까지). 단지 ID 가 없는 것은 뺀다. 후기 페이지가 없어 모르면 null')
     ] = []
     top_buildings: Annotated[
         list[DaangnReviewBuilding] | None,
-        Field(description='후기가 있는 건물 (후기 많은 순, --top 개까지). 구로 찾으면 그 구의 건물, 동으로 찾으면 그 동의 건물 (당근은 개수를 제한하지 않는다). 후기 페이지가 없어 모르면 null')
+        Field(description='후기가 있는 건물 (후기 많은 순, --limit 개까지). 구로 찾으면 그 구의 건물, 동으로 찾으면 그 동의 건물 (당근은 개수를 제한하지 않는다). 후기 페이지가 없어 모르면 null')
     ] = []
     url: Annotated[
         str,

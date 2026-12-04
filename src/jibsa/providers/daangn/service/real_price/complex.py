@@ -111,7 +111,7 @@ def _collect_transactions(
         trade_type: 매매, 전세, 월세.
         limit: 최대 거래 수.
         url: `--limit` 을 늘려도 받을 수 없는 거래가 남았을 때 확인하라고 안내할 당근 페이지.
-        since: 이날(YYYY-MM-DD)부터의 계약만 받는다 (`--years`).
+        since: 이날(YYYY-MM-DD)부터의 계약만 받는다 (`--period`).
         remaining: 남은 거래 안내의 앞말 (`collect_pages`). 한 달만 받으면 '더 오래된' 이 아니라 그 달 거래가 남았다고 한다.
 
     Returns:
@@ -147,7 +147,7 @@ def _empty_result_note(found: Collected[DaangnTransactionModel], trade_type: str
     거래가 더 남았으면(`has_more`) 남았다는 [일부] 안내가, 더 있는지 모르면(None) `[참고]` 안내(`unpaged_note`)가 이미 있어 None 이다. 기간(`since`) 시작일 앞의 거래가 나와 멈췄으면
     기간 앞에는 거래가 있다고, 전월세 거래는 있는데 고른 유형(전세·월세)이 없으면 그 수를 알린다. 빈 결과를 '거래가 없다' 로만
     알리면 기간 앞이나 다른 유형에 있는 거래까지 없다고 읽힌다 (2026-11-13 리뷰·실측: 마지막 거래가 2026-03-23 인 매물
-    3116252 를 오늘 2027-06-01 기준 --years 1 로 보니 '이 매물 건물의 매매 실거래가 없습니다 … 빌라·주택은 대부분 없습니다' 였다).
+    3116252 를 오늘 2027-06-01 기준 --period 1년 으로 보니 '이 매물 건물의 매매 실거래가 없습니다 … 빌라·주택은 대부분 없습니다' 였다).
     """
     if found.items or found.has_more is not False:
         return None
@@ -155,11 +155,11 @@ def _empty_result_note(found: Collected[DaangnTransactionModel], trade_type: str
         kind = '매매' if trade_type == '매매' else '전월세'
         return note(
             '참고',
-            f'요청한 기간({since}부터) 안 {trade_type} 실거래가 없습니다. 그보다 앞선 {kind} 거래는 있어 --years 를 늘리거나 '
-            '빼면 그 앞 거래까지 찾습니다',
+            f'요청한 기간({since}부터) 안 {trade_type} 실거래가 없습니다. 그보다 앞선 {kind} 거래는 있어 --period 전체 로 주면 '
+            '그 앞 거래까지 찾습니다',
         )
     if trade_type != '매매' and found.scanned:
-        # 기간 앞에서 멈추지 않았고 남은 거래도 없으니 받은 전월세가 그 조건(평형·--month·--years)의 전부다
+        # 기간 앞에서 멈추지 않았고 남은 거래도 없으니 받은 전월세가 그 조건(평형·--month·--period)의 전부다
         return note('참고', f'당근이 준 전월세 실거래 {found.scanned}건 중 {trade_type} 거래는 0건입니다')
     return None
 

@@ -208,7 +208,7 @@ def collect_pages(
     if since is not None and not reached_since:
         # 기간 시작일에 닿기 전에 멈췄으면(24쪽 상한·--limit 최대값·쪽 멈춤) 남은 거래는 기간 안이다. '더 오래된 거래가 남아
         # 있습니다' 는 기간보다 오래된 거래로 읽혀, 에이전트가 2026-01-10 까지 받은 결과를 '최근 1년' 이라고 전했다 (2026-11-11
-        # LLM 사용 시험: 헬리오시티 10667600 월세 --years 1 --limit 1200 은 2026-01-10 까지 756건)
+        # LLM 사용 시험: 헬리오시티 10667600 월세 --period 1년 --limit 1200 은 2026-01-10 까지 756건)
         more_note = (
             f'요청한 기간({since}부터) 중 {oldest} 이전 거래는 받지 못했습니다. {site}' if oldest
             else f'요청한 기간({since}부터)의 거래를 다 받지 못했습니다. {site}'
@@ -276,7 +276,7 @@ def choose_pyeong(
     area_group: int | None = None,
     representative: bool = False,
 ) -> DaangnPyeongChoice | None:
-    """`--pyeong`·`--area` 로 평형을 고른다. 둘 다 없고 `representative` 면 웹처럼 대표 평형 묶음(없으면 첫 묶음)이다.
+    """`--pyeong`·`--area-group` 으로 평형을 고른다. 둘 다 없고 `representative` 면 웹처럼 대표 평형 묶음(없으면 첫 묶음)이다.
 
     None 이면 평형으로 거르지 않는다 (real-price 는 모든 평형의 거래, price-trend 는 웹처럼 그래프 없음). 평형 묶음이 없거나 대표
     묶음에 평형 값(`label`)이 없으면 고를 평형을 알 수 없어 None 이다. 예전에는 값 없는 평형을 골라 거르지 않으면서 '대표
@@ -294,14 +294,14 @@ def choose_pyeong(
         raise JibsaError(
             code='INVALID_ARGUMENT',
             message=f'당근에 단지 {column.original_id} 의 평형 묶음 정보가 없어 평형을 고를 수 없습니다',
-            hint='real-price 는 --pyeong·--area 를 빼면 모든 평형의 거래를 봅니다. price-trend 는 당근 웹처럼 이런 단지의 시세 그래프가 없습니다',
+            hint='real-price 는 --pyeong·--area-group 을 빼면 모든 평형의 거래를 봅니다. price-trend 는 당근 웹처럼 이런 단지의 시세 그래프가 없습니다',
         )
     if pyeong is not None:
         if not supply:
             raise JibsaError(
                 code='INVALID_ARGUMENT',
                 message=f'아파트형이 아닌 단지 {column.original_id} 에는 공급 평형(--pyeong)이 없습니다',
-                hint=f'jibsa daangn complex {column.original_id} 의 pyeongs[].area_group 을 --area 로 주세요',
+                hint=f'jibsa daangn complex {column.original_id} 의 pyeongs[].area_group 을 --area-group 으로 주세요',
             )
         group = next((group for group in groups if group.label == pyeong), None)
         if group is None:
@@ -320,7 +320,7 @@ def choose_pyeong(
             raise JibsaError(
                 code='INVALID_ARGUMENT',
                 message=f'아파트형 단지 {column.original_id} 에서는 당근 웹처럼 공급 평형(--pyeong)으로만 고릅니다',
-                hint=f'--area 대신 --pyeong 을 주세요. 있는 평형: {labels} (jibsa daangn complex {column.original_id} 의 pyeongs[].pyeong)',
+                hint=f'--area-group 대신 --pyeong 을 주세요. 있는 평형: {labels} (jibsa daangn complex {column.original_id} 의 pyeongs[].pyeong)',
             )
         if all(group.label != area_group for group in groups):
             labels = ', '.join(f'{group.label}㎡' for group in groups if group.label is not None)

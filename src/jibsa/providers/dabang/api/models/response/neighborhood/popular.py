@@ -1,4 +1,4 @@
-"""응답 모델: 동 안 인기 매물 (popular-listings)."""
+"""응답 모델: 동 안 인기 매물 (region-popular-listings)."""
 from pydantic import Field
 
 from jibsa.providers.dabang.api.models.response.common import (

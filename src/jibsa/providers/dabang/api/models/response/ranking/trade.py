@@ -1,4 +1,4 @@
-"""응답 모델: 전국에서 기간 안 거래가 많은 단지 (trade-rankings)."""
+"""응답 모델: 전국에서 기간 안 거래가 많은 단지 (trade-ranking)."""
 from pydantic import Field
 
 from jibsa.providers.dabang.api.models.response.common import (

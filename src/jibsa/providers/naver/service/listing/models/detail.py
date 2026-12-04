@@ -47,7 +47,7 @@ class NaverListingDetail(ListingDetail):
     ] = None
     pyeong_id: Annotated[
         int | None,
-        Field(description='평형 ID (naver real-price --pyeong 에 넘긴다)')
+        Field(description='평형 ID (naver real-price --pyeong-id 에 넘긴다)')
     ] = None
     building_name: Annotated[
         str | None,

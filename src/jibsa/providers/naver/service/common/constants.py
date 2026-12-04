@@ -95,7 +95,7 @@ NON_RESIDENTIAL_TYPES: frozenset[str] = frozenset({'D01', 'D02', 'E04', 'D03', '
 WON_PER_MANWON: int = 10_000
 
 
-# 검색 모드(search listings·complexes·redevelopment, --complex·--redevelopment)의 --limit 최대값.
+# 검색 모드(search listings·complexes·redevelopments, --complex·--redevelopment)의 --limit 최대값.
 # CLI 옵션의 max 와 상한 안내(`pagination_notes`)가 함께 쓴다
 MAX_LIST_LIMIT: int = 120
 

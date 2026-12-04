@@ -1,4 +1,4 @@
-"""응답 모델: 동 하나의 동네정보 (neighborhood)."""
+"""응답 모델: 동 하나의 동네정보 (region-info)."""
 from pydantic import Field
 
 from jibsa.providers.dabang.api.models.response.common import (

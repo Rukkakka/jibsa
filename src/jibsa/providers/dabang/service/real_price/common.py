@@ -49,7 +49,7 @@ def fetch_complex_space(fetch: Callable[[], T], complex_id: str, space_seq: int)
 
 
 def primary_space(client: DabangClient, complex_id: str, *, verb: str) -> tuple[int, list[str]]:
-    """`--pyeong` 을 안 준 조회의 (평형 번호, 대표 평형으로 조회했다는 안내들) (단지 상세 1회).
+    """`--pyeong-id` 를 안 준 조회의 (평형 번호, 대표 평형으로 조회했다는 안내들) (단지 상세 1회).
 
     다방이 대표를 주지 않으면(없거나 0) 웹처럼 첫 평형을 고른다. 그때 평형 목록에서 빈 항목을 뺐으면 그 안내가 더 붙는다.
 
@@ -68,7 +68,7 @@ def primary_space(client: DabangClient, complex_id: str, *, verb: str) -> tuple[
         raise JibsaError(
             code='NOT_FOUND',
             message=f'다방 단지의 평형을 찾지 못했습니다: {complex_id}',
-            hint='jibsa dabang complex <단지ID> 결과의 pyeongs[].pyeong_id 를 --pyeong 으로 주세요',
+            hint='jibsa dabang complex <단지ID> 결과의 pyeongs[].pyeong_id 를 --pyeong-id 로 주세요',
         )
     seq, from_dabang = chosen
     name = next((space.pyeong_type for space in result.spaces or [] if space.space_seq == seq), None)
@@ -76,7 +76,7 @@ def primary_space(client: DabangClient, complex_id: str, *, verb: str) -> tuple[
 
 
 def primary_space_note(name: str, space_seq: int, *, verb: str, from_dabang: bool) -> str:
-    """`--pyeong` 을 안 줘 대표 평형으로 조회했다는 안내 (`verb`: '찾았습니다'·'비교했습니다').
+    """`--pyeong-id` 를 안 줘 대표 평형으로 조회했다는 안내 (`verb`: '찾았습니다'·'비교했습니다').
 
     Args:
         from_dabang: 다방이 대표 평형을 줬는지. 아니면 다방 웹처럼 첫 평형을 고른 것이라 그렇게 알린다.
@@ -84,11 +84,11 @@ def primary_space_note(name: str, space_seq: int, *, verb: str, from_dabang: boo
     if not from_dabang:
         return note(
             '참고',
-            f'--pyeong 을 주지 않았고 다방이 대표 평형을 주지 않아 다방 웹처럼 첫 평형({name}, pyeong_id {space_seq})으로 {verb}. '
+            f'--pyeong-id 를 주지 않았고 다방이 대표 평형을 주지 않아 다방 웹처럼 첫 평형({name}, pyeong_id {space_seq})으로 {verb}. '
             '다른 평형은 complex 결과의 pyeongs 에서 고르세요',
         )
     return note(
         '참고',
-        f'--pyeong 을 주지 않아 다방 대표 평형({name}, pyeong_id {space_seq})으로 {verb}. '
+        f'--pyeong-id 를 주지 않아 다방 대표 평형({name}, pyeong_id {space_seq})으로 {verb}. '
         '다른 평형은 complex 결과의 pyeongs 에서 고르세요',
     )

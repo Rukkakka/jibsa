@@ -37,7 +37,7 @@ SOURCE_COMMANDS: frozenset[str] = frozenset({'zigbang', 'naver', 'daangn', 'daba
 # 따옴표 없이 띄어 쓴 이름(`송파구 신천동`)을 하나로 잇는 위치 인자 (`joined_name_args`). 지역·장소·학교·단지 이름만 두고
 # ID 인자는 두지 않는다 (ID 두 개를 이어 찾지 않고 'unexpected extra argument' 로 알린다)
 NAME_ARGUMENTS: frozenset[str] = frozenset({
-    'query', 'dong', 'region', 'keyword', 'workplace', 'name', 'station', 'scope', 'complex_',
+    'query', 'region', 'workplace', 'school', 'station', 'complex_',
 })
 # 따옴표 없이 띄어 쓴 값('--address 테헤란로 152')의 뒤 낱말을 그 값에 잇는 옵션 (명령 함수의 인자 이름). 지역 이름 위치 인자와
 # 함께 줄 수 없는 옵션만 둔다 (당근 search listings·search commute). 뒤 낱말을 위치 인자로 보면 둘을 함께 준 것이 되어 막혔다
@@ -58,14 +58,16 @@ USAGE_HINTS: dict[str, UsageHints] = {
     **zigbang.USAGE_HINTS, **naver.USAGE_HINTS, **daangn.USAGE_HINTS, **dabang.USAGE_HINTS,
 }
 # 예전 문서대로 부른 명령에 바뀐 사용법을 알린다 (`changed_usage_hint`)
-CHANGED_USAGE: dict[str, ChangedUsage] = {**zigbang.CHANGED_USAGE, **daangn.CHANGED_USAGE}
+CHANGED_USAGE: dict[str, ChangedUsage] = {
+    **zigbang.CHANGED_USAGE, **naver.CHANGED_USAGE, **daangn.CHANGED_USAGE, **dabang.CHANGED_USAGE,
+}
 # Click 은 없는 하위 명령 이름을 repr 로 감싸(작은따옴표가 든 이름은 큰따옴표) 마침표를 붙이고, 비슷한 이름이 있으면
 # 'Did you mean' 을 잇는다
 NO_SUCH_COMMAND_PATTERN: re.Pattern[str] = re.compile(r"No such command (['\"])(.*?)\1\.")
 
 
 def joined_options_arg(args: Sequence[str]) -> str | None:
-    """옵션 여러 개가 셸에서 나뉘지 않고 인자 하나로 온 것 (`'--complex 111515 --pyeong 8,9'`, `'대치동 --limit 5'`).
+    """옵션 여러 개가 셸에서 나뉘지 않고 인자 하나로 온 것 (`'--complex 111515 --pyeong-id 8,9'`, `'대치동 --limit 5'`).
 
     그대로 넘기면 없는 옵션이나 없는 지역으로 끝나 '--help 를 보라' 같은 힌트만 받고, 지역 인자는 요청까지 보낸 뒤에야
     실패한다. 2026-10-24 에이전트 검증 8명 중 4명, 2026-10-31 재검증 7건(zsh 에서 `P="--complex …"; jibsa … $P`)이
@@ -293,7 +295,7 @@ def foreign_usage_hint(exc: UsageError, command: str, args: Sequence[str], cli: 
     표가 없는 소스 명령(상세·단지·실거래 등)은 이 명령의 옵션을 알린다 (2026-10-23 에이전트 검증: 상세 `daangn listing` 에
     검색의 `--fields` 를 붙여 5번 틀리고 --help 로 이 명령의 옵션을 본 뒤에야 뺐다). 그 옵션이 있는 다른 명령을 알리면
     같은 일을 다른 이름으로 하는 옵션을 가렸다 (2026-10-24 실측: `naver real-price --limit` 에 search 명령 3개를 알렸지만
-    이 명령에서 거래 수를 정하는 옵션은 `--pages`·`--period` 다).
+    그때 이 명령에서 거래 수를 정하는 옵션은 `--pages`·`--period` 였다. 지금은 `--limit` 이다).
     """
     hints = USAGE_HINTS.get(command)
     if isinstance(exc, NoSuchOption):
@@ -353,15 +355,21 @@ def changed_usage_hint(exc: UsageError, command: str) -> str | None:
     옵션을 뺀 명령은 뺀 옵션을 줬을 때만 알린다. 모든 사용법 오류에 붙이면 새 사용법의 옵션 오타
     (`preschools 10697092 --prety`)·인자 누락까지 예전 사용법 탓으로 알렸다 (2026-11-11 리뷰). 예전처럼 준 이름은
     (띄어 써도 첫 단어에서) 인자 값 검사가 먼저 막아 여기까지 오지 않는다.
+
+    준 옵션의 안내만 낸다. 명령마다 hint 하나에 여러 옵션 안내를 이어 붙였더니 주지 않은 옵션의 안내
+    (`--without-random` 을 없앴으니 옵션 없이 부르라)가 먼저 나왔다 (2026-12-02 리뷰).
     """
     match = NO_SUCH_COMMAND_PATTERN.match(exc.message)
     usage = CHANGED_USAGE.get(f'{command} {match.group(2)}' if match else command)
     if usage is None:
         return None
-    if usage.removed_options and not (isinstance(exc, NoSuchOption) and exc.option_name in usage.removed_options):
-        return None
+    hint = usage.hint
+    if usage.by_option:
+        if not isinstance(exc, NoSuchOption) or exc.option_name not in usage.by_option:
+            return None
+        hint = usage.by_option[exc.option_name]
     # 다른 사용법 오류처럼 --help 안내로 끝낸다 (test_usage_errors_are_json_with_exit_2)
-    return f"{usage.hint}. '{command} --help' 로 사용법을 확인하세요"
+    return f"{hint}. '{command} --help' 로 사용법을 확인하세요"
 
 
 def subcommand_hint(exc: UsageError) -> str | None:

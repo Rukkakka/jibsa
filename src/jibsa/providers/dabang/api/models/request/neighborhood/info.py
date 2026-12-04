@@ -1,4 +1,4 @@
-"""요청 모델: 동 하나의 동네정보 (neighborhood)."""
+"""요청 모델: 동 하나의 동네정보 (region-info)."""
 from pydantic import (
     Field,
     model_validator,

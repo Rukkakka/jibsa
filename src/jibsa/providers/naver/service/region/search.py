@@ -590,7 +590,7 @@ def resolve_search_region(
     radius_km: float | None = 1.0,
     *,
     # 리뷰 오탐 (2026-11-17): 호출부마다 달라야 할 인자(체크리스트 design-2)가 아니라 꺼진 상태가 정상인 기능 스위치다.
-    # `--complex` 는 `search listings` 옵션이라 거기서만 켜고, search complexes·search redevelopment·trend 는 False 가 맞다
+    # `--complex` 는 `search listings` 옵션이라 거기서만 켜고, search complexes·search redevelopments·region-trend 는 False 가 맞다
     listing_search: bool = False,
 ) -> tuple[NaverRegion, str, list[str]]:
     """`naver search listings` 등의 검색어를 검색 위치와 그 종류로 바꾼다.
@@ -603,7 +603,7 @@ def resolve_search_region(
     동이 자동완성 첫 쪽에 하나뿐이고 다음 쪽이 있으면 주소 검색 1회 더, 이름이 같은 역이 역 자동완성 첫 쪽 끝까지 이어지면
     다음 쪽 최대 2회 더). 검색어는 앞뒤 공백을 뗀다. 각 종류 안에서 이름이 맞는 곳이
     없거나 같은 이름이 여럿이면 고르지 않고 후보를 알린다 (후보가 하나뿐이면 그곳으로 찾고 `[참고]`).
-    `radius_km` 는 안내에만 쓰고, 반경으로 찾지 않는 호출부(trend)는 None 을 넘겨 '반경 안만 검색했습니다' 안내를
+    `radius_km` 는 안내에만 쓰고, 반경으로 찾지 않는 호출부(region-trend)는 None 을 넘겨 '반경 안만 검색했습니다' 안내를
     받지 않는다. 반경 검색이어도 '○가' 동의 앞 이름이면 멈춘다 (중심으로 쓸 동을 임의로 고르는 것이라).
 
     Args:

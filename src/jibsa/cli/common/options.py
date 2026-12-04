@@ -7,6 +7,7 @@ from collections.abc import (
     Sequence,
 )
 from math import isfinite
+from types import MappingProxyType
 
 import typer
 from typer._click.exceptions import (  # Typer 가 내장한 Click 의 예외. 비공개 경로라 Typer 업그레이드 시 확인 필요.
@@ -42,7 +43,7 @@ TradeT = TypeVar('TradeT', bound=str)
 class UsageHints(NamedTuple):
     """다른 소스의 옵션·값을 옮겨 써 틀린 사용법에, 이 명령에서 주는 법을 알리는 표. 값을 바꿔 받지는 않는다.
 
-    같은 조건이 소스마다 옵션·값이 달라(직방 `--condition 반려동물`, 당근 `--option 반려동물가능`) 다른 소스 명령을
+    같은 조건이 소스마다 옵션·값이 달라(직방 `--condition 반려동물`, 당근 `--condition 반려동물가능`, 네이버 `--facility`) 다른 소스 명령을
     옮겨 쓰다 틀리기 쉽다. 목록 옵션의 틀린 값은 `split_csv` 가, 없는 옵션·숫자로 못 바꾸는 값은 `jibsa.cli.app.run` 이
     이 표로 찾는다. 안내는 옵션(`--condition 반려동물`), 다른 명령(`jibsa zigbang search listings apt`), 그 조건이
     이 명령에 없다는 문장 중 하나다. 뜻이 조금 다른 조건(네이버 `탑층` 과 직방 `옥탑방`)은 넣지 않는다.
@@ -84,13 +85,21 @@ class ChangedUsage(NamedTuple):
     """예전 문서대로 부른 사용법 오류에 바뀐 사용법을 알리는 안내 (`jibsa.cli.usage.changed_usage_hint`).
 
     Attributes:
-        hint: 바뀐 사용법.
-        removed_options: 뺀 옵션. 주면 이 옵션을 줬을 때만 알리고, 새 사용법의 다른 오류(옵션 오타·인자 누락)는
-            원래 힌트에 맡긴다. 없앤 명령은 비워 둔다.
+        hint: 없앤 명령(옵션 없이 명령 자체가 바뀐 것)의 바뀐 사용법. `by_option` 이 있으면 쓰지 않는다.
+        by_option: 뺀·이름 바꾼 옵션 → 그 옵션 하나의 안내. 이 옵션을 줬을 때만 그 옵션의 안내를 알리고, 새 사용법의
+            다른 오류(옵션 오타·인자 누락)는 원래 힌트에 맡긴다. 이름 바꿈 안내는 `renamed_options` 로 만든다.
     """
 
-    hint: str
-    removed_options: frozenset[str] = frozenset()
+    hint: str = ''
+    by_option: Mapping[str, str] = MappingProxyType({})
+
+
+def renamed_options(renames: Mapping[str, str]) -> dict[str, str]:
+    """옛 옵션 이름 → 새 이름 표를 `ChangedUsage.by_option` 의 옵션별 이름 바꿈 안내로 바꾼다.
+
+    `{'--pyeong': '--pyeong-id'}` → `{'--pyeong': '옵션 이름이 바뀌었습니다: --pyeong → --pyeong-id'}`.
+    """
+    return {old: f'옵션 이름이 바뀌었습니다: {old} → {new}' for old, new in renames.items()}
 
 
 class HintedUsageError(UsageError):
@@ -262,7 +271,7 @@ def split_csv(
 
 
 def split_ints(values: list[str] | None, option: str) -> list[int] | None:
-    """`--pyeong 7 --pyeong 8` 과 `--pyeong 7,8` 을 모두 받아 1 이상 정수 목록으로 만든다 (중복은 한 번). 없으면 None. 값 하나가 통째로 비면(`--pyeong ''`) 막는다.
+    """`--pyeong-id 7 --pyeong-id 8` 과 `--pyeong-id 7,8` 을 모두 받아 1 이상 정수 목록으로 만든다 (중복은 한 번). 없으면 None. 값 하나가 통째로 비면(`--pyeong-id ''`) 막는다.
 
     다른 목록 옵션(`split_csv`)처럼 쉼표를 받는다. 정수만 받으면 평형 13개(헬리오시티 84㎡)를 고르려던 에이전트가 쉼표로
     줬다가 막히고, 셸 변수에 옵션을 묶다가 인자 하나로 넘겨 다시 틀렸다 (2026-10-24 에이전트 검증: 8명 중 4명).

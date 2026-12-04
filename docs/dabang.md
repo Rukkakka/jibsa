@@ -22,16 +22,16 @@
 | `price-trend` | 평형 하나의 36달 시세 흐름 | 단지 ID | — |
 | `nearby-complexes` | 평형대 평당가 (이 단지·동·구)와 반경 1km 주변 단지의 평당가 | 단지 ID | `complex` |
 | `listing` | 매물 하나 상세 | 매물 ID 또는 매물번호 | `nearby` |
-| `neighborhood` | 동네정보: 매물 수·거래량·평균가·인구와 순위, 학교·편의·교통·안전 시설 수 (`--ranks` 면 그 순위도) | 동 이름 | `popular-listings` |
-| `hot-places` | 동 안 미쉐린·블루리본 식당 | 동 이름 | — |
-| `popular-listings` | 동 안 인기 매물 순위 | 동 이름 | `listing` |
-| `nearby` | 매물·단지·분양 둘레 지하철역·버스 노선·가까운 시설·학교 (`--with` 로 반려동물 장소·카셰어링) | 매물 ID 또는 단지 ID, 분양은 `--sale <분양 ID>` | — |
+| `region-info` | 동네정보: 매물 수·거래량·평균가·인구와 순위, 학교·편의·교통·안전 시설 수 (`--ranks` 면 그 순위도) | 동 이름 | `region-popular-listings` |
+| `region-hot-places` | 동 안 미쉐린·블루리본 식당 | 동 이름 | — |
+| `region-popular-listings` | 동 안 인기 매물 순위 | 동 이름 | `listing` |
+| `nearby` | 매물·단지·분양 둘레 지하철역·버스 노선·가까운 시설·학교 (`--with` 로 반려동물 장소·카셰어링) | 매물 ID 또는 단지 ID, 분양은 `--presale <분양 ID>` | — |
 | `station-prices` | 역 둘레 평균 매물가 (빌라·오피스텔·아파트 × 원룸·투룸) | 역 이름 | `search listings` |
-| `search sales` | 분양 단지 목록 (새 아파트·오피스텔 청약) | 동·시군구·시도 이름, `전국`, 역·대학 이름 또는 좌표 | `sale`, `nearby --sale` |
+| `search sales` | 분양 단지 목록 (새 아파트·오피스텔 청약) | 동·시군구·시도 이름, `전국`, 역·대학 이름 또는 좌표 | `sale`, `nearby --presale` |
 | `sale` | 분양 단지 하나: 일정·평형별 분양가·청약 결과 | 분양 ID | — |
 | `sale-schedule` | 날짜별 전국 청약 일정 (7일까지, `--details` 면 주소·가격도) | 시작 날 | `sale` |
 | `trending-complexes` | 전국에서 지금 많이 보는 단지·동 순위 | — | `complex` |
-| `trade-rankings` | 전국에서 거래 많은 단지 순위 | — | `complex`, `real-price` |
+| `trade-ranking` | 전국에서 거래 많은 단지 순위 | — | `complex`, `real-price` |
 | `region-ranking` | 시군구·시도·전국 안 동·단지 순위, 동 안 단지 순위 (평균가·전세가율·신고가·거래증감·매물증감, 동은 빌라 매물 수·진학률·학원 수·인구·시설 수도) | 범위 이름 | `complex` |
 
 ### 보통 이렇게 이어서 쓴다
@@ -40,11 +40,11 @@
 지역에서 집 찾기   search listings room / villa / officetel / apt → listing
 단지 골라 집 찾기  search locations 또는 search complexes → complex → search listings --complex → listing
                                                              └→ real-price / price-trend / nearby-complexes
-동네 비교하기     neighborhood · hot-places · station-prices → popular-listings → listing → nearby
-                  region-ranking · trending-complexes · trade-rankings → complex
-학군 보기         complex 또는 search schools → school · region-ranking --by 과학고진학률 / 학원수
+동네 비교하기     region-info · region-hot-places · station-prices → region-popular-listings → listing → nearby
+                  region-ranking · trending-complexes · trade-ranking → complex
+학군 보기         complex 또는 search schools → school · region-ranking --sort 과학고진학률 / 학원수
 분양 보기         search sales 또는 sale-schedule → sale
-                  search sales → nearby --sale
+                  search sales → nearby --presale
 ```
 
 ## 옵션 읽는 법
@@ -94,8 +94,8 @@ jibsa dabang search locations 은마
 | `--deposit-min` / `--deposit-max` | 보증금·전세금 (만원) | 미지정 |
 | `--rent-min` / `--rent-max` | 월세 (만원) | 미지정 |
 | `--rent-includes-manage-cost` | 월세 범위를 월세 + 관리비로 본다 | 꺼짐 |
-| `--area-pyeong-min` / `--area-pyeong-max` | 방 크기 (평, 정수). 다방 '매물유형별 기준면적' 으로 걸어 결과 `area_m2`(전용)와 기준이 다를 수 있다 | 미지정 |
-| `--built-within` | 사용승인 뒤 이 햇수 이내 (년). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인 | 미지정 |
+| `--area-pyeong-min` / `--area-pyeong-max` | 방 크기 (평, 정수). 원룸·투룸 매물은 전용면적, 함께 나오는 오피스텔 매물은 계약면적 기준이라 오피스텔은 결과 `area_m2`(전용)가 기준보다 작을 수 있다 | 미지정 |
+| `--building-age-max` | 사용승인 뒤 이 햇수 이내 (년). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인 | 미지정 |
 | `--floor` | 층: 1층, 2층이상, 반지하, 옥탑. 반복하거나 쉼표로 구분 (OR) | 전체 |
 | `--room` | 방 개수: 원룸, 투룸. 반복하거나 쉼표로 구분 (OR) | 전체 |
 | `--condition` | 기타 조건: 주차, 엘리베이터, 단기임대, 분리형, 복층. 반복하거나 쉼표로 구분 (AND). 단기임대는 다방이 월세 매물에만 걸어, 주면 월세만 찾고 `notes` 로 알린다 (`--trade` 에 월세가 없으면 입력 오류) | 미지정 |
@@ -122,7 +122,7 @@ jibsa dabang search listings room 역삼동 --trade 월세 --next <앞 결과의
 
 **주의사항**
 
-결과는 **다방 목록 순**이다 (거리순이 아니다). 다방 웹처럼 동·역·대학 매물 목록에는 정렬이 없어 `--sort` 를 주면 `INVALID_ARGUMENT` 이고 `hint` 가 단지 매물의 `--sort` 를 알린다. 역·좌표 검색은 `distance_km` 를 주니 가까운 매물이 필요하면 그것으로 고른다. 다방 광고 칸(중개사 추천 매물)은 넣지 않고 `notes` 에 뺀 수를 알린다. `--next` 는 다방 쪽 번호와 그 쪽에서 쓴 칸으로 이어 받아, 다방이 한 쪽을 23건만 줘도 앞 결과의 매물을 다시 주지 않는다. 다만 다방은 쪽끼리 같은 매물을 겹쳐 주기도 해서(웹도 그대로 보여 준다) 앞 결과에 있던 매물이 `--next` 결과에 다시 나올 수 있다. 한 결과 안에서는 한 번만 넣고 `notes` 로 알린다. `--built-within` 은 다방이 사용승인 연도로 세어 날짜로는 그 햇수보다 오래된 건물도 들어온다 (2026년에 `10` 이면 2016-02 승인도 들어온다). `notes` 가 연도 기준과 오늘 기준 날짜를 함께 알리고, 목록에는 사용승인일이 없어 날짜로 따져야 하면 `--details` 로 `approved_date` 을 채운다. `--details` 를 주면 오늘 기준 그 햇수가 넘은 매물을 `notes` 가 ID·승인일로 짚는다 (빼지는 않는다) (매물마다 `listing` 을 부르는 것과 같고 한 번에 된다). `--details` 는 `villa`·`officetel`·`apt` 에도 있고, 단지 매물(`--complex`)에는 없다. 상세 한 건이 거래가 끝난 것 말고 다른 이유(요청 제한·서버 오류·응답 형식 변경)로 실패해도 목록을 버리지 않고 그 매물은 목록 값만 둔다 (`approved_date`·`residence_type` 은 `null`, 모름). 못 붙인 매물 수와 이유는 `[실패] 매물 N건의 상세(사용승인일·건물 용도)를 받지 못해 목록 값만 넣었습니다: <이유>` 로 알린다. 이유는 실패 순서가 아니라 할 일로 고른다. 거절(4xx)·응답 형식 변경이 한 건이라도 있으면 그 이유(요청 제한도 왔으면 뒤에 '요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. <제한 안내>' 가 붙고, 사이트가 정한 대기와 함께 왔으면 '사이트가 기다려 달라고 해 그 뒤로는 요청하지 않았습니다. <안내>' 가 붙는다), 없으면 요청 제한(사이트가 정한 대기 포함. 그때부터 남은 매물은 상세를 요청하지 않는다), 없으면 첫 실패의 이유다: 사이트가 정한 대기면 'dabang 사이트가 기다려 달라고 했습니다 (…). N초 뒤 다시 시도하세요', 다방이 거절했거나(4xx) 응답 형식이 바뀌었으면 '다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다', 서버 오류·연결 실패면 '다방 매물 상세 요청이 실패했습니다 (예외 이름). 잠시 뒤 다시 시도하세요' (서버 오류가 60초 넘는 `Retry-After` 를 줬으면 '…요청이 실패했습니다. 사이트가 서버 오류(HTTP 503)와 함께 N초 기다려 달라고 했습니다. 사이트 장애일 수 있으니 N초가 지난 뒤 다시 부르고, 그사이에는 다른 소스를 쓰세요').
+결과는 **다방 목록 순**이다 (거리순이 아니다). 다방 웹처럼 동·역·대학 매물 목록에는 정렬이 없어 `--sort` 를 주면 `INVALID_ARGUMENT` 이고 `hint` 가 단지 매물의 `--sort` 를 알린다. 역·좌표 검색은 `distance_km` 를 주니 가까운 매물이 필요하면 그것으로 고른다. 다방 광고 칸(중개사 추천 매물)은 넣지 않고 `notes` 에 뺀 수를 알린다. `--next` 는 다방 쪽 번호와 그 쪽에서 쓴 칸으로 이어 받아, 다방이 한 쪽을 23건만 줘도 앞 결과의 매물을 다시 주지 않는다. 다만 다방은 쪽끼리 같은 매물을 겹쳐 주기도 해서(웹도 그대로 보여 준다) 앞 결과에 있던 매물이 `--next` 결과에 다시 나올 수 있다. 한 결과 안에서는 한 번만 넣고 `notes` 로 알린다. `--building-age-max` 는 다방이 사용승인 연도로 세어 날짜로는 그 햇수보다 오래된 건물도 들어온다 (2026년에 `10` 이면 2016-02 승인도 들어온다). `notes` 가 연도 기준과 오늘 기준 날짜를 함께 알리고, 목록에는 사용승인일이 없어 날짜로 따져야 하면 `--details` 로 `approved_date` 을 채운다. `--details` 를 주면 오늘 기준 그 햇수가 넘은 매물을 `notes` 가 ID·승인일로 짚는다 (빼지는 않는다) (매물마다 `listing` 을 부르는 것과 같고 한 번에 된다). `--details` 는 `villa`·`officetel`·`apt` 에도 있고, 단지 매물(`--complex`)에는 없다. 상세 한 건이 거래가 끝난 것 말고 다른 이유(요청 제한·서버 오류·응답 형식 변경)로 실패해도 목록을 버리지 않고 그 매물은 목록 값만 둔다 (`approved_date`·`residence_type` 은 `null`, 모름). 못 붙인 매물 수와 이유는 `[실패] 매물 N건의 상세(사용승인일·건물 용도)를 받지 못해 목록 값만 넣었습니다: <이유>` 로 알린다. 이유는 실패 순서가 아니라 할 일로 고른다. 거절(4xx)·응답 형식 변경이 한 건이라도 있으면 그 이유(요청 제한도 왔으면 뒤에 '요청 제한에도 걸려 그 뒤로는 요청하지 않았습니다. <제한 안내>' 가 붙고, 사이트가 정한 대기와 함께 왔으면 '사이트가 기다려 달라고 해 그 뒤로는 요청하지 않았습니다. <안내>' 가 붙는다), 없으면 요청 제한(사이트가 정한 대기 포함. 그때부터 남은 매물은 상세를 요청하지 않는다), 없으면 첫 실패의 이유다: 사이트가 정한 대기면 'dabang 사이트가 기다려 달라고 했습니다 (…). N초 뒤 다시 시도하세요', 다방이 거절했거나(4xx) 응답 형식이 바뀌었으면 '다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다', 서버 오류·연결 실패면 '다방 매물 상세 요청이 실패했습니다 (예외 이름). 잠시 뒤 다시 시도하세요' (서버 오류가 60초 넘는 `Retry-After` 를 줬으면 '…요청이 실패했습니다. 사이트가 서버 오류(HTTP 503)와 함께 N초 기다려 달라고 했습니다. 사이트 장애일 수 있으니 N초가 지난 뒤 다시 부르고, 그사이에는 다른 소스를 쓰세요').
 
 ## 3. `search listings villa` — 주택·빌라 매물 찾기
 
@@ -134,7 +134,7 @@ jibsa dabang search listings villa 성수동1가 --trade 전세 --deposit-max 30
 
 ## 4. `search listings officetel` — 오피스텔 매물 찾기
 
-다방 '오피스텔' 목록이다. 옵션은 `villa` 와 같고 층(`--floor`) 조건이 없으며 `--parking-min` 이 더 있다. 방 크기(`--area-pyeong-min/max`)는 다방이 **계약면적** 기준으로 걸어 결과 `area_m2`(전용)가 조건보다 작게 나온다 (강남역 `--area-pyeong-min 17` 결과가 모두 전용 17평 미만). 계약면적은 `listing` 의 `contract_area_m2` 로 본다.
+다방 '오피스텔' 목록이다. 옵션은 `villa` 와 같고 층(`--floor`) 조건이 없으며 `--parking-min` 이 더 있다. 방 크기(`--contract-area-pyeong-min/max`)는 다방이 **계약면적** 기준으로 걸어 결과 `area_m2`(전용)가 조건보다 작게 나온다 (강남역 `--contract-area-pyeong-min 17` 결과가 모두 전용 17평 미만). 계약면적은 `listing` 의 `contract_area_m2` 로 본다.
 
 | 옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
@@ -149,11 +149,11 @@ jibsa dabang search listings officetel 강남역 --parking-min 1
 
 ## 5. `search listings apt` — 아파트 매물 찾기
 
-다방 '아파트' 목록이다 (주상복합·도시형 생활주택 포함). 옵션은 `officetel` 과 같고(`--parking-min` 포함) `--households-min/--households-max`(단지 세대수)가 더 있으며 `--condition` 은 단기임대·세안고다.
+다방 '아파트' 목록이다 (주상복합·도시형 생활주택 포함). 옵션은 `officetel` 과 같고(`--parking-min` 포함, 방 크기는 `--supply-area-pyeong-min/max`) `--household-min/--household-max`(단지 세대수)가 더 있으며 `--condition` 은 단기임대·세안고다.
 
 ```bash
 jibsa dabang search listings apt 대치동 --trade 매매 --price-max 300000
-jibsa dabang search listings apt 강남역 --trade 전세 --households-min 500
+jibsa dabang search listings apt 강남역 --trade 전세 --household-min 500
 jibsa dabang search listings apt 강남역 --trade 매매 --condition 세안고
 ```
 
@@ -163,7 +163,7 @@ jibsa dabang search listings apt 강남역 --trade 매매 --condition 세안고
 
 다방은 아파트에 동·대학 검색을 주지 않는다. 동 이름은 동 경계를 덮는 사각형으로 받아 그 동 매물만 남기고(경계 요청 1회 추가), 다른 동 매물을 뺀 수를 `notes` 로 알린다. 그래서 `returned` 가 `--limit` 보다 꽤 적을 수 있다 (뺀 만큼 다시 채우지 않는다). 대학 이름은 그 대학 중심 1km 반경으로 찾는다.
 
-다방 목록은 아파트 면적을 **공급면적**으로만 준다. 그래서 아파트 매물은 `area_m2`·`area_pyeong` 이 `null` 이고 공급면적이 `supply_area_m2` 에 있다 (전용면적은 `listing` 상세). `--area-pyeong-min/max` 도 아파트는 공급 평으로 걸린다 (34평 = 공급 약 112㎡).
+다방 목록은 아파트 면적을 **공급면적**으로만 준다. 그래서 아파트 매물은 `area_m2`·`area_pyeong` 이 `null` 이고 공급면적이 `supply_area_m2` 에 있다 (전용면적은 `listing` 상세). `--supply-area-pyeong-min/max` 는 공급 평으로 걸린다 (34평 = 공급 약 112㎡).
 
 ## 6. `search complexes` — 단지 목록
 
@@ -191,7 +191,7 @@ jibsa dabang search complexes 강남역 -t 오피스텔
 jibsa dabang complex 58291f830ff9bd73a07ca123c632
 ```
 
-세대수·동 수·주차 대수(세대당)·최저/최고층·용적률·건폐율·시공사·사용승인일·난방(`heating`)·연료(`heating_fuel`)·현관 구조(`entrance`)·지금 매물 수, `recent_trade_count`(다방 화면의 '최근 거래수', 다방이 기간을 밝히지 않는다. 모르면 `null`), `tags`(다방 단지 꼬리표: `"입주 5년차"`, `"고속터미널역 도보 7분"`, `"초품아"`. 없으면 `[]`), `pyeongs`(평형: `pyeong_id`, 이름, 전용·공급·계약 면적, 방·욕실 수, 월 관리비 총액), `representative_pyeong_id`(대표 평형. `--pyeong` 없는 `real-price`·`price-trend`·`nearby-complexes` 가 쓰는 평형이고, 다방이 대표를 주지 않으면 다방 웹처럼 첫 평형), `area_prices`(이 단지·동·구의 매매·전세 평당 평균가. 다방 단지 화면 평당가 칸의 '전체 평형 비교' 탭이고, 기본 탭 'N평대 비교' 는 `nearby-complexes`. 다방 화면이 '정보 없음' 으로 쓰는 값(없거나 0)은 `null`), `latest_trades`(`sale`·`jeonse` 키마다 최근 실거래 한 건), `overheated_district`(다방 대출 계산기가 대출 비율을 50%로 묶는 지역인지), `schools`(배정 초등학교와 단지가 든 학교군의 가까운 중·고등학교 3곳씩), `nurseries`·`kindergartens`(가까운 어린이집·유치원 3곳씩)를 준다. 요청 3회. 최근 실거래 요약을 받지 못하면 `latest_trades` 의 `sale`·`jeonse` 를 `null` 로 두고 `[실패]` 로 알린다.
+세대수·동 수·주차 대수(세대당)·최저/최고층·용적률·건폐율·시공사·사용승인일·난방(`heating`)·연료(`heating_fuel`)·현관 구조(`entrance`)·지금 매물 수, `recent_trade_count`(다방 화면의 '최근 거래수', 다방이 기간을 밝히지 않는다. 모르면 `null`), `tags`(다방 단지 꼬리표: `"입주 5년차"`, `"고속터미널역 도보 7분"`, `"초품아"`. 없으면 `[]`), `pyeongs`(평형: `pyeong_id`, 이름, 전용·공급·계약 면적, 방·욕실 수, 월 관리비 총액), `representative_pyeong_id`(대표 평형. `--pyeong-id` 없는 `real-price`·`price-trend`·`nearby-complexes` 가 쓰는 평형이고, 다방이 대표를 주지 않으면 다방 웹처럼 첫 평형), `area_prices`(이 단지·동·구의 매매·전세 평당 평균가. 다방 단지 화면 평당가 칸의 '전체 평형 비교' 탭이고, 기본 탭 'N평대 비교' 는 `nearby-complexes`. 다방 화면이 '정보 없음' 으로 쓰는 값(없거나 0)은 `null`), `latest_trades`(`sale`·`jeonse` 키마다 최근 실거래 한 건), `overheated_district`(다방 대출 계산기가 대출 비율을 50%로 묶는 지역인지), `schools`(배정 초등학교와 단지가 든 학교군의 가까운 중·고등학교 3곳씩), `nurseries`·`kindergartens`(가까운 어린이집·유치원 3곳씩)를 준다. 요청 3회. 최근 실거래 요약을 받지 못하면 `latest_trades` 의 `sale`·`jeonse` 를 `null` 로 두고 `[실패]` 로 알린다.
 
 `overheated_district` 는 다방 단지 화면의 대출 계산 조건 값이다. 다방 웹 대출 계산기는 `true` 면 대출 가능액을 집값의 절반으로 셈하고, 자본금이 모자라면 '투기지역 (대출 비율 50% 제한) 입니다.' 라고 알린다. 다방 화면은 이 값을 따로 보여 주지 않고 그 문구로만 드러낸다. 요청이 실패했거나 다방이 값을 비워 주면 `null`(모름)이고 `[실패]` 로 알린다 (다방이 요청을 거절했거나 응답 형식이 바뀌었으면 업데이트 안내가 붙는다). 최근 실거래 요약(`latest_trades`)이 실패해도 안내 순서는 같다. 무슨 일(요청 제한이면 제한 안내, 거절·형식 변경이면 업데이트 안내) 다음에 모름이 된 칸 안내가 끝에 오고, 요약의 끝 안내는 `latest_trades` 의 `sale`·`jeonse` 가 모름이라는 것과 실거래는 `real-price` 로 보라는 말이다. 요청은 성공했는데 다방이 요약 `result` 를 주지 않아도(null) 같은 `[실패]` 이고 `sale`·`jeonse` 가 `null` 이다 (최근 거래가 없으면 다방은 빈 요약을 줘 `null` 이 아니다).
 
@@ -199,11 +199,11 @@ jibsa dabang complex 58291f830ff9bd73a07ca123c632
 
 `nurseries`·`kindergartens` 는 거리순이고 시설마다 `school_code`(다방 시설 코드. `school <school_code> --level 어린이집`·`유치원` 으로 상세를 본다), `name`, `establishment`(어린이집 공공·민간·가정·직장·협동, 유치원 국공립·사립. `search schools`·`school` 과 같은 이름), `distance_m`, `children_per_teacher`(교사당 아동 수)다. 근처에 없으면 `[]`, 다방이 학교 정보를 주지 않으면 `null` 이다. 전화·좌표는 주지 않는다.
 
-`pyeongs[].pyeong_id` 를 `search listings --complex`·`real-price`·`price-trend`·`nearby-complexes` 의 `--pyeong` 에 준다. 평형 이름은 아파트가 공급 평(`"30"`), 오피스텔이 다방 표기(`"13B1"`)다.
+`pyeongs[].pyeong_id` 를 `search listings --complex`·`real-price`·`price-trend`·`nearby-complexes` 의 `--pyeong-id` 에 준다. 평형 이름은 아파트가 공급 평(`"30"`), 오피스텔이 다방 표기(`"13B1"`)다.
 
-다방이 평형 목록(`pyeongs`)이나 평당가 비교(`area_prices`)를 `null` 로 주면 그 칸이 `null`(모름)이고 `PARSE_ERROR` 로 끝나지 않는다. 다른 칸은 그대로 오고, `pyeongs` 를 모르면 `latest_trades` 의 `pyeong_id`·`area_m2` 도 `null` 이다. 평형을 모르는 단지의 `search listings --complex` 는 `--pyeong` 번호를 그대로 보내고(단지에 없는 번호인지 가리지 않는다), `--pyeong` 도 없으면 보낼 평형이 없어 `NOT_FOUND` 다.
+다방이 평형 목록(`pyeongs`)이나 평당가 비교(`area_prices`)를 `null` 로 주면 그 칸이 `null`(모름)이고 `PARSE_ERROR` 로 끝나지 않는다. 다른 칸은 그대로 오고, `pyeongs` 를 모르면 `latest_trades` 의 `pyeong_id`·`area_m2` 도 `null` 이다. 평형을 모르는 단지의 `search listings --complex` 는 `--pyeong-id` 번호를 그대로 보내고(단지에 없는 번호인지 가리지 않는다), `--pyeong-id` 도 없으면 보낼 평형이 없어 `NOT_FOUND` 다.
 
-다방이 단지 상세 `result` 를 주지 않으면(null, 없는 단지 ID 는 400) 단지 상세를 먼저 받는 `complex`·`search listings --complex`·`real-price`·`price-trend`·`nearby-complexes`(뒤 셋은 `--pyeong` 없이 대표 평형을 찾을 때) 모두 `UPSTREAM_ERROR`(`다방이 단지 상세를 주지 않았습니다: <complex_id>`)와 잠시 뒤 다시 시도하라는 `hint` 로 알린다 (`NOT_FOUND` 가 아니다).
+다방이 단지 상세 `result` 를 주지 않으면(null, 없는 단지 ID 는 400) 단지 상세를 먼저 받는 `complex`·`search listings --complex`·`real-price`·`price-trend`·`nearby-complexes`(뒤 셋은 `--pyeong-id` 없이 대표 평형을 찾을 때) 모두 `UPSTREAM_ERROR`(`다방이 단지 상세를 주지 않았습니다: <complex_id>`)와 잠시 뒤 다시 시도하라는 `hint` 로 알린다 (`NOT_FOUND` 가 아니다).
 
 `schools[]` 는 `level`(초등학교·중학교·고등학교), `school_code`, `name`, `establishment`(공립·사립), `distance_m`, `district`(초등학교는 배정 통학구역, 중·고등학교는 단지가 든 학교군), `students_per_class`(학급당 학생 수)이고, 중학교는 `special_high_entrants`·`autonomous_high_entrants`(특목고·자율형 진학 인원), 고등학교는 `university_entrants`(대학교 진학 인원)도 있다. 진학률과 시·도 평균 비교는 `school_code`·`level` 을 `school` 에 준다. 다방이 한 학교급의 목록만 주지 않으면(모름) 그 학교급은 `schools[]` 에 없고 `[참고]` 로 알린다. 그 학교가 없다는 뜻이 아니다.
 
@@ -229,7 +229,7 @@ jibsa dabang school 11650000153 --level 어린이집
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 법정동 이름 (예: 역삼동, '강남구 신사동') | 필수 |
+| `REGION` | 법정동 이름 (예: 역삼동, '강남구 신사동') | 필수 |
 | `--level` | 초등학교, 중학교, 고등학교, 유치원, 어린이집 중 하나 (다방 동네정보 학군 목록의 탭) | 필수 |
 | `--establishment` | 설립 구분 하나 (다방 탭 이름 그대로). 초·중·고등학교·유치원은 국공립, 사립. 어린이집은 공공, 민간, 가정, 직장, 협동 | 전체 |
 | `--limit` | 받을 수 범위: 1~120. (다방은 30곳씩 준다. 30곳마다 요청 1회) | 30 |
@@ -248,7 +248,7 @@ jibsa dabang search schools 역삼동 --level 어린이집 --establishment 공�
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
 | `--complex` | 단지 ID (28자리) | 필수 |
-| `--pyeong` | 평형 번호(`pyeong_id`). 반복하거나 쉼표로 구분 (OR) | 전체 평형 |
+| `--pyeong-id` | 평형 번호(`pyeong_id`). 반복하거나 쉼표로 구분 (OR) | 전체 평형 |
 | `--trade` | 거래 유형: 월세, 전세, 매매 | 전체 |
 | `--deposit-min/max`, `--rent-min/max`, `--price-min/max` | 금액 (만원) | 미지정 |
 | `--sort` | 매물 순서 (다방 웹 단지 매물 정렬 메뉴): 랭킹순, 최신순, 높은가격순, 낮은가격순, 면적넓은순, 면적좁은순 중 하나 | 랭킹순 |
@@ -259,7 +259,7 @@ jibsa dabang search listings --complex 58291f830ff9bd73a07ca123c632 --trade 매�
 jibsa dabang search listings --complex 58291f830ff9bd73a07ca123c632 --trade 매매 --sort 낮은가격순
 ```
 
-단지 상세 1회 + 쪽(24건)마다 1회. 다방이 한 쪽을 23건만 줘도 다음 쪽을 이어 받는다. 단지에 없는 평형 번호는 `INVALID_ARGUMENT` 다. `--pyeong` 이 없는데 다방이 단지의 평형 목록(`spaces`)을 주지 않으면 `UPSTREAM_ERROR`(`다방이 단지의 평형을 주지 않아 매물을 조회하지 못했습니다: <complex_id>`)이고 `hint` 가 '평형 번호를 알면 --pyeong 으로 직접 주세요' 로 시작한다 (평형 목록이 빈 목록이면 `NOT_FOUND`). 첫 쪽부터 다방이 매물 결과를 주지 않으면 `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (매물이 없다는 뜻이 아니다. 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측).
+단지 상세 1회 + 쪽(24건)마다 1회. 다방이 한 쪽을 23건만 줘도 다음 쪽을 이어 받는다. 단지에 없는 평형 번호는 `INVALID_ARGUMENT` 다. `--pyeong-id` 가 없는데 다방이 단지의 평형 목록(`spaces`)을 주지 않으면 `UPSTREAM_ERROR`(`다방이 단지의 평형을 주지 않아 매물을 조회하지 못했습니다: <complex_id>`)이고 `hint` 가 '평형 번호를 알면 --pyeong-id 로 직접 주세요' 로 시작한다 (평형 목록이 빈 목록이면 `NOT_FOUND`). 첫 쪽부터 다방이 매물 결과를 주지 않으면 `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (매물이 없다는 뜻이 아니다. 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측).
 
 매물은 다방이 `--sort` 로 정렬한 순서 그대로이고 jibsa 가 다시 세우지 않는다 (은마 매매 `낮은가격순` 은 30억7000 부터, `높은가격순` 은 34억부터, 2026-11-13). 결과의 `sort` 가 고른 정렬 이름(`"낮은가격순"`)이고, 다 받지 못했을 때의 `[일부]` 안내도 `다방 낮은 가격 순으로 앞 N건` 처럼 그 정렬을 따른다. 허용값이 아니거나 둘 이상이면 `INVALID_ARGUMENT` 다.
 
@@ -269,47 +269,47 @@ jibsa dabang search listings --complex 58291f830ff9bd73a07ca123c632 --trade 매�
 | --- | --- | --- |
 | `COMPLEX_ID` | 단지 ID. 단지 없는 매물은 빼고 `--listing` | 미지정 |
 | `--listing` | 단지 없는 매물(빌라·주택·원룸)의 매물 ID | 미지정 |
-| `--pyeong` | 평형 번호 (단지만) | 다방 대표 평형 |
+| `--pyeong-id` | 평형 번호 (단지만) | 다방 대표 평형 |
 | `--trade` | 매매, 전월세 (전세·월세를 함께 준다) | 단지는 매매, `--listing` 은 매물의 거래 유형 (매매 매물은 매매, 월세·전세 매물은 전월세) |
-| `--years` | 최근 몇 년 (1~3, 다방은 3년까지) | 3 |
+| `--period` | 기간: 1년, 3년 (다방 웹 단지 실거래 탭, 이번 달까지) | 3년 |
 | `--limit` | 최대 거래 수 범위: 1~200. | 30 |
 
 ```bash
 jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --trade 매매
-jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --pyeong 817 --trade 전월세 --years 1
+jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --pyeong-id 817 --trade 전월세 --period 1년
 jibsa dabang real-price --listing 6abb32f72f9f803f9c6f3830
 ```
 
-`items[]` 는 최근 계약 순이고 거래마다 `trade_type`(매매·전세·월세), `trade_date`(날짜로 읽지 못하면 `null` 이고 `[참고]` 로 알린다), `floor`(글자)·`floor_number`(숫자), 금액, `cancelled`(해제된 거래), `deal_type`(`중개거래`·`직거래`), `registered`(다방의 등기 표시, 다방이 주지 않으면 `null`), `newly_added`(다방이 새 거래로 표시한 거래)를 준다. `total` 은 기간 안 거래 수다 (페이지 칸 `total`·`returned`·`limit`·`has_more`·`next` 가 맨 앞에 온다). `--pyeong` 을 안 주면 다방 대표 평형으로 찾고 `[참고]` 로 알린다 (단지 상세 요청 1회 추가). 다방이 대표 평형을 주지 않거나 0 으로 주면 다방 웹처럼 첫 평형으로 찾고, `[참고]` 가 다방이 고른 평형이 아니라고 알린다 (`price-trend`·`nearby-complexes` 도 같다). 단지에 없는 평형 번호는 `INVALID_ARGUMENT`, 없는 단지는 `NOT_FOUND` 다. `--pyeong` 이 없는데 다방이 단지의 평형 목록(`spaces`)을 주지 않으면 `UPSTREAM_ERROR`(`다방이 단지의 평형 목록을 주지 않았습니다: <complex_id>`)이고, 빈 목록이면 `NOT_FOUND` 다 (`price-trend`·`nearby-complexes` 도 같다).
+`items[]` 는 최근 계약 순이고 거래마다 `trade_type`(매매·전세·월세), `trade_date`(날짜로 읽지 못하면 `null` 이고 `[참고]` 로 알린다), `floor`(글자)·`floor_number`(숫자), 금액, `cancelled`(해제된 거래), `deal_type`(`중개거래`·`직거래`), `registered`(다방의 등기 표시, 다방이 주지 않으면 `null`), `newly_added`(다방이 새 거래로 표시한 거래)를 준다. `total` 은 기간 안 거래 수다 (페이지 칸 `total`·`returned`·`limit`·`has_more`·`next` 가 맨 앞에 온다). `--pyeong-id` 를 안 주면 다방 대표 평형으로 찾고 `[참고]` 로 알린다 (단지 상세 요청 1회 추가). 다방이 대표 평형을 주지 않거나 0 으로 주면 다방 웹처럼 첫 평형으로 찾고, `[참고]` 가 다방이 고른 평형이 아니라고 알린다 (`price-trend`·`nearby-complexes` 도 같다). 단지에 없는 평형 번호는 `INVALID_ARGUMENT`, 없는 단지는 `NOT_FOUND` 다. `--pyeong-id` 가 없는데 다방이 단지의 평형 목록(`spaces`)을 주지 않으면 `UPSTREAM_ERROR`(`다방이 단지의 평형 목록을 주지 않았습니다: <complex_id>`)이고, 빈 목록이면 `NOT_FOUND` 다 (`price-trend`·`nearby-complexes` 도 같다).
 
 국토부 신고에 평형 타입이 없어 전용면적이 같은 평형끼리는 거래가 거의 모두 겹친다 (헬리오시티 84.98㎡ 평형 둘이 1년 32건 중 31건 같음). 거래가 있으면 `notes` 가 알린다. 평형 여러 개를 합칠 때는 같은 날·층·금액을 한 번만 센다.
 
 `--listing` 은 다방 매물 화면과 같은 범위의 거래다. 다방이 정한 범위가 `basis` 에 있다: `"이 집 (망원동 다세대·연립)"` 이면 이 매물과 같은 지번 건물(이 집)의 거래로, 같은 건물의 다른 집 거래도 들 수 있다. `"역삼동 단독·다가구"` 처럼 `이 집` 이 없으면 그 건물의 거래가 **아니라** 그 매물이 있는 동의 같은 건물 유형 거래이고 `notes` 의 `[범위]` 가 알린다. 다방이 범위를 알려 주지 않으면 `basis` 가 `null` 이고 `notes` 의 `[참고]` 가 알린다. `--trade` 를 주지 않으면 다방 매물 화면처럼 매물의 거래 유형을 따르고 `notes` 의 `[거래]` 가 알린다 (`--trade` 를 주면 매매 매물의 전월세처럼 다른 거래 유형도 본다. 다방은 범위를 거래 유형마다 따로 정해, 같은 매물도 전월세는 이 집·매매는 같은 동일 수 있다. `basis` 는 받은 거래 유형의 범위다). 다방이 매물의 거래 유형을 알려 주지 않으면 `UPSTREAM_ERROR` 이고 `hint` 대로 `--trade` 를 준다. 다방에서 범위·거래 유형을 먼저 받아 요청이 1회 더 든다. 그 첫 화면(`house/init`) `result` 를 주지 않으면(null) `UPSTREAM_ERROR`(`다방이 이 매물의 실거래 첫 화면을 주지 않았습니다: <listing_id>`)이고, 첫 화면과 거래 목록 중 하나를 못 받아 매물을 가릴 수 없으면 `UPSTREAM_ERROR`(`다방이 이 매물의 실거래 첫 화면이나 거래 목록을 주지 않았습니다`)다. 받았는데 실거래가 없는 매물만 아래 `NOT_FOUND` 다.
 
-`total_approximate` 는 늘 `false` 이다. 첫 쪽부터 다방이 실거래 결과를 주지 않으면 `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (거래가 없다는 뜻이 아니다. 거래가 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측: 대치동 화인하이빌 매매 1년). 다방이 `--limit` 보다 많이 줬으면(`has_more: true`) `[일부]` 가 받은 건수와 `--limit` 을 늘리거나 `--years` 로 기간을 좁히라고 알린다. 앞 쪽은 더 있다고 했는데 다방이 다음 쪽 결과를 주지 않으면 `has_more: true` 이고 `total` 은 첫 쪽이 준 값 그대로이며, `[일부]` 가 `--limit` 을 늘리라 하지 않고 받은 건수에서 멈췄다며 다시 찾아 보라고 알린다 (다방 다른 목록의 같은 경우와 같은 안내). 다방이 쪽마다 요청한 수를 다 채워 주지 않아(빈 항목 포함) 쪽 상한(4쪽)에서 멈췄으면 `has_more: true` 이고 `--limit` 을 늘려도 같은 자리에서 멈추므로 `--limit` 대신 쪽 상한에서 멈췄다고 알리고 `--years` 기간을 좁히거나 다방 웹에서 확인하라고 한다.
+`total_approximate` 는 늘 `false` 이다. 첫 쪽부터 다방이 실거래 결과를 주지 않으면 `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (거래가 없다는 뜻이 아니다. 거래가 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측: 대치동 화인하이빌 매매 1년). 다방이 `--limit` 보다 많이 줬으면(`has_more: true`) `[일부]` 가 받은 건수와 `--limit` 을 늘리거나(`--period 3년` 이면) `--period 1년` 으로 기간을 좁히라고 알린다. 앞 쪽은 더 있다고 했는데 다방이 다음 쪽 결과를 주지 않으면 `has_more: true` 이고 `total` 은 첫 쪽이 준 값 그대로이며, `[일부]` 가 `--limit` 을 늘리라 하지 않고 받은 건수에서 멈췄다며 다시 찾아 보라고 알린다 (다방 다른 목록의 같은 경우와 같은 안내). 다방이 쪽마다 요청한 수를 다 채워 주지 않아(빈 항목 포함) 쪽 상한(4쪽)에서 멈췄으면 `has_more: true` 이고 `--limit` 을 늘려도 같은 자리에서 멈추므로 `--limit` 대신 쪽 상한에서 멈췄다고 알리고 `--period 3년` 이면 `--period 1년` 으로 기간을 좁히라고, 1년이면 다방 웹에서 확인하라고 한다.
 
 거래의 면적 키는 건물 유형마다 다르다. 다세대·연립은 `area_m2`(전용면적)와 `floor` 이고, 단독·다가구는 `area_m2`·`floor` 키가 없고 `total_floor_area_m2`(다방이 연면적이라 부르는 건물 전체 면적, 164~1,214㎡ 같은 값)와 매매만 `house_type`(`"단독"`·`"다가구"`)이다. `total_floor_area_m2` 는 매물의 전용면적과 기준이 달라 그대로 견주지 않는다. 다세대·연립은 `area_m2`·`floor` 가 비슷한 거래만 견준다. 없는 매물이나 단지 매물(오피스텔·아파트) ID 는 `NOT_FOUND` 다 (단지 매물은 `listing` 결과의 `complex_id` 로 찾는다).
 
 ## 12. `price-trend` — 시세 흐름
 
 ```bash
-jibsa dabang price-trend 58291f830ff9bd73a07ca123c632 --pyeong 817
+jibsa dabang price-trend 58291f830ff9bd73a07ca123c632 --pyeong-id 817
 ```
 
-평형 하나의 36달 흐름이다 (요청 1회). `--pyeong` 을 안 주면 대표 평형을 찾느라 단지 상세 1회가 더 들고 `[참고]` 가 고른 평형과 다른 평형을 고를 곳(`complex` 의 `pyeongs`)을 알린다 (대표 평형 고르기는 [`real-price`](#11-real-price--실거래가)). `months[]` 는 오래된 달부터 달마다 `month`(`YYYY-MM`, 읽지 못하면 `null` 이고 `[참고]` 로 알린다)·`trade_averages`(`sale` 키 안 `price_manwon`, `jeonse` 키 안 `deposit_manwon`: 평균 실거래가), `trade_counts`(`sale`·`jeonse`·`wolse` 거래 수), 그 달 전세가율 `jeonse_ratio_percent`(%, 0 이면 `null`)와 `gap_manwon`(그 달 매매 평균 − 전세 평균, 만원)이다. 거래가 없는 달은 다방이 앞 달 평균을 이어 준다(`trade_counts` 의 `sale` 이 `0`). 이을 앞 달 평균도 없으면(그때까지 거래가 없던 평형) 그 거래가 `null` 이다. 거래가 아직 없는 이번 달은 `jeonse_ratio_percent`·`gap_manwon` 이 `null` 이다. 결과 맨 위에도 `trade_averages`(최근 평균, `sale` 안에 평당가 `price_per_pyeong_manwon` 도. 다방이 그 거래 평균을 주지 않으면 그 거래가 `null`, 일부 칸만 모르면 그 칸만 `null`), `jeonse_ratio_percent`(전세가율), `gap_manwon`(매매 − 전세), `trade_ranges`(거래별 `one_year`·`three_years` 기간의 `lowest`(최저)·`highest`(최고). 두 끝을 모두 모르면 그 기간이 `null`, 두 기간 모두 모르면 그 거래가 `null`)도 준다. 단지에 없는 평형 번호는 `INVALID_ARGUMENT` 다. 다방이 시세 흐름의 매매 쪽(`sale`)을 주지 않으면(없는 단지·평형은 위 에러이고, 다방은 거래가 0건인 평형도 36달을 준다) 달 목록을 만들 수 없어 `UPSTREAM_ERROR`(`다방이 매매 시세 흐름을 주지 않았습니다: <complex_id>`)와 잠시 뒤 다시 시도하라는 `hint` 로 알린다. 전월세 쪽(`leaseMonthly`)만 주지 않으면 달 목록은 그대로이고 전세 평균·거래 수가 `null` 이며 `[실패] 다방이 전월세 시세 흐름을 주지 않아 전세 값을 알 수 없습니다 …` 가 붙는다 (전세가율·갭은 다방이 따로 준 칸에서 와 그대로다).
+평형 하나의 36달 흐름이다 (요청 1회). `--pyeong-id` 를 안 주면 대표 평형을 찾느라 단지 상세 1회가 더 들고 `[참고]` 가 고른 평형과 다른 평형을 고를 곳(`complex` 의 `pyeongs`)을 알린다 (대표 평형 고르기는 [`real-price`](#11-real-price--실거래가)). `months[]` 는 오래된 달부터 달마다 `month`(`YYYY-MM`, 읽지 못하면 `null` 이고 `[참고]` 로 알린다)·`trade_averages`(`sale` 키 안 `price_manwon`, `jeonse` 키 안 `deposit_manwon`: 평균 실거래가), `trade_counts`(`sale`·`jeonse`·`wolse` 거래 수), 그 달 전세가율 `jeonse_ratio_percent`(%, 0 이면 `null`)와 `gap_manwon`(그 달 매매 평균 − 전세 평균, 만원)이다. 거래가 없는 달은 다방이 앞 달 평균을 이어 준다(`trade_counts` 의 `sale` 이 `0`). 이을 앞 달 평균도 없으면(그때까지 거래가 없던 평형) 그 거래가 `null` 이다. 거래가 아직 없는 이번 달은 `jeonse_ratio_percent`·`gap_manwon` 이 `null` 이다. 결과 맨 위에도 `trade_averages`(최근 평균, `sale` 안에 평당가 `price_per_pyeong_manwon` 도. 다방이 그 거래 평균을 주지 않으면 그 거래가 `null`, 일부 칸만 모르면 그 칸만 `null`), `jeonse_ratio_percent`(전세가율), `gap_manwon`(매매 − 전세), `trade_ranges`(거래별 `one_year`·`three_years` 기간의 `lowest`(최저)·`highest`(최고). 두 끝을 모두 모르면 그 기간이 `null`, 두 기간 모두 모르면 그 거래가 `null`)도 준다. 단지에 없는 평형 번호는 `INVALID_ARGUMENT` 다. 다방이 시세 흐름의 매매 쪽(`sale`)을 주지 않으면(없는 단지·평형은 위 에러이고, 다방은 거래가 0건인 평형도 36달을 준다) 달 목록을 만들 수 없어 `UPSTREAM_ERROR`(`다방이 매매 시세 흐름을 주지 않았습니다: <complex_id>`)와 잠시 뒤 다시 시도하라는 `hint` 로 알린다. 전월세 쪽(`leaseMonthly`)만 주지 않으면 달 목록은 그대로이고 전세 평균·거래 수가 `null` 이며 `[실패] 다방이 전월세 시세 흐름을 주지 않아 전세 값을 알 수 없습니다 …` 가 붙는다 (전세가율·갭은 다방이 따로 준 칸에서 와 그대로다).
 
 ## 13. `nearby-complexes` — 평형대 평당가와 주변 단지
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
 | `COMPLEX_ID` | 단지 ID | 필수 |
-| `--pyeong` | 평형 번호 (`complex` 의 `pyeongs[].pyeong_id`). 그 평형이 든 평형대로 비교한다 | 다방 대표 평형 |
+| `--pyeong-id` | 평형 번호 (`complex` 의 `pyeongs[].pyeong_id`). 그 평형이 든 평형대로 비교한다 | 다방 대표 평형 |
 
 ```bash
 jibsa dabang nearby-complexes 58291f830ff9bd73a07ca123c632
 ```
 
-다방 단지 화면 평당가 칸의 기본 탭('N평대 비교')이다. 단지 전체 평형의 비교('전체 평형 비교' 탭)는 `complex` 의 `area_prices` 다. 요청 1회이고, `--pyeong` 을 안 주면 대표 평형을 찾느라 단지 상세 1회가 더 들고 `notes` 로 알린다 (대표 평형 고르기는 [`real-price`](#11-real-price--실거래가)).
+다방 단지 화면 평당가 칸의 기본 탭('N평대 비교')이다. 단지 전체 평형의 비교('전체 평형 비교' 탭)는 `complex` 의 `area_prices` 다. 요청 1회이고, `--pyeong-id` 를 안 주면 대표 평형을 찾느라 단지 상세 1회가 더 들고 `notes` 로 알린다 (대표 평형 고르기는 [`real-price`](#11-real-price--실거래가)).
 
 결과는 `complex_id`, `pyeong_id`(고른 평형), `pyeong_range`(비교한 평형대, 예: `"30평대"`), `area_prices[]`(이 평형대의 `scope` 해당 단지·동·구마다 `price_per_pyeong`: `sale`·`jeonse` 키 안 `price_per_pyeong_manwon`, 만원/3.3㎡. 다방 화면이 '정보 없음' 으로 쓰는 값(없거나 0)이면 그 거래가 `null`. 다방이 이 목록을 주지 않으면 `area_prices` 가 `null`), `nearby`(`sale`·`jeonse` 키마다 반경 1km 주변 단지 목록, 평당가 10곳까지. 단지 ID 가 없는 줄은 다방 웹처럼 빼고 `[제외]` 로 그 수를 알려서 10곳보다 적을 수 있다. 다방이 주변 단지나 그 쪽 목록을 주지 않으면 그 쪽은 `null`(모름), 주었는데 비었으면 `[]`), `url` 이다. 주변 단지마다 `complex_id`, `name`, `complex_type`, `address`(동까지), `price_per_pyeong_manwon`(`null` 이면 다방 화면도 빈 칸. `0` 은 다방 화면도 '0원' 이다), `household_count`, `occupancy_years`(입주 연차), `distance_m`(이 단지에서 거리)이고, 순서는 다방 그대로다 (평당가가 있는 단지가 가까운 순으로 앞에, 없는 단지가 뒤에). 은마 대표 평형(817)은 `30평대` 이고 해당 단지 매매 평당가 10301 이었다 (2026-11-14).
 
@@ -330,18 +330,18 @@ jibsa dabang listing 59136486
 
 없는 매물·비공개·계약 완료는 `LISTING_UNAVAILABLE` 이다.
 
-## 15. `neighborhood` — 동네정보
+## 15. `region-info` — 동네정보
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 법정동 이름 (예: 역삼동, '강남구 신사동') | 필수 |
+| `REGION` | 법정동 이름 (예: 역삼동, '강남구 신사동') | 필수 |
 | `--topic` | 주제: 매물, 거래, 시세, 인구, 학교, 편의, 교통, 안전. 반복하거나 쉼표로 구분 | 전체 |
 | `--ranks` | 학교·편의·교통·안전 주제의 종류마다 합계·구성과 순위(`ranks`)를 더한다. 종류마다 요청 1회 더 (학교 5·편의 5·교통 4·안전 3, 넷 다면 17회) | 꺼짐 |
 
 ```bash
-jibsa dabang neighborhood 역삼동
-jibsa dabang neighborhood 역삼동 --topic 매물,인구,학교
-jibsa dabang neighborhood 역삼동 --topic 편의,안전 --ranks
+jibsa dabang region-info 역삼동
+jibsa dabang region-info 역삼동 --topic 매물,인구,학교
+jibsa dabang region-info 역삼동 --topic 편의,안전 --ranks
 ```
 
 다방 '동네정보' 화면의 숫자다. 주제마다 요청 1회 (전부면 위치 찾기와 합쳐 9회, `--ranks` 까지면 26회). `base_month` 는 다방 집계 기준 달이다.
@@ -363,33 +363,33 @@ jibsa dabang neighborhood 역삼동 --topic 편의,안전 --ranks
 
 학교·편의·교통·안전 주제의 순위는 `--ranks` 를 줄 때만 받는다 (다방 동네정보 탭의 요약 칸, 종류마다 요청 1회). `ranks[]` 는 줄마다 `topic`(`학교`·`편의`·`교통`·`안전`), `type`(다방 요약 칸 이름표: 어린이집·유치원·초등학교·중학교·고등학교 / 생활 편의시설·의료시설·외식시설·대형 쇼핑시설·체육시설 / 교통시설·주차시설·주유시설·차량관리시설 / 안전시설·안전기관·불편요소), `count`(그 종류의 합계), `counts`(구성, 예: `{"지하철": 5, "버스": 73}`. 다방이 구성을 주지 않으면 `null`, 빈 구성이면 `{}`), `ranking`(다른 주제의 `ranking` 과 같은 꼴)다. 다방이 그 종류의 요약을 주지 않으면(`result` null) `count`·`counts`·`ranking` 이 모두 `null` 이고 `[실패]` 가 `ranks` 의 그 종류 합계·구성·순위를 알 수 없다고 알린다. 역삼동 교통시설은 78(지하철 5·버스 73)이고 전국 747위·서울 37위·강남구 2위였다 (2026-11-14). `--topic` 으로 좁히면 고른 주제의 종류만 받고, `--topic` 에 이 네 주제가 하나도 없는데 `--ranks` 를 주면 입력 오류다. `--ranks` 가 없으면 `ranks` 키가 없다.
 
-## 16. `hot-places` — 동 안 핫플레이스
+## 16. `region-hot-places` — 동 안 핫플레이스
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 법정동 이름 | 필수 |
-| `--type` / `-t` | 가이드: 전체, 미쉐린, 블루리본 (다방 웹 고르기 이름 그대로) | 전체 |
+| `REGION` | 법정동 이름 | 필수 |
+| `--guide` | 가이드: 전체, 미쉐린, 블루리본 (다방 웹 고르기 이름 그대로) | 전체 |
 | `--limit` | 받을 수 범위: 1~120. (다방은 30곳씩 준다. 30곳마다 요청 1회) | 30 |
 
 ```bash
-jibsa dabang hot-places 역삼동
-jibsa dabang hot-places 역삼동 --type 미쉐린
+jibsa dabang region-hot-places 역삼동
+jibsa dabang region-hot-places 역삼동 --guide 미쉐린
 ```
 
-다방 동네정보 '핫플레이스' 로, 미쉐린·블루리본 가이드에 오른 식당을 다방 목록 순으로 준다. 결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `region`(찾은 동), `type`(고른 가이드), `basis`(무엇을 모은 목록인지, 다방 화면 문구), `base_month`(다방 기준 달, 역삼동은 `2026-05`, 2026-11-14), 식당 목록 `items[]` 이다. 식당마다 `name`, `guide`(`"미쉐린"`·`"블루리본"`, 다방 이름표가 없는 값이면 `null`), `address`(시·도는 정식 이름, 다방이 주지 않으면 `null`), `labels`(꼬리표, 예: `"한식(일반한식)"`. 없으면 `[]`)다. 사진은 주지 않는다. 더 있으면 `[일부]` 로 알린다 (`--type` 을 주지 않았으면 가이드로 좁히라고 권한다). 첫 쪽부터 다방이 결과를 주지 않으면 `items`·`total`·`has_more`·`base_month` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (식당이 없다는 뜻이 아니다. 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측). 요청은 위치 찾기 1회 + 30곳마다 1회다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('핫플레이스는 동 이름으로만 찾습니다: <이름>', 이 명령은 역·대학 둘레를 찾지 않는다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
+다방 동네정보 '핫플레이스' 로, 미쉐린·블루리본 가이드에 오른 식당을 다방 목록 순으로 준다. 결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`), `region`(찾은 동), `type`(고른 가이드), `basis`(무엇을 모은 목록인지, 다방 화면 문구), `base_month`(다방 기준 달, 역삼동은 `2026-05`, 2026-11-14), 식당 목록 `items[]` 이다. 식당마다 `name`, `guide`(`"미쉐린"`·`"블루리본"`, 다방 이름표가 없는 값이면 `null`), `address`(시·도는 정식 이름, 다방이 주지 않으면 `null`), `labels`(꼬리표, 예: `"한식(일반한식)"`. 없으면 `[]`)다. 사진은 주지 않는다. 더 있으면 `[일부]` 로 알린다 (`--guide` 를 주지 않았으면 가이드로 좁히라고 권한다). 첫 쪽부터 다방이 결과를 주지 않으면 `items`·`total`·`has_more`·`base_month` 가 `null`, `returned` 가 0 이고 `[실패]` 가 알린다 (식당이 없다는 뜻이 아니다. 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측). 요청은 위치 찾기 1회 + 30곳마다 1회다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('핫플레이스는 동 이름으로만 찾습니다: <이름>', 이 명령은 역·대학 둘레를 찾지 않는다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
 
-## 17. `popular-listings` — 동 안 인기 매물
+## 17. `region-popular-listings` — 동 안 인기 매물
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `QUERY` | 법정동 이름 | 필수 |
+| `REGION` | 법정동 이름 | 필수 |
 | `--type` / `-t` | 매물 유형: 빌라, 오피스텔, 아파트 | 전체 |
 | `--trade` | 거래 유형: 월세, 전세, 매매 | 전체 |
 | `--limit` | 받을 매물 수 범위: 1~100. | 20 |
 | `--fields` | 매물마다 낼 필드만 고른다 | 전체 |
 
 ```bash
-jibsa dabang popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --limit 10
+jibsa dabang region-popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --limit 10
 ```
 
 다방 선호도(조회수·찜수·문의수를 합친 점수) 높은 순이고 매물마다 `rank`(1 이 가장 높다)가 붙는다. 다방이 한 쪽에 빈 항목을 섞어 보내 빼고 읽었으면 그 쪽의 `rank` 는 셀 수 없어 `null` 이고 `[제외]` 로 알린다 (다른 쪽의 순위는 쪽 번호로 세어 그대로다). 첫 쪽부터 다방이 인기 매물을 주지 않으면 `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 `[실패]` 하나로 알린다 (매물 0건이 아니다. 정말 없으면 다방은 `total: 0` 과 빈 목록을 줘 `items: []`·`total: 0`·`has_more: false` 다. 2026-11-29 실측: `울릉읍 -t 오피스텔 --trade 매매`). 둘째 쪽 이후를 못 받으면 받은 매물까지 `items` 이고 `has_more` 는 `true` 이며 `[일부]` 가 받은 수에서 멈췄다며 다시 찾아 보라고 알린다. 50건마다 요청 1회. 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)이 맨 앞에 오고 매물은 `items[]` 다. `total` 은 고른 유형·거래 유형에서 순위가 있는 매물 수다. 매물 필드는 `search listings` 와 같고, 유형을 하나만 고르면 그 유형으로 `property_type` 을 붙인다. 여럿이면 다방 표시대로 오피스텔·아파트이고, 방 개수(원룸·투룸)로 표시된 주택·빌라 매물은 `"빌라"` 다. 더 있으면 `[일부]` 로 알리고 좁히는 법을 권한다: `-t`·`--trade` 를 둘 다 안 골랐으면 둘 다, 하나만 골랐으면 나머지 하나만, 이미 하나씩 골랐으면 `--limit` 만 알린다. 동 이름만 받는다: 역·대학 이름은 `INVALID_ARGUMENT`('인기 매물은 동 이름으로만 찾습니다: <이름>', `hint` 가 역 둘레는 `search listings` 로 보라고 알린다), 시·군·구 이름(`강남구`)은 `REGION_NOT_SUPPORTED` 로 그 안의 동 이름으로 다시 주라고 알린다. 같은 이름의 동과 `○가` 로 나뉜 동은 `REGION_AMBIGUOUS` 다.
@@ -399,16 +399,16 @@ jibsa dabang popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
 | `TARGET_ID` | 매물 ID(`id`, 24자리) 또는 단지 ID(`complex_id`, 28자리). 매물번호는 받지 않는다 | 미지정 |
-| `--sale` | 분양 ID (`search sales` 의 `presale_id`, 28자리). 다방 분양 화면의 주변 정보 | 미지정 |
+| `--presale` | 분양 ID (`search sales` 의 `presale_id`, 28자리). 다방 분양 화면의 주변 정보 | 미지정 |
 | `--with` | 더 받을 생활 정보: 반려동물(단지만), 카셰어링(매물·단지만). 반복하거나 쉼표로 구분. 하나마다 요청 1회 더 | 미지정 |
 
 ```bash
 jibsa dabang nearby 6abb32f72f9f803f9c6f3830
 jibsa dabang nearby 58291f830ff9bd73a07ca123c632 --with 반려동물,카셰어링
-jibsa dabang nearby --sale 68f1ac43f6e4d16e5bf6b7fb2469
+jibsa dabang nearby --presale 68f1ac43f6e4d16e5bf6b7fb2469
 ```
 
-`TARGET_ID` 와 `--sale` 중 하나만 준다 (둘 다 주거나 둘 다 없으면 `INVALID_ARGUMENT`). 분양 ID 는 단지 ID 와 길이가 같아 위치 인자로 주면 단지로 찾아 `NOT_FOUND` 이니 꼭 `--sale` 로 준다. 요청 2회. 결과의 `target` 은 `"매물"`·`"단지"`·`"분양"`, `url` 은 그 매물·단지·분양 페이지(분양은 `https://www.dabangapp.com/sale-in-lots/{id}`)다. 없는 ID 는 `NOT_FOUND` 다. `stations`(1km 안 지하철역: 노선·거리), `bus_route_count`(500m 안 정류장을 지나는 버스 노선 수), `nearest`(가까운 시설), `schools`(가까운 어린이집·유치원·초·중·고등학교)를 준다. `nearest`·`schools` 는 종류마다 `{"type": "편의점", "places": [{"name": …, "distance_m": …}, …]}` 이고 `places` 는 다방 거리로 가까운 순 3곳까지다 (덜 있으면 있는 만큼). 종류 이름은 다방 화면 이름표이고 다방이 주는 종류가 달라 매물은 버스·편의점·카페·은행·관공서·치안, 단지·분양은 버스·마트·편의점·은행·약국·치안이다. 치안(지구대 등)은 다방이 이름을 주지 않아 `name` 이 `null` 이다. 거리는 직선 거리(m)다. `nearest`·`schools` 의 `distance_m` 은 웹처럼 1m 미만이면 소수 한 자리(예: `0.4`), 그 이상은 .5 를 올려 정수(`88.5` → `89`)다. 역·반려동물·카셰어링 거리는 정수(m)다. 다방이 범위 안에서 찾지 못한 종류는 목록에 없다. 다방이 둘레 시설을 아예 주지 않으면 `nearest`·`schools` 가 `[]` 가 아니라 `null`(모름)이고 `notes` 에 `[실패] 다방이 둘레 시설을 주지 않아 nearest·schools 를 알 수 없습니다 …` 를, 둘레 교통을 아예 주지 않으면 `stations`·`station_radius_m`·`bus_route_count`·`bus_radius_m` 가 `null` 이고 `[실패] 다방이 둘레 교통을 주지 않아 stations·버스 노선을 알 수 없습니다 …` 를 붙인다 (둘 다 못 받아도 에러가 아니라 안내 둘이다. 다방은 둘레에 없으면 빈 목록을 준다). 교통은 왔는데 지하철(`subway`)만 주지 않으면 `stations` 가 `null`(예전 `[]`)이고 `[실패] 다방이 둘레 지하철역을 주지 않아 stations 를 알 수 없습니다 …` 가, 버스(`route`)만 주지 않으면 `bus_route_count`·`bus_radius_m` 가 `null` 이고 `[실패] 다방이 둘레 버스 노선을 주지 않아 bus_route_count 를 알 수 없습니다 …` 가 붙는다. `schools` 는 가까운 학교이지 배정 학교가 아니다 (단지의 배정 초등학교는 `complex` 의 `schools`).
+`TARGET_ID` 와 `--presale` 중 하나만 준다 (둘 다 주거나 둘 다 없으면 `INVALID_ARGUMENT`). 분양 ID 는 단지 ID 와 길이가 같아 위치 인자로 주면 단지로 찾아 `NOT_FOUND` 이니 꼭 `--presale` 로 준다. 요청 2회. 결과의 `target` 은 `"매물"`·`"단지"`·`"분양"`, `url` 은 그 매물·단지·분양 페이지(분양은 `https://www.dabangapp.com/sale-in-lots/{id}`)다. 없는 ID 는 `NOT_FOUND` 다. `stations`(1km 안 지하철역: 노선·거리), `bus_route_count`(500m 안 정류장을 지나는 버스 노선 수), `nearest`(가까운 시설), `schools`(가까운 어린이집·유치원·초·중·고등학교)를 준다. `nearest`·`schools` 는 종류마다 `{"type": "편의점", "places": [{"name": …, "distance_m": …}, …]}` 이고 `places` 는 다방 거리로 가까운 순 3곳까지다 (덜 있으면 있는 만큼). 종류 이름은 다방 화면 이름표이고 다방이 주는 종류가 달라 매물은 버스·편의점·카페·은행·관공서·치안, 단지·분양은 버스·마트·편의점·은행·약국·치안이다. 치안(지구대 등)은 다방이 이름을 주지 않아 `name` 이 `null` 이다. 거리는 직선 거리(m)다. `nearest`·`schools` 의 `distance_m` 은 웹처럼 1m 미만이면 소수 한 자리(예: `0.4`), 그 이상은 .5 를 올려 정수(`88.5` → `89`)다. 역·반려동물·카셰어링 거리는 정수(m)다. 다방이 범위 안에서 찾지 못한 종류는 목록에 없다. 다방이 둘레 시설을 아예 주지 않으면 `nearest`·`schools` 가 `[]` 가 아니라 `null`(모름)이고 `notes` 에 `[실패] 다방이 둘레 시설을 주지 않아 nearest·schools 를 알 수 없습니다 …` 를, 둘레 교통을 아예 주지 않으면 `stations`·`station_radius_m`·`bus_route_count`·`bus_radius_m` 가 `null` 이고 `[실패] 다방이 둘레 교통을 주지 않아 stations·버스 노선을 알 수 없습니다 …` 를 붙인다 (둘 다 못 받아도 에러가 아니라 안내 둘이다. 다방은 둘레에 없으면 빈 목록을 준다). 교통은 왔는데 지하철(`subway`)만 주지 않으면 `stations` 가 `null`(예전 `[]`)이고 `[실패] 다방이 둘레 지하철역을 주지 않아 stations 를 알 수 없습니다 …` 가, 버스(`route`)만 주지 않으면 `bus_route_count`·`bus_radius_m` 가 `null` 이고 `[실패] 다방이 둘레 버스 노선을 주지 않아 bus_route_count 를 알 수 없습니다 …` 가 붙는다. `schools` 는 가까운 학교이지 배정 학교가 아니다 (단지의 배정 초등학교는 `complex` 의 `schools`).
 
 `--with 반려동물` 은 다방 단지 화면의 '펫세권'(2km 안)이고 `pet_places` 에 `radius_m` 과 `types[]`(종류 `type` `"동물병원"`·`"미용실"`·`"카페"`·`"호텔"` 마다 `places[]` 의 `name`·`road_address`·`distance_m`·`categories`)를 준다. `--with 카셰어링` 은 다방 매물·단지 화면의 'Car세권'(2km 안)이고 `car_share` 에 `radius_m` 과 `zones[]`(`service` `"쏘카존"`·`"그린존"`, `name`, `address`, `distance_m`)를 준다. 둘 다 다방 거리로 가까운 순 3곳까지다 (반려동물은 종류마다). 다방이 찾지 못한 반려동물 종류는 목록에 없고, 장소에 분류가 없으면 `categories` 는 `[]` 다. 다방이 목록을 주지 않으면 `pet_places`·`car_share` 는 `null`(모름)이고 `[실패] 다방이 반려동물 시설을 주지 않아 pet_places 를 알 수 없습니다 …` / `[실패] 다방이 카셰어링 구역을 주지 않아 car_share 를 알 수 없습니다 …` 가 붙는다 (없으면 빈 목록). 다방은 반려동물을 단지에만, 카셰어링을 매물·단지에만 주어 받지 못하는 대상(매물·분양의 반려동물, 분양의 카셰어링)에 주면 요청 없이 `INVALID_ARGUMENT` 다. 전화번호·좌표는 주지 않는다. `--with` 가 없으면 `pet_places`·`car_share` 키가 없다.
 
@@ -427,12 +427,12 @@ jibsa dabang station-prices 강남역
 | `QUERY` | 동·시군구·시도·역·대학 이름이나 `전국` (예: 역삼동, 강남구, '성남시 분당구', 서울, 강남역). --lat/--lng 를 주면 생략 | 미지정 |
 | `--lat` / `--lng` / `--radius` | 좌표와 반경 (km, 역·대학·좌표 둘레) 범위: 0.1~5.0. | 1km |
 | `--type` / `-t` | 건물 유형: 아파트, 오피스텔, 도시형생활주택, 지식산업센터 | 전체 |
-| `--state` | 분양 상태: 분양예정, 접수중, 접수마감, 입주예정, 입주모집 | 전체 |
+| `--status` | 분양 상태: 분양예정, 접수중, 접수마감, 입주예정, 입주모집 | 전체 |
 | `--supply` | 공급 유형: 공공분양, 민간분양, 공공임대, 민간임대 | 전체 |
 | `--limit` | 받을 단지 수 (동 이름이면 주소로 거르기 전) 범위: 1~120. | 24 |
 
 ```bash
-jibsa dabang search sales 강남구 --state 분양예정,접수중
+jibsa dabang search sales 강남구 --status 분양예정,접수중
 jibsa dabang search sales 서울 -t 아파트
 jibsa dabang search sales 강남역 --radius 3 -t 아파트
 ```
@@ -462,7 +462,7 @@ jibsa dabang sale 6a7a774cf962bc11cafe5cd6d0f1
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `--from` | 시작 날 (YYYY-MM-DD) | 오늘 (한국 날짜) |
+| `--start-date` | 시작 날 (YYYY-MM-DD) | 오늘 (한국 날짜) |
 | `--days` | 며칠 범위: 1~7. (다방은 7일까지) | 7 |
 | `--region` | 시·도 (서울, 경기, 충청북도 …). 하루 상세를 받아(`--details` 와 같다) 분양 단지 주소의 시·도로 jibsa 가 거른다. 시·군·구는 `INVALID_ARGUMENT` | 전국 |
 | `--details` | 줄마다 분양 단지의 주소·건물 유형·공급 유형·세대수·가격(`presale`)을 붙인다. 내보낼 줄이 든 날마다 요청 1회 더 | 꺼짐 |
@@ -470,14 +470,14 @@ jibsa dabang sale 6a7a774cf962bc11cafe5cd6d0f1
 
 ```bash
 jibsa dabang sale-schedule --region 서울
-jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
+jibsa dabang sale-schedule --start-date 2026-11-02 --days 3 --details
 ```
 
 결과는 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)과 `items[]` 이고, `items[]` 는 날마다 `kind`(접수·발표 등), `sido`, `text`('[청약접수] 서울 [임의공급] 마곡스카이온 (~10/28)'), `presale_id` 다. `sido` 는 일정 글 앞의 시·도이고, 글이 시·도 없이 시나 단지 이름으로 시작하면(`'익산 부송에코르 …'`) `null` 이다. `total` 은 `--region` 이 없으면 기간 안 일정 수이고, `--region` 을 주면 지역으로 거른 뒤의 수다 (거르다가 멈췄거나 다방이 날·일정 목록에 빈 항목을 섞어 보내 빼고 읽었으면 셀 수 없어 `null` 이고 `[제외]` 로 알린다). `has_more` 는 일정이 `--limit` 보다 많아 잘랐다는 뜻이고 `[일부]` 안내와 같은 판정이다 (멈췄거나 빈 항목을 빼고 읽었으면 `[일부]` 가 '적어도' 라고 한다). `--details`·`--region` 이 없으면 요청 1회이고 `presale` 키가 없다.
 
 `--details` 는 다방 청약 일정에서 날짜를 누르면 나오는 그 날의 분양 단지 표를 받아, 줄마다 `presale`(`status`, `complex_type`, `supply_type`, `address`, `presale_household_count` 분양 세대수, `household_count` 총세대수, `price_kind` `"분양가"`·`"임대가"`, 금액은 분양가면 `price_manwon`·임대가면 `deposit_manwon`)을 붙인다. 내보낼 줄이 든 날마다 요청이 1회 늘고 `[참고]` 가 요청 수를 알린다 (`--limit 5` 면 대개 첫날 하나라 2회). 그 날 표를 받았는데 같은 분양·같은 일정 종류를 찾지 못한 줄은 `presale` 이 `null`(모름)이고 `[참고]` 로 수를 알린다. 다방이 일정에 분양 ID·종류를 주지 않아 맞춰 보지 못한 줄도 `presale` 이 `null` 이고, 따로 '다방이 분양 ID·종류를 주지 않아 맞춰 보지 못해 presale 이 null 입니다' 라고 알린다 (이 줄은 업데이트 안내를 붙이지 않는다). 표를 받지 않은 줄(`--details`·`--region` 없이 부른 결과)은 `presale` 키가 없다.
 
-`--region` 은 일정이 있는 날마다 그 날 표를 받아(날마다 요청 1회, 7일이면 최대 요청 8회) 표의 주소로 시·도를 보고, 표에서 찾지 못한 줄만 일정 글의 시·도로 본다. 글에 시·도가 없는 일정(`'남춘천 센트레빌 …'`)도 표의 주소로 가린다. 주소도 글의 시·도도 없는 일정은 지역을 몰라 빼고 `[제외]` 로 수를 알린다. `--region` 결과 줄에도 `presale` 이 붙는다. 남긴 일정이 `--limit` 을 넘으면 그 뒤 날은 받지 않고 멈춘다. 이때 `[참고]` 가 `'{날} 전날까지 본 N건 중 M건'` 과 `'{날}부터는 보지 않았습니다'` 를 알리고, `[일부]` 의 전체 수는 `'일정 적어도 M건 중 앞 K건'` 처럼 하한이다 (`[제외]` 수도 본 날까지만 센다). 뒷날 일정은 `--from` 을 그 날로 다시 부른다.
+`--region` 은 일정이 있는 날마다 그 날 표를 받아(날마다 요청 1회, 7일이면 최대 요청 8회) 표의 주소로 시·도를 보고, 표에서 찾지 못한 줄만 일정 글의 시·도로 본다. 글에 시·도가 없는 일정(`'남춘천 센트레빌 …'`)도 표의 주소로 가린다. 주소도 글의 시·도도 없는 일정은 지역을 몰라 빼고 `[제외]` 로 수를 알린다. `--region` 결과 줄에도 `presale` 이 붙는다. 남긴 일정이 `--limit` 을 넘으면 그 뒤 날은 받지 않고 멈춘다. 이때 `[참고]` 가 `'{날} 전날까지 본 N건 중 M건'` 과 `'{날}부터는 보지 않았습니다'` 를 알리고, `[일부]` 의 전체 수는 `'일정 적어도 M건 중 앞 K건'` 처럼 하한이다 (`[제외]` 수도 본 날까지만 센다). 뒷날 일정은 `--start-date` 를 그 날로 다시 부른다.
 
 ## 23. `trending-complexes` — 지금 많이 보는 단지·동
 
@@ -490,7 +490,7 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 
 전국 단위다 (지역으로 좁히지 못한다). 결과는 페이지 칸(`total` 다방이 준 순위 수, `total_approximate` 늘 `false`, `returned`, `limit`, `has_more` 다방이 `--limit` 보다 많이 줬으면 `true`, `next` 늘 `null`)과 `items[]` 이고, 잘렸으면 `[일부]` 가 `--limit` 을 늘리라고 알린다 (다방이 50곳까지 줘 `--limit` 최대값은 50). 다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `items`·`total`·`has_more` 가 `null`(모름), `returned` 가 0 이고 `[실패]` 로 알리며(순위 0곳이 아니다. 순위가 정말 비면(빈 목록) `items: []`·`total` 0·`has_more` `false` 다), 순위 목록에 빈 항목이 섞여 빼고 읽었으면 `total` 이 `null` 이고 `[제외]` 로 알린다. `items[]` 는 `rank`, 단지면 `complex_id`·`name`·`address`, 동이면 `name`·`address`(시·도)·`legal_division_code`, `viewer_count`(기간 안 다방에서 조회한 사람 수. 다방 화면의 'N명' 이고 조회 횟수가 아니다), `change`(앞 기간 대비 `상승 2`·`하락 1`·`유지`·`신규`)다. `base_period` 는 다방이 센 기간이다. 요청 1회.
 
-## 24. `trade-rankings` — 거래 많은 단지
+## 24. `trade-ranking` — 거래 많은 단지
 
 | 옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
@@ -505,8 +505,8 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 
 | 인자·옵션 | 설명·허용값 | 기본값 |
 | --- | --- | --- |
-| `SCOPE` | 시·군·구(강남구, '성남시 분당구'), 시·도(서울), 전국. `--unit 단지` 의 부동산 항목은 동(역삼동, '강남구 신사동')도 받는다 (그 동 안 단지 순위) | 필수 |
-| `--by` | 부동산(동·단지): 평균가, 평당가, 거래량, 매물수, 시세증감, 최고가증감, 거래증감, 매물증감, 선호도, 세대수, 연식, 전세가율(단지만), 갭가격(단지만). 동네정보(동만): 과학고진학률, 외국어고진학률, 자사고진학률, 예술체육고진학률, 대학교진학률, 전문대학진학률, 학원수, 초등학교수, 중학교수, 고등학교수, 유치원수, 어린이집수, 인구, 인구증감, 생활편의시설, 의료시설, 외식시설, 대형쇼핑시설, 체육시설, 교통시설, 주차시설, 주유시설, 차량관리시설, 안전시설, 안전기관, 불편요소 | 필수 |
+| `REGION` | 시·군·구(강남구, '성남시 분당구'), 시·도(서울), 전국. `--unit 단지` 의 부동산 항목은 동(역삼동, '강남구 신사동')도 받는다 (그 동 안 단지 순위) | 필수 |
+| `--sort` | 부동산(동·단지): 평균가, 평당가, 거래량, 매물수, 시세증감, 최고가증감, 거래증감, 매물증감, 선호도, 세대수, 연식, 전세가율(단지만), 갭가격(단지만). 동네정보(동만): 과학고진학률, 외국어고진학률, 자사고진학률, 예술체육고진학률, 대학교진학률, 전문대학진학률, 학원수, 초등학교수, 중학교수, 고등학교수, 유치원수, 어린이집수, 인구, 인구증감, 생활편의시설, 의료시설, 외식시설, 대형쇼핑시설, 체육시설, 교통시설, 주차시설, 주유시설, 차량관리시설, 안전시설, 안전기관, 불편요소 | 필수 |
 | `--unit` | 동, 단지 (동네정보 항목은 동만) | 동 |
 | `--type` / `-t` | 아파트, 오피스텔, 빌라 (부동산 항목만. 세대수·연식과 동네정보 항목에 주면 INVALID_ARGUMENT). 평균가·평당가·시세증감·최고가증감은 아파트·오피스텔 중 하나만 (둘을 주면 INVALID_ARGUMENT), 거래량·매물수·거래증감·매물증감·선호도·전세가율·갭가격은 둘 다 주면(반복하거나 쉼표로 구분) 합산. 빌라를 넣으면 매물수·거래량·선호도의 동 순위를 '매물정보' 탭으로 받는다 (고른 유형 합산, 아래) | 평균가·평당가·시세증감·최고가증감은 아파트, 거래량·매물수·거래증감·매물증감·선호도·전세가율·갭가격은 아파트·오피스텔 합산 |
 | `--trade` | 평균가·평당가·시세증감·최고가증감은 매매·전세 중 하나, 거래량·매물수·거래증감·매물증감·선호도는 매매·전세·월세 여럿(반복하거나 쉼표로 구분). 동네정보 항목은 받지 않는다 | 매매 / 전체 |
@@ -514,7 +514,7 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 | `--order` | 높은순, 낮은순 | 높은순 |
 | `--limit` | 범위: 1~100. (부동산 50곳, 동네정보·`-t 빌라` 30곳마다 요청 1회) | 20 |
 
-| `--by` | `--kind` |
+| `--sort` | `--kind` |
 | --- | --- |
 | 학원수 | 입시, 예체능, 외국어, 특성화, 종합, 인문사회, 코딩 (늘 하나를 보낸다) |
 | 초등학교수·중학교수·고등학교수·유치원수 | 국공립, 사립 |
@@ -533,23 +533,23 @@ jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
 | 불편요소 | 공사현장, 소음구역 |
 
 ```bash
-jibsa dabang region-ranking 강남구 --by 평균가
-jibsa dabang region-ranking 서울 --by 전세가율 --unit 단지 --limit 10
-jibsa dabang region-ranking 강남구 --by 최고가증감 --unit 단지
-jibsa dabang region-ranking 역삼동 --by 평균가 --unit 단지
-jibsa dabang region-ranking 강남구 --by 거래증감
-jibsa dabang region-ranking 강남구 --by 매물수 -t 빌라
-jibsa dabang region-ranking 강남구 --by 과학고진학률
-jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
+jibsa dabang region-ranking 강남구 --sort 평균가
+jibsa dabang region-ranking 서울 --sort 전세가율 --unit 단지 --limit 10
+jibsa dabang region-ranking 강남구 --sort 최고가증감 --unit 단지
+jibsa dabang region-ranking 역삼동 --sort 평균가 --unit 단지
+jibsa dabang region-ranking 강남구 --sort 거래증감
+jibsa dabang region-ranking 강남구 --sort 매물수 -t 빌라
+jibsa dabang region-ranking 강남구 --sort 과학고진학률
+jibsa dabang region-ranking 서울 --sort 학원수 --kind 입시 --limit 10
 ```
 
-다방 '부동산 랭킹'과 '동네정보' 랭킹이다. 결과의 `tab` 이 다방 동네정보의 어느 탭 순위인지 알린다: 부동산 항목은 `"시세정보"`(아파트·오피스텔 단지 기준), `-t 빌라` 는 `"매물정보"`, 동네정보 항목은 `"학군"`·`"인구수"`·`"편의시설"`·`"교통/차량"`·`"생활안전"`. 부동산 순위는 결과의 `complex_type` 이 어느 단지 유형의 순위인지 알린다 (`"아파트"`·`"오피스텔"`·`"아파트·오피스텔 합산"`, 단지 유형을 받지 않는 세대수·연식과 동네정보 항목, `-t 빌라` 는 키가 없다). 거래량·매물수·선호도·전세가율·갭가격은 `-t` 를 주지 않으면 다방 웹 기본처럼 아파트·오피스텔 합산이다 (동·단지 순위 모두): 강남구 `--by 거래량` 은 합산 1위가 역삼동 298개, `-t 아파트` 는 1위가 개포동 233개였다 (2026-11-13). 금액·거래량은 국토교통부 실거래, 매물수·선호도(조회수·찜수·문의수 등을 합친 점수)는 다방, 진학률은 학교알리미 공시(그 동 학교 졸업생 중 그 학교로 간 비율), 인구는 행정안전부 기준이다. `items[]` 는 `rank`, `name`, `area`(상위 지역), 단지면 `complex_id`, `value_text`(다방 표시 값)와 항목에 맞는 값만 있다: 평균가·평당가·갭가격 `value_manwon`, 거래량·매물수·세대수·학교·학원·시설 수·인구 `count`, 전세가율·진학률 `percent`, 선호도 `score`, 시세증감·최고가증감 `change_manwon`(오른 금액, 현재가가 아니다)·`change_percent`·`prev_price_manwon`(앞 시세·앞 최고가), 인구증감 `count`(올해 인구)·`prev_count`·`change_count`(줄면 음수)·`change_percent`, 거래증감·매물증감 `count`(지금 수)·`prev_count`(견준 앞 수)·`change_count`(줄면 음수)·`change_percent`, 연식 `age_years`. 최고가증감은 `prev_price_month`(앞 최고가 달 `YYYY-MM`)도 주고 새 최고가는 `prev_price_manwon + change_manwon` 이다. 단지 순위는 `pyeong_name`(평형 이름), `price_month`(기준 달 `YYYY-MM`, 최고가증감은 새 최고가 달. 다방 글자를 읽지 못하면 키를 지우지 않고 `null` 이고 `[참고]` 가 `다방이 준 시세 기준 달 3건을 읽지 못해 null 로 냈습니다 (예: …)` 처럼 알린다. `prev_price_month` 도 같다), `price_detail`('매매 90억 / 전세 14.5억')도 준다. 시세증감·최고가증감 동 순위는 다방이 센 달을 `base_month`(YYYY-MM)로, 고른 종류는 `kind` 로 알린다. 다방이 값을 `'-'` 로 주는 줄(평균가처럼 값이 없는 동·단지)은 `value_text` 가 `"-"` 이고 그 항목의 값 필드는 `null` 이다. 거래증감·매물증감은 거래·매물이 없는 줄을 `'-'` 가 아니라 `"0개 (0%)"` 로 준다.
+다방 '부동산 랭킹'과 '동네정보' 랭킹이다. 결과의 `tab` 이 다방 동네정보의 어느 탭 순위인지 알린다: 부동산 항목은 `"시세정보"`(아파트·오피스텔 단지 기준), `-t 빌라` 는 `"매물정보"`, 동네정보 항목은 `"학군"`·`"인구수"`·`"편의시설"`·`"교통/차량"`·`"생활안전"`. 부동산 순위는 결과의 `complex_type` 이 어느 단지 유형의 순위인지 알린다 (`"아파트"`·`"오피스텔"`·`"아파트·오피스텔 합산"`, 단지 유형을 받지 않는 세대수·연식과 동네정보 항목, `-t 빌라` 는 키가 없다). 거래량·매물수·선호도·전세가율·갭가격은 `-t` 를 주지 않으면 다방 웹 기본처럼 아파트·오피스텔 합산이다 (동·단지 순위 모두): 강남구 `--sort 거래량` 은 합산 1위가 역삼동 298개, `-t 아파트` 는 1위가 개포동 233개였다 (2026-11-13). 금액·거래량은 국토교통부 실거래, 매물수·선호도(조회수·찜수·문의수 등을 합친 점수)는 다방, 진학률은 학교알리미 공시(그 동 학교 졸업생 중 그 학교로 간 비율), 인구는 행정안전부 기준이다. `items[]` 는 `rank`, `name`, `area`(상위 지역), 단지면 `complex_id`, `value_text`(다방 표시 값)와 항목에 맞는 값만 있다: 평균가·평당가·갭가격 `value_manwon`, 거래량·매물수·세대수·학교·학원·시설 수·인구 `count`, 전세가율·진학률 `percent`, 선호도 `score`, 시세증감·최고가증감 `change_manwon`(오른 금액, 현재가가 아니다)·`change_percent`·`prev_price_manwon`(앞 시세·앞 최고가), 인구증감 `count`(올해 인구)·`prev_count`·`change_count`(줄면 음수)·`change_percent`, 거래증감·매물증감 `count`(지금 수)·`prev_count`(견준 앞 수)·`change_count`(줄면 음수)·`change_percent`, 연식 `age_years`. 최고가증감은 `prev_price_month`(앞 최고가 달 `YYYY-MM`)도 주고 새 최고가는 `prev_price_manwon + change_manwon` 이다. 단지 순위는 `pyeong_name`(평형 이름), `price_month`(기준 달 `YYYY-MM`, 최고가증감은 새 최고가 달. 다방 글자를 읽지 못하면 키를 지우지 않고 `null` 이고 `[참고]` 가 `다방이 준 시세 기준 달 3건을 읽지 못해 null 로 냈습니다 (예: …)` 처럼 알린다. `prev_price_month` 도 같다), `price_detail`('매매 90억 / 전세 14.5억')도 준다. 시세증감·최고가증감 동 순위는 다방이 센 달을 `base_month`(YYYY-MM)로, 고른 종류는 `kind` 로 알린다. 다방이 값을 `'-'` 로 주는 줄(평균가처럼 값이 없는 동·단지)은 `value_text` 가 `"-"` 이고 그 항목의 값 필드는 `null` 이다. 거래증감·매물증감은 거래·매물이 없는 줄을 `'-'` 가 아니라 `"0개 (0%)"` 로 준다.
 
 거래증감·매물증감은 다방 웹 '거래증감'·'매물증감' 순위다 (동·단지 모두). 결과의 `comparison` 이 무엇과 견줬는지 다방 화면 문구로 알린다: 거래증감 `"전월대비"`, 매물증감 `"최근 30일 전 대비"`. 다른 항목은 `comparison` 키가 없다. 줄마다 `prev_count` → `count` 로 읽고 `value_text` 는 다방 표시(`"73개 (+101.4%)"`)다: 강남구 거래증감 1위 논현동은 72 → 145 (`change_count` 73, `change_percent` 101.4, 2026-11-13). 앞 수가 0 이면 다방이 변화율을 `0%` 로 줘서 `change_percent` 가 0 이니 `prev_count`·`change_count` 로 본다.
 
-`-t` 에 빌라를 넣으면 매물수·거래량·선호도를 다방 동네정보 '매물정보' 탭 순위로 받는다 (`tab` `"매물정보"`). 주택/빌라가 있는 순위는 이 탭뿐이고 동 순위만 있다. 고른 매물 유형(빌라·오피스텔·아파트)의 합산이고, 결과에 `complex_type` 대신 `property_type`(`"주택/빌라"`, 여럿이면 `"주택/빌라·아파트 합산"`)이 붙는다. 거래 유형은 여럿을 받는다 (기본 전체). '시세정보' 탭의 매물수·거래량·선호도와 값이 다르다 (강남구 `--by 매물수 -t 빌라` 1위는 역삼동 262개, 2026-11-14). 다른 항목에 빌라를 주거나 `--unit 단지` 와 함께 주면 입력 오류다.
+`-t` 에 빌라를 넣으면 매물수·거래량·선호도를 다방 동네정보 '매물정보' 탭 순위로 받는다 (`tab` `"매물정보"`). 주택/빌라가 있는 순위는 이 탭뿐이고 동 순위만 있다. 고른 매물 유형(빌라·오피스텔·아파트)의 합산이고, 결과에 `complex_type` 대신 `property_type`(`"주택/빌라"`, 여럿이면 `"주택/빌라·아파트 합산"`)이 붙는다. 거래 유형은 여럿을 받는다 (기본 전체). '시세정보' 탭의 매물수·거래량·선호도와 값이 다르다 (강남구 `--sort 매물수 -t 빌라` 1위는 역삼동 262개, 2026-11-14). 다른 항목에 빌라를 주거나 `--unit 단지` 와 함께 주면 입력 오류다.
 
-동 범위는 `--unit 단지` 의 부동산 항목만 받는다 (다방 웹 단지 순위의 동 범위): `region-ranking 역삼동 --by 평균가 --unit 단지` 는 역삼동 안 아파트 순위로 1위가 개나리푸르지오 39.5억이었다 (2026-11-13). 결과 `scope` 는 `kind` `"dong"`, `name` `"서울특별시 강남구 역삼동"`, `legal_division_code` 10자리 법정동코드(`"1168010100"`)다. `--unit` 을 주지 않거나 `동` 이면(동 안의 동 순위는 없다) `INVALID_ARGUMENT` 이고 `hint` 가 `--unit 단지` 나 시·군·구 범위를 알린다 (`-t 빌라` 는 동 순위만 있어 시·군·구 범위만 알린다). 동네정보 항목(학원수·진학률 등)도 동 범위는 `INVALID_ARGUMENT` 다 (다방 웹에도 없다). 같은 이름의 동이 여럿이면(`신사동`) `REGION_AMBIGUOUS` 로 `'강남구 신사동'` 처럼 고르게 하고, 역·대학 이름은 `INVALID_ARGUMENT` 다.
+동 범위는 `--unit 단지` 의 부동산 항목만 받는다 (다방 웹 단지 순위의 동 범위): `region-ranking 역삼동 --sort 평균가 --unit 단지` 는 역삼동 안 아파트 순위로 1위가 개나리푸르지오 39.5억이었다 (2026-11-13). 결과 `scope` 는 `kind` `"dong"`, `name` `"서울특별시 강남구 역삼동"`, `legal_division_code` 10자리 법정동코드(`"1168010100"`)다. `--unit` 을 주지 않거나 `동` 이면(동 안의 동 순위는 없다) `INVALID_ARGUMENT` 이고 `hint` 가 `--unit 단지` 나 시·군·구 범위를 알린다 (`-t 빌라` 는 동 순위만 있어 시·군·구 범위만 알린다). 동네정보 항목(학원수·진학률 등)도 동 범위는 `INVALID_ARGUMENT` 다 (다방 웹에도 없다). 같은 이름의 동이 여럿이면(`신사동`) `REGION_AMBIGUOUS` 로 `'강남구 신사동'` 처럼 고르게 하고, 역·대학 이름은 `INVALID_ARGUMENT` 다.
 
 학원수·진학률 순위는 `area` 가 시·도(`"서울"`)까지만 와서 범위가 전국·시·도면 같은 이름의 동(신사동)을 구별하지 못한다 (`[참고]` 로 알린다). 범위 찾기에 요청 1~2회가 더 든다. 구가 있는 시(`성남시`)는 구 이름을 붙이라고 `REGION_NOT_SUPPORTED`, 여러 시·도에 있는 시·군·구 이름(`중구`·`고성군`)은 시·도를 붙이라고(`'서울 중구'`) `REGION_AMBIGUOUS` 로 알린다. `광주시` 는 경기도 광주시이고 전남광주통합특별시는 `광주`·`전남광주` 로 준다.
 
@@ -568,11 +568,11 @@ jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
 
 반경은 반경을 덮는 사각형으로 받아 반경 밖을 빼고 뺀 수를 `notes` 로 알린다. 이때와 아파트 동 검색의 `total` 은 사각형 안의 수라 근사값이고 `total_approximate` 가 `true` 다 (좌표·`--radius`·아파트 대학·아파트 동 검색. 그 밖의 동·역·대학 검색은 `false`). 매물 좌표는 다방이 몇 m 흔든 값이라 반경 경계 근처는 조금 다를 수 있다. 구·시 이름은 찾지 못한다 (`REGION_NOT_SUPPORTED`).
 
-위치는 늘 하나만 찾는다. 후보가 여럿인 이름(`○가` 로 나뉜 동, 여러 캠퍼스에 맞는 `연세대`)은 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 주니 후보 하나(`성수동1가`, `'연세대학교(원주캠퍼스)'`)로 다시 부른다. 이름이 똑같은 역이 여럿이어도 `REGION_AMBIGUOUS` 지만 후보는 `역 이름 (노선)` 꼴이라 이름으로 다시 가를 수 없다. `hint` 대로 `search locations` 에서 그 역의 좌표를 보고 `--lat/--lng` 로 준다. 매물 검색·`search complexes`·`search sales` 모두 같다. 동만 받는 `neighborhood`·`hot-places`·`popular-listings`·`search schools` 와 역만 받는 `station-prices` 는 그 종류의 후보만 이렇게 알리고(`station-prices` 는 좌표를 받지 않아 이름이 똑같은 역을 가려 받지 못한다), 받지 않는 종류의 이름(`neighborhood 연세대`)은 후보를 고르라고 하지 않고 바로 `INVALID_ARGUMENT` 다. 다방이 장소 검색·시·도 목록·시·군·구 목록 결과를 주지 않으면(응답 `result` 가 `null`. 다방은 0건이어도 빈 목록을 준다) 이름을 틀린 것으로 읽지 않고 `UPSTREAM_ERROR`(`다방이 장소 검색 결과를 주지 않았습니다`·`다방이 시·도 목록을 주지 않았습니다`·`다방이 시·군·구 목록을 주지 않았습니다`)이고 `hint` 가 잠시 뒤 다시 시도하라고 알린다. 이름을 받는 모든 명령과 `search locations` 가 같다. 결과가 왔는데 맞는 곳이 0건이면 `REGION_NOT_FOUND` 이고 `search locations` 는 칸마다 `total: 0` 이다.
+위치는 늘 하나만 찾는다. 후보가 여럿인 이름(`○가` 로 나뉜 동, 여러 캠퍼스에 맞는 `연세대`)은 고르지 않고 `REGION_AMBIGUOUS` 로 후보를 주니 후보 하나(`성수동1가`, `'연세대학교(원주캠퍼스)'`)로 다시 부른다. 이름이 똑같은 역이 여럿이어도 `REGION_AMBIGUOUS` 지만 후보는 `역 이름 (노선)` 꼴이라 이름으로 다시 가를 수 없다. `hint` 대로 `search locations` 에서 그 역의 좌표를 보고 `--lat/--lng` 로 준다. 매물 검색·`search complexes`·`search sales` 모두 같다. 동만 받는 `region-info`·`region-hot-places`·`region-popular-listings`·`search schools` 와 역만 받는 `station-prices` 는 그 종류의 후보만 이렇게 알리고(`station-prices` 는 좌표를 받지 않아 이름이 똑같은 역을 가려 받지 못한다), 받지 않는 종류의 이름(`region-info 연세대`)은 후보를 고르라고 하지 않고 바로 `INVALID_ARGUMENT` 다. 다방이 장소 검색·시·도 목록·시·군·구 목록 결과를 주지 않으면(응답 `result` 가 `null`. 다방은 0건이어도 빈 목록을 준다) 이름을 틀린 것으로 읽지 않고 `UPSTREAM_ERROR`(`다방이 장소 검색 결과를 주지 않았습니다`·`다방이 시·도 목록을 주지 않았습니다`·`다방이 시·군·구 목록을 주지 않았습니다`)이고 `hint` 가 잠시 뒤 다시 시도하라고 알린다. 이름을 받는 모든 명령과 `search locations` 가 같다. 결과가 왔는데 맞는 곳이 0건이면 `REGION_NOT_FOUND` 이고 `search locations` 는 칸마다 `total: 0` 이다.
 
 ## 조회 한도
 
-매물 검색(`room`·`villa`·`officetel`·`apt`·`--complex`)의 `--limit` 은 기본 24·최대 120이다. 다방은 한 쪽에 24건씩(가끔 더 적게) 주고 요청은 쪽마다 1회다. 쪽이 짧으면 `--limit` 이 찰 때까지 쪽을 더 받고, 10쪽까지(그 목록의 최대 `--limit` 을 꽉 찬 쪽으로 채우는 쪽 수의 두 배, 30곳씩 오는 `search schools`·`hot-places` 는 8쪽) 받고도 못 채웠는데 더 있으면 `[일부]` 로 알린다 (매물 검색은 `next` 로 이어 받는다). 다방이 더 있다고 한 뒤 다음 쪽 결과를 주지 않아 멈춰도 `[일부]` 로 받은 수를 알린다 (`search complexes`·`search sales`·`search schools`·`hot-places` 도 같다). 받은 원본 수로 조회 예산을 세고, 받은 뒤 뺀 매물(반경 밖·다른 동·광고)만큼 다시 채우지 않는다. `total`·`has_more` 는 다방이 센 값이라 `next` 로 끝까지 이어 받을 수 있다. `search complexes` 는 기본 24·최대 120이고 매물 검색처럼 받은 단지 수로 센다 (아파트 동 검색에서 뺀 다른 동 단지만큼 다시 채우지 않는다). `search complexes`·`search sales` 도 10쪽까지 받고 못 채웠는데 더 있으면 `[일부]` 로 알린다. 둘은 `next` 가 없어 안내대로 지역·반경·조건을 좁혀 다시 찾는다. `real-price` 는 기본 30·최대 200(50건마다 1회, 4쪽까지)이다. `search schools`·`hot-places` 는 기본 30·최대 120(30곳마다 1회)이다. `trending-complexes`·`trade-rankings` 는 기본 20·최대 50이고 다방이 한 번에 50곳까지 줘 요청 1회다 (순위를 `--limit` 으로 자르면 `[일부]` 로 알린다).
+매물 검색(`room`·`villa`·`officetel`·`apt`·`--complex`)의 `--limit` 은 기본 24·최대 120이다. 다방은 한 쪽에 24건씩(가끔 더 적게) 주고 요청은 쪽마다 1회다. 쪽이 짧으면 `--limit` 이 찰 때까지 쪽을 더 받고, 10쪽까지(그 목록의 최대 `--limit` 을 꽉 찬 쪽으로 채우는 쪽 수의 두 배, 30곳씩 오는 `search schools`·`region-hot-places` 는 8쪽) 받고도 못 채웠는데 더 있으면 `[일부]` 로 알린다 (매물 검색은 `next` 로 이어 받는다). 다방이 더 있다고 한 뒤 다음 쪽 결과를 주지 않아 멈춰도 `[일부]` 로 받은 수를 알린다 (`search complexes`·`search sales`·`search schools`·`region-hot-places` 도 같다). 받은 원본 수로 조회 예산을 세고, 받은 뒤 뺀 매물(반경 밖·다른 동·광고)만큼 다시 채우지 않는다. `total`·`has_more` 는 다방이 센 값이라 `next` 로 끝까지 이어 받을 수 있다. `search complexes` 는 기본 24·최대 120이고 매물 검색처럼 받은 단지 수로 센다 (아파트 동 검색에서 뺀 다른 동 단지만큼 다시 채우지 않는다). `search complexes`·`search sales` 도 10쪽까지 받고 못 채웠는데 더 있으면 `[일부]` 로 알린다. 둘은 `next` 가 없어 안내대로 지역·반경·조건을 좁혀 다시 찾는다. `real-price` 는 기본 30·최대 200(50건마다 1회, 4쪽까지)이다. `search schools`·`region-hot-places` 는 기본 30·최대 120(30곳마다 1회)이다. `trending-complexes`·`trade-ranking` 은 기본 20·최대 50이고 다방이 한 번에 50곳까지 줘 요청 1회다 (순위를 `--limit` 으로 자르면 `[일부]` 로 알린다).
 
 가격 조건만 주고 `--trade` 를 생략하면 그 금액이 있는 거래로 좁히고 `notes` 로 알린다 ([공통 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#출력-규칙)).
 
@@ -583,10 +583,10 @@ jibsa dabang region-ranking 서울 --by 학원수 --kind 입시 --limit 10
 | 매물 `id` | `listing`·`real-price --listing` 에 그대로 전달 |
 | `listing_number` | 다방 화면의 매물번호. `listing` 에 `id` 대신 줄 수 있다 |
 | `complex_id` | `complex`·`search listings --complex`·`real-price`·`price-trend`·`nearby-complexes` (`nearby-complexes` 의 주변 단지 `nearby` 안 것도 같다) |
-| `pyeongs[].pyeong_id` | 평형 조건 `--pyeong` |
+| `pyeongs[].pyeong_id` | 평형 조건 `--pyeong-id` |
 | `schools[].school_code` · `level` | `school` 의 학교 코드와 `--level` (`complex`·`search schools`) |
 | `nurseries[].school_code` · `kindergartens[].school_code` | `school <code> --level 어린이집`·`유치원` |
-| `presale_id` | `sale`, `nearby --sale` (위치 인자가 아니다) |
+| `presale_id` | `sale`, `nearby --presale` (위치 인자가 아니다) |
 | `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` | 목록 결과의 페이지 칸. 목록은 `items` ([공통 사용 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md#결과-틀)) |
 | `scope` · `radius_km` | 찾은 범위 |
 | `notes` | 범위·제외·일부 안내 |

@@ -158,7 +158,7 @@ def resolve_places(
         searched: 같은 이름으로 이미 받은 장소 검색 결과. 주면 다시 묻지 않는다.
         only: 그 종류만 받는 명령이 준다 (동네정보·인기 매물은 'dong', 역 둘레 평균 매물가는 'station'). 다른 종류의 후보가
             여럿이면 고르라고 알리지 않고 첫 후보를 돌려준다. 후보 하나를 골라 다시 줘도 그 명령이 받지 못하기 때문이다
-            (2026-11-13 리뷰: `neighborhood 연세대` 가 대학을 고르라고 한 뒤 '동 이름만 받는다' 로 막았다). 부른 쪽이 종류를
+            (2026-11-13 리뷰: `region-info 연세대` 가 대학을 고르라고 한 뒤 '동 이름만 받는다' 로 막았다). 부른 쪽이 종류를
             보고 INVALID_ARGUMENT 로 막으므로 이 첫 후보로 조회하는 일은 없다. Defaults to None (모든 종류를 받는다).
 
     Raises:
@@ -217,7 +217,7 @@ def resolve_places(
         않은 첫 후보 이름('역 이름이 아닙니다: 성수동1가')이 아니라 준 이름('성수동')이 찍히게 한다."""
         # 리뷰 오탐 (2026-11-14, 근거 고침 2026-11-20): 이름을 바꾼 place 가 조회·출력에 쓰이는 일은 없다. only 를 주는 곳은
         # resolve_dong·_dong_scope·CLI station-prices 셋이고 모두 돌려받은 종류를 바로 INVALID_ARGUMENT 로 거절한다 (resolve_dong
-        # 을 쓰는 명령은 neighborhood·popular-listings·hot-places·search schools 넷). 종류 에러를 여기서 내면 부른 쪽마다 다른
+        # 을 쓰는 명령은 region-info·region-popular-listings·region-hot-places·search schools 넷). 종류 에러를 여기서 내면 부른 쪽마다 다른
         # 문구·hint(동네정보는 역 둘레 안내, 범위는 범위 hint)를 잃는다. 종류 검사(동이면서 gid 있음)가 resolve_dong 과
         # _dong_scope 에 한 줄씩 있는 것도 같은 이유로 둔다: 거절 문구·hint 가 호출마다 달라 합치려면 문구를 인자로 받는 함수가
         # 되고 조건 한 줄만 아낀다

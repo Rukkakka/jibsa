@@ -1,4 +1,4 @@
-"""응답 모델: 재개발 구역 목록 (search redevelopment)."""
+"""응답 모델: 재개발 구역 목록 (search redevelopments)."""
 
 from pydantic import Field
 

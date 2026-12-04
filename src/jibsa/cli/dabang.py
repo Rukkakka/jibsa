@@ -7,6 +7,7 @@ from functools import partial
 import typer
 
 from jibsa.cli.common.options import (
+    ChangedUsage,
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
@@ -18,6 +19,7 @@ from jibsa.cli.common.options import (
     UsageHints,
     check_choice,
     infer_trade_types,
+    renamed_options,
     require_finite,
     require_korea,
     split_csv,
@@ -121,7 +123,7 @@ from jibsa.providers.dabang.service.ranking.trade import get_trade_rankings
 from jibsa.providers.dabang.service.ranking.trending import get_watch_rankings
 from jibsa.providers.dabang.service.real_price.constants import (
     REAL_PRICE_MAX_LIMIT,
-    REAL_PRICE_MAX_YEARS,
+    REAL_PRICE_PERIOD_YEARS,
     SEARCH_TYPE_BY_TRADE,
     RealPriceTrade,
 )
@@ -171,15 +173,29 @@ MAX_RADIUS_KM: float = 5.0
 # search locations 의 --limit 최대값. 다방 장소 검색이 종류마다 50곳까지 준다
 LOCATIONS_MAX_LIMIT: int = 50
 # 방 크기 조건(pyeongRange)의 기준 면적. 다방 웹 필터 이름표를 따른다 (room-size-type-chunk, 2026-11-13). 목록의 area_m2 는 전용이고
-# 아파트는 supply_area_m2 가 공급이다. 오피스텔 강남역 --area-pyeong-min 17 은 23건 모두 전용 17평 미만이었다 (같은 날 실측)
+# 아파트는 supply_area_m2 가 공급이다. 오피스텔 강남역 --contract-area-pyeong-min 17 은 23건 모두 전용 17평 미만이었다 (같은 날 실측)
 AREA_BASIS_BY_KIND: dict[ListingKind, str] = {
-    'room': "다방 '매물유형별 기준면적' 으로 걸어 결과 area_m2(전용)와 기준이 다를 수 있다",
+    'room': '원룸·투룸 매물은 전용면적, 함께 나오는 오피스텔 매물은 계약면적 기준이라 오피스텔은 결과 area_m2(전용)가 기준보다 작을 수 있다',
     'villa': '전용면적 기준',
     'officetel': '계약면적 기준. 결과 area_m2 는 전용이라 더 작게 나온다',
     'apt': '공급면적 기준 (결과 supply_area_m2)',
 }
+# 방 크기 옵션 이름 (--{이름}-min/max). 기준 면적이 유형마다 달라 이름도 유형별이다. 요청에 보내는 값(pyeongRange)은 같다
+AREA_OPTION_BY_KIND: dict[ListingKind, str] = {
+    'room': 'area-pyeong',
+    'villa': 'area-pyeong',
+    'officetel': 'contract-area-pyeong',
+    'apt': 'supply-area-pyeong',
+}
 REAL_PRICE_TRADES: tuple[RealPriceTrade, ...] = tuple(SEARCH_TYPE_BY_TRADE)
+AREA_PYEONG_HINT: str = (
+    '다방은 방 크기를 평으로만 거릅니다: --area-pyeong-{0}(room·villa)·--contract-area-pyeong-{0}(officetel)·'
+    '--supply-area-pyeong-{0}(apt) (1평 = 3.3058㎡). 단지 매물(search listings --complex)은 면적 대신 --pyeong-id 로 평형을 고릅니다'
+)
 # 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령에 없는 조건은 없다고 알린다
+# 리뷰 오탐 (2026-12-02): 다른 소스의 옛 이름(`--room-count`·`--one-room-shape`)은 어느 소스에도 없는 이름이라 안내하지
+# 않는다. 옛 안내는 값과 상관없이 하나로 나가 틀렸다 (docs/development/output-contract.md "입력 이름 규칙")
+# 당근에 0.12.0 까지 있던 --city 는 이 명령에서 지금도 맞는 사용법을 알린다 (2026-12-03 사용자 결정)
 LISTING_HINTS: UsageHints = UsageHints(
     by_value={
         '주차가능': '--condition 주차',
@@ -201,8 +217,10 @@ LISTING_HINTS: UsageHints = UsageHints(
     by_option={
         '--type': '다방은 매물 유형을 하위 명령으로 고릅니다: search listings room·villa·officetel·apt',
         '-t': '다방은 매물 유형을 하위 명령으로 고릅니다: search listings room·villa·officetel·apt',
-        '--area-min': '다방은 방 크기를 평으로만 거릅니다: --area-pyeong-min (1평 = 3.3058㎡)',
-        '--area-max': '다방은 방 크기를 평으로만 거릅니다: --area-pyeong-max (1평 = 3.3058㎡)',
+        '--area-min': AREA_PYEONG_HINT.format('min'),
+        '--area-max': AREA_PYEONG_HINT.format('max'),
+        '--supply-area-min': AREA_PYEONG_HINT.format('min'),
+        '--supply-area-max': AREA_PYEONG_HINT.format('max'),
         '--manage-cost-max': '다방은 관리비를 따로 거르지 않습니다. 월세+관리비 상한은 --rent-max 와 --rent-includes-manage-cost',
         '--manage-cost-min': '다방은 관리비를 따로 거르지 않습니다',
         '--no-manage-cost': '다방은 관리비를 따로 거르지 않습니다',
@@ -215,7 +233,6 @@ LISTING_HINTS: UsageHints = UsageHints(
             'search listings --complex <단지 ID> --sort 로 정렬합니다'
         ),
         '--parking-min': '세대당 주차 대수(--parking-min)는 search listings officetel·apt 에서 1 이상의 정수로 줍니다. 주차 가능 여부는 --condition 주차',
-        '--room-count': '--room 투룸',
         '--structure': '--condition 분리형 이나 --condition 복층',
         '--move-in': '다방에는 입주일 조건이 없습니다',
         '--move-in-now': '다방에는 입주일 조건이 없습니다',
@@ -229,13 +246,50 @@ USAGE_HINTS: dict[str, UsageHints] = {
     'jibsa dabang search listings apt': LISTING_HINTS,
     'jibsa dabang search listings': LISTING_HINTS,
 }
+# 옛 이름으로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint). 없앤 명령은 그룹 경로 뒤에 그 이름을 붙여 찾는다
+CHANGED_USAGE: dict[str, ChangedUsage] = {
+    'jibsa dabang search listings': ChangedUsage(by_option=renamed_options({'--pyeong': '--pyeong-id'})),
+    'jibsa dabang search listings room': ChangedUsage(by_option=renamed_options({'--built-within': '--building-age-max'})),
+    'jibsa dabang search listings villa': ChangedUsage(by_option=renamed_options({'--built-within': '--building-age-max'})),
+    'jibsa dabang search listings officetel': ChangedUsage(by_option=renamed_options({
+        '--area-pyeong-min': '--contract-area-pyeong-min',
+        '--area-pyeong-max': '--contract-area-pyeong-max',
+        '--built-within': '--building-age-max',
+    })),
+    'jibsa dabang search listings apt': ChangedUsage(by_option=renamed_options({
+        '--area-pyeong-min': '--supply-area-pyeong-min',
+        '--area-pyeong-max': '--supply-area-pyeong-max',
+        '--households-min': '--household-min',
+        '--households-max': '--household-max',
+        '--built-within': '--building-age-max',
+    })),
+    'jibsa dabang search sales': ChangedUsage(by_option=renamed_options({'--state': '--status'})),
+    'jibsa dabang sale-schedule': ChangedUsage(by_option=renamed_options({'--from': '--start-date'})),
+    'jibsa dabang region-hot-places': ChangedUsage(
+        by_option=dict.fromkeys(('--type', '-t'), '옵션 이름이 바뀌었습니다: --type(-t) → --guide'),
+    ),
+    'jibsa dabang hot-places': ChangedUsage('이 명령은 region-hot-places 로 이름이 바뀌었습니다 (예: jibsa dabang region-hot-places 역삼동)'),
+    'jibsa dabang popular-listings': ChangedUsage(
+        '이 명령은 region-popular-listings 로 이름이 바뀌었습니다 (예: jibsa dabang region-popular-listings 역삼동)',
+    ),
+    'jibsa dabang nearby': ChangedUsage(by_option=renamed_options({'--sale': '--presale'})),
+    'jibsa dabang region-ranking': ChangedUsage(by_option=renamed_options({'--by': '--sort'})),
+    'jibsa dabang real-price': ChangedUsage(by_option={
+        **renamed_options({'--pyeong': '--pyeong-id'}),
+        '--years': "옵션 이름이 바뀌었습니다: --years → --period (값은 다방 웹 실거래 탭의 '1년'·'3년', 예: --period 1년)",
+    }),
+    'jibsa dabang price-trend': ChangedUsage(by_option=renamed_options({'--pyeong': '--pyeong-id'})),
+    'jibsa dabang nearby-complexes': ChangedUsage(by_option=renamed_options({'--pyeong': '--pyeong-id'})),
+    'jibsa dabang neighborhood': ChangedUsage('이 명령은 region-info 로 이름이 바뀌었습니다 (예: jibsa dabang region-info 역삼동)'),
+    'jibsa dabang trade-rankings': ChangedUsage('이 명령은 trade-ranking 으로 이름이 바뀌었습니다 (예: jibsa dabang trade-ranking)'),
+}
 
 app = typer.Typer(
     help=(
         '다방: 매물 찾기(search listings room·villa·officetel·apt), 장소·단지(search locations, search complexes, complex, '
-        'search listings --complex), 상세(listing), 실거래·시세(real-price, price-trend, nearby-complexes), 동네·주변(neighborhood, '
-        'popular-listings, hot-places, nearby, station-prices), 학교·유치원·어린이집(search schools, school), 분양(search sales, sale, '
-        'sale-schedule), 순위(trending-complexes, trade-rankings, region-ranking) '
+        'search listings --complex), 상세(listing), 실거래·시세(real-price, price-trend, nearby-complexes), 동네·주변(region-info, '
+        'region-popular-listings, region-hot-places, nearby, station-prices), 학교·유치원·어린이집(search schools, school), 분양(search sales, sale, '
+        'sale-schedule), 순위(trending-complexes, trade-ranking, region-ranking) '
         '(로그인 불필요, 금액은 만원 단위)'
     ),
     no_args_is_help=True,
@@ -264,7 +318,7 @@ RegionInfoLimitOption = Annotated[
     int, typer.Option(min=1, max=REGION_INFO_MAX_LIMIT, help=f'받을 수 (다방은 {REGION_INFO_PAGE_LIMIT}곳씩 준다. 그만큼마다 요청 1회)'),
 ]
 PrimaryPyeongOption = Annotated[
-    int | None, typer.Option('--pyeong', min=1, help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 기본 다방 대표 평형'),
+    int | None, typer.Option('--pyeong-id', min=1, help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 기본 다방 대표 평형'),
 ]
 RentIncludesManageOption = Annotated[
     bool, typer.Option('--rent-includes-manage-cost', help='--rent-min/--rent-max 를 월세 + 관리비로 본다 (다방 필터)'),
@@ -278,7 +332,7 @@ DetailsOption = Annotated[
 ]
 BuiltWithinOption = Annotated[
     int | None,
-    typer.Option(min=0, help='사용승인 뒤 이 햇수 이내 건물만 (년). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인'),
+    typer.Option('--building-age-max', min=0, help='사용승인 뒤 이 햇수 이내 건물만 (년). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인'),
 ]
 FloorOption = Annotated[
     list[str] | None,
@@ -344,7 +398,8 @@ def _room_option(kind: ListingKind) -> object:
 
 
 def _area_option(kind: ListingKind, bound: str) -> object:
-    return typer.Option(min=0, help=f'방 크기 {bound} (평, 정수). {AREA_BASIS_BY_KIND[kind]}')
+    suffix = 'min' if bound == '하한' else 'max'
+    return typer.Option(f'--{AREA_OPTION_BY_KIND[kind]}-{suffix}', min=0, help=f'방 크기 {bound} (평, 정수). {AREA_BASIS_BY_KIND[kind]}')
 
 
 def _condition_option(kind: ListingKind) -> object:
@@ -361,7 +416,7 @@ def _trade_option(kind: ListingKind) -> object:
 def _require_center(query: str | None, lat: float | None, lng: float | None) -> None:
     require_korea(lat, lng)
     if query is None and (lat is None or lng is None):
-        raise typer.BadParameter('동·역·대학 이름 또는 --lat/--lng 를 주세요', param_hint='QUERY')
+        raise typer.BadParameter('동·역·대학 이름 또는 --lat/--lng 를 주세요', param_hint='query')
 
 
 def _validate_ranges(*ranges: tuple[str, int | None, int | None]) -> None:
@@ -422,8 +477,8 @@ def _search(
         ('deposit', deposit_min, deposit_max),
         ('rent', rent_min, rent_max),
         ('price', price_min, price_max),
-        ('area-pyeong', area_pyeong_min, area_pyeong_max),
-        ('households', households_min, households_max),
+        (AREA_OPTION_BY_KIND[kind], area_pyeong_min, area_pyeong_max),
+        ('household', households_min, households_max),
         ('parking', parking_per_household_min, None),
     )
     given_trades = split_csv(trade, TRADE_TYPES_BY_KIND[kind], '--trade', LISTING_HINTS)
@@ -771,8 +826,8 @@ def apt_command(
     built_within: BuiltWithinOption = None,
     room: Annotated[list[str] | None, _room_option('apt')] = None,
     condition: Annotated[list[str] | None, _condition_option('apt')] = None,
-    households_min: Annotated[int | None, typer.Option(min=0, help='단지 세대수 하한')] = None,
-    households_max: Annotated[int | None, typer.Option(min=0, help='단지 세대수 상한')] = None,
+    households_min: Annotated[int | None, typer.Option('--household-min', min=0, help='단지 세대수 하한')] = None,
+    households_max: Annotated[int | None, typer.Option('--household-max', min=0, help='단지 세대수 상한')] = None,
     parking_per_household_min: ParkingMinOption = None,
     limit: LimitOption = DEFAULT_LIST_LIMIT,
     next_: NextOption = None,
@@ -784,7 +839,7 @@ def apt_command(
     그 동 매물만 남긴다 (다른 동 매물만큼 returned 가 줄 수 있다).
 
     예: jibsa dabang search listings apt 대치동 --trade 매매 --price-max 300000
-        jibsa dabang search listings apt 강남역 --trade 전세 --households-min 500
+        jibsa dabang search listings apt 강남역 --trade 전세 --household-min 500
         jibsa dabang search listings apt 강남역 --trade 매매 --condition 세안고
     """
     _search(
@@ -797,7 +852,7 @@ def apt_command(
     )
 
 
-def _require_complex_id(complex_id: str, param_hint: str = 'COMPLEX_ID') -> str:
+def _require_complex_id(complex_id: str, param_hint: str = 'complex_id') -> str:
     value = complex_id.strip()
     if COMPLEX_ID_PATTERN.fullmatch(value) is None:
         raise typer.BadParameter(
@@ -808,7 +863,7 @@ def _require_complex_id(complex_id: str, param_hint: str = 'COMPLEX_ID') -> str:
     return value
 
 
-def _require_sale_id(sale_id: str, param_hint: str = 'SALE_ID') -> str:
+def _require_sale_id(sale_id: str, param_hint: str = 'presale_id') -> str:
     value = sale_id.strip()
     # 분양 ID 는 단지 ID 와 같은 28자리다
     if COMPLEX_ID_PATTERN.fullmatch(value) is None:
@@ -822,7 +877,7 @@ def complex_listings_command(
     complex_id: Annotated[str | None, typer.Option('--complex', help='아파트·오피스텔 단지 ID (28자리)')] = None,
     pyeong: Annotated[
         list[str] | None,
-        typer.Option('--pyeong', metavar='<int>', help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 반복하거나 쉼표로 구분 (OR). 기본 전체'),
+        typer.Option('--pyeong-id', metavar='<int>', help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 반복하거나 쉼표로 구분 (OR). 기본 전체'),
     ] = None,
     trade: Annotated[list[str] | None, typer.Option('--trade', help='거래 유형: 월세, 전세, 매매. 반복하거나 쉼표로 구분. 기본 전체')] = None,
     deposit_min: DepositMinOption = None,
@@ -859,7 +914,7 @@ def complex_listings_command(
     if complex_id is None:
         raise typer.BadParameter('--complex 를 주거나 room·villa·officetel·apt 중 하나를 고르세요', param_hint='--complex')
     value = _require_complex_id(complex_id, '--complex')
-    space_seqs = split_ints(pyeong, '--pyeong')
+    space_seqs = split_ints(pyeong, '--pyeong-id')
     chosen_sort = _one(sort, tuple(COMPLEX_SORT_BY_LABEL), '--sort', DEFAULT_COMPLEX_SORT)
     _validate_ranges(
         ('deposit', deposit_min, deposit_max),
@@ -917,7 +972,7 @@ def complexes_command(
 
 @app.command('listing')
 def listing_command(
-    listing_ref: Annotated[
+    listing_id: Annotated[
         str,
         typer.Argument(help='다방 매물 ID (검색 결과의 id, 24자리) 또는 다방 화면의 매물번호 (listing_number, 숫자)'),
     ],
@@ -928,11 +983,11 @@ def listing_command(
     예: jibsa dabang listing 6abb32f72f9f803f9c6f3830
         jibsa dabang listing 59136486
     """
-    value = listing_ref.strip()
+    value = listing_id.strip()
     if LISTING_ID_PATTERN.fullmatch(value) is None and LISTING_NUMBER_PATTERN.fullmatch(value) is None:
         raise typer.BadParameter(
-            f"다방 매물 ID·매물번호 형식이 아닙니다: '{listing_ref}'. 검색 결과의 id(24자리)나 listing_number 를 그대로 주세요",
-            param_hint='LISTING_REF',
+            f"다방 매물 ID·매물번호 형식이 아닙니다: '{listing_id}'. 검색 결과의 id(24자리)나 listing_number 를 그대로 주세요",
+            param_hint='listing_id',
         )
     with handle_errors(SOURCE), DabangClient() as client:
         detail = get_listing(client, value)
@@ -985,7 +1040,7 @@ def school_command(
     """
     value = school_code.strip()
     if SCHOOL_CODE_PATTERN.fullmatch(value) is None:
-        raise typer.BadParameter(f"코드는 영문·숫자·'-' 입니다: '{school_code}'", param_hint='SCHOOL_CODE')
+        raise typer.BadParameter(f"코드는 영문·숫자·'-' 입니다: '{school_code}'", param_hint='school_code')
     chosen_level = check_choice(level, EDUCATION_LEVELS, '--level')
     with handle_errors(SOURCE), DabangClient() as client:
         emit(get_school(client, value, chosen_level), pretty)
@@ -993,7 +1048,7 @@ def school_command(
 
 @search_app.command('schools')
 def schools_command(
-    query: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
+    region: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
     level: Annotated[
         str,
         typer.Option('--level', help=f"{', '.join(EDUCATION_LEVELS)} 중 하나 (다방 동네정보 학군 목록의 탭)"),
@@ -1024,7 +1079,7 @@ def schools_command(
     ) if given_establishment else None
     with handle_errors(SOURCE), DabangClient() as client:
         result = search_schools(
-            client, resolve_dong(client, query, subject='동 안 학교', elsewhere=None), chosen_level,
+            client, resolve_dong(client, region, subject='동 안 학교', elsewhere=None), chosen_level,
             establishment=chosen_establishment, limit=limit,
         )
         emit(result, pretty)
@@ -1048,24 +1103,25 @@ def real_price_command(
             '(매매 매물은 매매, 월세·전세 매물은 전월세)'
         )),
     ] = None,
-    years: Annotated[
-        int, typer.Option('--years', min=1, max=REAL_PRICE_MAX_YEARS, help=f'최근 몇 년 (1~{REAL_PRICE_MAX_YEARS}, 다방은 {REAL_PRICE_MAX_YEARS}년까지)'),
-    ] = REAL_PRICE_MAX_YEARS,
+    period: Annotated[
+        str, typer.Option('--period', help=f"기간: {', '.join(REAL_PRICE_PERIOD_YEARS)} (다방 웹 단지 실거래 탭, 이번 달까지). 기본 3년"),
+    ] = '3년',
     limit: Annotated[int, typer.Option(min=1, max=REAL_PRICE_MAX_LIMIT, help='최대 거래 수')] = 30,
     pretty: PrettyOption = None,
 ) -> None:
     """실거래가 (국토부 신고 기준, 최근 계약 순). cancelled: true 는 해제된 거래.
 
     예: jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --trade 매매
-        jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --pyeong 817 --trade 전월세 --years 1
+        jibsa dabang real-price 58291f830ff9bd73a07ca123c632 --pyeong-id 817 --trade 전월세 --period 1년
         jibsa dabang real-price --listing 6abb32f72f9f803f9c6f3830
     """
     if (complex_id is None) == (listing is None):
-        raise typer.BadParameter('단지 ID 와 --listing 중 하나만 주세요', param_hint='COMPLEX_ID')
+        raise typer.BadParameter('단지 ID 와 --listing 중 하나만 주세요', param_hint='complex_id')
     given_trade = check_choice(trade, REAL_PRICE_TRADES, '--trade') if trade is not None else None
+    years = REAL_PRICE_PERIOD_YEARS[check_choice(period, REAL_PRICE_PERIOD_YEARS, '--period')]
     if listing is not None:
         if pyeong is not None:
-            raise typer.BadParameter('--pyeong 은 단지 실거래에만 씁니다', param_hint='--pyeong')
+            raise typer.BadParameter('--pyeong-id 는 단지 실거래에만 씁니다', param_hint='--pyeong-id')
         listing_id = listing.strip()
         if LISTING_ID_PATTERN.fullmatch(listing_id) is None:
             raise typer.BadParameter(f"다방 매물 ID(24자리)가 아닙니다: '{listing}'", param_hint='--listing')
@@ -1087,7 +1143,7 @@ def price_trend_command(
 ) -> None:
     """평형 하나의 36달 시세 흐름: 달마다 매매·전세 평균 실거래가와 거래 수, 전세가율, 1년·3년 최고·최저 (요청 1회).
 
-    예: jibsa dabang price-trend 58291f830ff9bd73a07ca123c632 --pyeong 817
+    예: jibsa dabang price-trend 58291f830ff9bd73a07ca123c632 --pyeong-id 817
     """
     value = _require_complex_id(complex_id)
     with handle_errors(SOURCE), DabangClient() as client:
@@ -1101,13 +1157,13 @@ def nearby_complexes_command(
     pyeong: PrimaryPyeongOption = None,
     pretty: PrettyOption = None,
 ) -> None:
-    """평형대 평당가 비교 (다방 단지 화면 평당가 칸의 기본 탭 'N평대 비교', 요청 1회. --pyeong 이 없으면 +1).
+    """평형대 평당가 비교 (다방 단지 화면 평당가 칸의 기본 탭 'N평대 비교', 요청 1회. --pyeong-id 가 없으면 +1).
 
     그 평형이 든 평형대(예: 30평대)의 이 단지·동·구 매매·전세 평당가와, 반경 1km 주변 단지의 매매·전세 평당가·세대수·연차·거리를
     다방 순서 그대로 준다. 단지 전체 평형의 비교('전체 평형 비교' 탭)는 complex 결과의 area_prices 다.
 
     예: jibsa dabang nearby-complexes 58291f830ff9bd73a07ca123c632
-        jibsa dabang nearby-complexes 58291f830ff9bd73a07ca123c632 --pyeong 818
+        jibsa dabang nearby-complexes 58291f830ff9bd73a07ca123c632 --pyeong-id 818
     """
     value = _require_complex_id(complex_id)
     with handle_errors(SOURCE), DabangClient() as client:
@@ -1115,9 +1171,9 @@ def nearby_complexes_command(
         emit(result, pretty)
 
 
-@app.command('neighborhood')
+@app.command('region-info')
 def neighborhood_command(
-    query: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
+    region: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
     topic: Annotated[
         list[str] | None,
         typer.Option('--topic', help=f"주제: {', '.join(NEIGHBORHOOD_TOPICS)}. 반복하거나 쉼표로 구분. 기본 전체 (주제마다 요청 1회)"),
@@ -1134,9 +1190,9 @@ def neighborhood_command(
     """다방 동네정보: 매물 수·거래량·아파트/오피스텔 평균가·인구(전국·시도·구 순위 포함)와 학교·편의·교통·안전 시설 수.
     --ranks 면 학교·편의·교통·안전도 종류마다 순위(ranks)를 붙인다.
 
-    예: jibsa dabang neighborhood 역삼동
-        jibsa dabang neighborhood 역삼동 --topic 매물,인구,학교
-        jibsa dabang neighborhood 역삼동 --topic 편의,안전 --ranks
+    예: jibsa dabang region-info 역삼동
+        jibsa dabang region-info 역삼동 --topic 매물,인구,학교
+        jibsa dabang region-info 역삼동 --topic 편의,안전 --ranks
     """
     topics = split_csv(topic, NEIGHBORHOOD_TOPICS, '--topic')
     if ranks and topics and not any(item in RANK_TOPICS for item in topics):
@@ -1145,18 +1201,18 @@ def neighborhood_command(
         )
     with handle_errors(SOURCE), DabangClient() as client:
         dong = resolve_dong(
-            client, query, subject='동네정보', elsewhere='jibsa dabang station-prices <역> 이나 search listings',
+            client, region, subject='동네정보', elsewhere='jibsa dabang station-prices <역> 이나 search listings',
         )
         result = get_neighborhood(client, dong, topics, ranks=ranks)
         emit(result, pretty)
 
 
-@app.command('hot-places')
+@app.command('region-hot-places')
 def hot_places_command(
-    query: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
+    region: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
     type_: Annotated[
         str,
-        typer.Option('--type', '-t', help=f"가이드: {', '.join(HOT_PLACE_TYPE_BY_LABEL)} (다방 웹 고르기 이름 그대로). 기본 전체"),
+        typer.Option('--guide', help=f"가이드: {', '.join(HOT_PLACE_TYPE_BY_LABEL)} (다방 웹 고르기 이름 그대로). 기본 전체"),
     ] = '전체',
     limit: RegionInfoLimitOption = REGION_INFO_DEFAULT_LIMIT,
     pretty: PrettyOption = None,
@@ -1165,19 +1221,19 @@ def hot_places_command(
 
     base_month 는 다방이 모은 기준 달이다. 사진은 주지 않는다.
 
-    예: jibsa dabang hot-places 역삼동
-        jibsa dabang hot-places 역삼동 --type 미쉐린
+    예: jibsa dabang region-hot-places 역삼동
+        jibsa dabang region-hot-places 역삼동 --guide 미쉐린
     """
-    chosen_type = check_choice(type_, HOT_PLACE_TYPE_BY_LABEL, '--type')
+    chosen_type = check_choice(type_, HOT_PLACE_TYPE_BY_LABEL, '--guide')
     with handle_errors(SOURCE), DabangClient() as client:
-        dong = resolve_dong(client, query, subject='핫플레이스', elsewhere=None)
+        dong = resolve_dong(client, region, subject='핫플레이스', elsewhere=None)
         result = get_hot_places(client, dong, type_label=chosen_type, limit=limit)
         emit(result, pretty)
 
 
-@app.command('popular-listings')
+@app.command('region-popular-listings')
 def popular_listings_command(
-    query: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
+    region: Annotated[str, typer.Argument(help="법정동 이름 (예: 역삼동, '강남구 신사동')")],
     building_type: Annotated[
         list[str] | None,
         typer.Option('--type', '-t', help=f"매물 유형: {', '.join(POPULAR_BUILDING_BY_LABEL)}. 반복하거나 쉼표로 구분. 기본 전체"),
@@ -1192,13 +1248,13 @@ def popular_listings_command(
 ) -> None:
     """동 안 인기 매물 순위. 다방 선호도(조회수·찜수·문의수를 합친 점수) 높은 순이다 (rank 1 이 가장 높다).
 
-    예: jibsa dabang popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --limit 10
+    예: jibsa dabang region-popular-listings 역삼동 -t 빌라,오피스텔 --trade 월세 --limit 10
     """
     building_types = split_csv(building_type, tuple(POPULAR_BUILDING_BY_LABEL), '--type')
     trade_types = split_csv(trade, tuple(POPULAR_PRICE_BY_TRADE), '--trade')
     with handle_errors(SOURCE), DabangClient() as client:
         result = get_popular_listings(
-            client, resolve_dong(client, query, subject='인기 매물', elsewhere='jibsa dabang search listings'),
+            client, resolve_dong(client, region, subject='인기 매물', elsewhere='jibsa dabang search listings'),
             building_types=building_types, trade_types=trade_types, limit=limit,
         )
         emit(result, pretty, fields=fields)
@@ -1207,12 +1263,12 @@ def popular_listings_command(
 @app.command('nearby')
 def nearby_command(
     target_id: Annotated[
-        str | None, typer.Argument(help='매물 ID (검색 결과의 id, 24자리) 또는 단지 ID (complex_id, 28자리). 분양은 빼고 --sale'),
+        str | None, typer.Argument(help='매물 ID (검색 결과의 id, 24자리) 또는 단지 ID (complex_id, 28자리). 분양은 빼고 --presale'),
     ] = None,
     sale: Annotated[
         str | None,
         typer.Option(
-            '--sale',
+            '--presale',
             help=f'{SALE_ID_HELP}. 단지 ID 와 길이가 같아 옵션으로 받는다. 다방 분양 화면의 주변 정보',
         ),
     ] = None,
@@ -1231,19 +1287,19 @@ def nearby_command(
 
     예: jibsa dabang nearby 6abb32f72f9f803f9c6f3830
         jibsa dabang nearby 58291f830ff9bd73a07ca123c632 --with 반려동물,카셰어링
-        jibsa dabang nearby --sale 68f1ac43f6e4d16e5bf6b7fb2469
+        jibsa dabang nearby --presale 68f1ac43f6e4d16e5bf6b7fb2469
     """
     extras: list[NearbyExtra] = split_csv(with_, NEARBY_EXTRAS, '--with')
     if (target_id is None) == (sale is None):
-        raise typer.BadParameter('매물·단지 ID 와 --sale 중 하나만 주세요', param_hint='TARGET_ID')
+        raise typer.BadParameter('매물·단지 ID 와 --presale 중 하나만 주세요', param_hint='target_id')
     if sale is not None:
-        value = _require_sale_id(sale, '--sale')
+        value = _require_sale_id(sale, '--presale')
     else:
         value = (target_id or '').strip()
         if LISTING_ID_PATTERN.fullmatch(value) is None and COMPLEX_ID_PATTERN.fullmatch(value) is None:
             raise typer.BadParameter(
                 f"다방 매물 ID(24자리)나 단지 ID(28자리)가 아닙니다: '{target_id}'. 매물번호는 jibsa dabang listing 결과의 id 로 바꿔 주세요",
-                param_hint='TARGET_ID',
+                param_hint='target_id',
             )
     with handle_errors(SOURCE), DabangClient() as client:
         emit(get_nearby(client, value, sale=sale is not None, extras=extras), pretty)
@@ -1304,7 +1360,7 @@ def sales_command(
     ] = None,
     state: Annotated[
         list[str] | None,
-        typer.Option('--state', help=f"분양 상태: {', '.join(SALE_STATE_BY_LABEL)}. 반복하거나 쉼표로 구분. 기본 전체"),
+        typer.Option('--status', help=f"분양 상태: {', '.join(SALE_STATE_BY_LABEL)}. 반복하거나 쉼표로 구분. 기본 전체"),
     ] = None,
     supply: Annotated[
         list[str] | None,
@@ -1320,14 +1376,14 @@ def sales_command(
     전국·시·도·시·군·구는 다방 분양 지역 목록(웹 '분양정보' 목록)과 같은 목록·순서·총 수다. 동·역·대학·좌표는 지도 목록이다.
     상세(일정·평형별 분양가)는 결과의 presale_id 로 jibsa dabang sale <presale_id>.
 
-    예: jibsa dabang search sales 강남구 --state 분양예정,접수중
+    예: jibsa dabang search sales 강남구 --status 분양예정,접수중
         jibsa dabang search sales 서울 -t 아파트
         jibsa dabang search sales 강남역 --radius 3 -t 아파트
     """
     _require_center(query, lat, lng)
     require_finite('--radius', radius)
     building_types = split_csv(building_type, tuple(SALE_BUILDING_TYPE_BY_LABEL), '--type')
-    states = split_csv(state, tuple(SALE_STATE_BY_LABEL), '--state')
+    states = split_csv(state, tuple(SALE_STATE_BY_LABEL), '--status')
     supplies = split_csv(supply, tuple(SALE_SUPPLY_BY_LABEL), '--supply')
     with handle_errors(SOURCE), DabangClient() as client:
         find = partial(search_sales, client, building_types=building_types, states=states, supply_types=supplies, limit=limit)
@@ -1356,7 +1412,7 @@ def sales_command(
 
 @app.command('sale')
 def sale_command(
-    sale_id: Annotated[str, typer.Argument(help=SALE_ID_HELP)],
+    presale_id: Annotated[str, typer.Argument(help=SALE_ID_HELP)],
     pretty: PrettyOption = None,
 ) -> None:
     """분양 단지 하나: 상태·공급 유형·세대수·시공사/시행사, 일정(모집공고~입주), 평형별 분양가·세대수, 모집공고·청약홈 주소.
@@ -1365,7 +1421,7 @@ def sale_command(
 
     예: jibsa dabang sale 6a7a774cf962bc11cafe5cd6d0f1
     """
-    value = _require_sale_id(sale_id)
+    value = _require_sale_id(presale_id)
     with handle_errors(SOURCE), DabangClient() as client:
         detail = get_sale(client, value)
         emit(detail, pretty)
@@ -1374,7 +1430,7 @@ def sale_command(
 @app.command('sale-schedule')
 def sale_schedule_command(
     from_date: Annotated[
-        str | None, typer.Option('--from', help='시작 날 (YYYY-MM-DD). 기본 오늘 (한국 날짜)'),
+        str | None, typer.Option('--start-date', help='시작 날 (YYYY-MM-DD). 기본 오늘 (한국 날짜)'),
     ] = None,
     days: Annotated[int, typer.Option(min=1, max=7, help='며칠 (1~7, 다방은 7일까지)')] = 7,
     region: Annotated[
@@ -1397,12 +1453,12 @@ def sale_schedule_command(
     """날짜별 전국 청약 일정 (청약 접수·특별공급·당첨자발표 등, 요청 1회. --details·--region 이면 날마다 1회 더).
 
     예: jibsa dabang sale-schedule --region 서울
-        jibsa dabang sale-schedule --from 2026-11-02 --days 3 --details
+        jibsa dabang sale-schedule --start-date 2026-11-02 --days 3 --details
     """
     try:
         start = date.fromisoformat(from_date) if from_date else datetime.now(KST).date()
     except ValueError:
-        raise typer.BadParameter(f"YYYY-MM-DD 꼴로 주세요: '{from_date}'", param_hint='--from') from None
+        raise typer.BadParameter(f"YYYY-MM-DD 꼴로 주세요: '{from_date}'", param_hint='--start-date') from None
     with handle_errors(SOURCE), DabangClient() as client:
         result = get_sale_schedule(client, start=start, days=days, region=region, details=details, limit=limit)
         emit(result, pretty)
@@ -1435,7 +1491,7 @@ def trending_complexes_command(
         )
 
 
-@app.command('trade-rankings')
+@app.command('trade-ranking')
 def trade_rankings_command(
     complex_type: Annotated[list[str] | None, typer.Option('--type', '-t', help='단지 유형: 아파트, 오피스텔. 기본 아파트')] = None,
     trade: Annotated[list[str] | None, typer.Option('--trade', help='매매 또는 전세. 기본 매매')] = None,
@@ -1447,8 +1503,8 @@ def trade_rankings_command(
 ) -> None:
     """전국에서 기간 안 실거래(국토교통부 신고)가 많은 단지 순위 (요청 1회).
 
-    예: jibsa dabang trade-rankings
-        jibsa dabang trade-rankings --trade 전세 --period 이번달
+    예: jibsa dabang trade-ranking
+        jibsa dabang trade-ranking --trade 전세 --period 이번달
     """
     chosen_type = _one(complex_type, COMPLEX_KINDS, '--type', '아파트')
     chosen_trade = _one(trade, TRADE_RANKING_TRADES, '--trade', '매매')
@@ -1460,7 +1516,7 @@ def trade_rankings_command(
 
 @app.command('region-ranking')
 def region_ranking_command(
-    scope: Annotated[
+    region: Annotated[
         str,
         typer.Argument(help=(
             "범위: 시·군·구(예: 강남구, '성남시 분당구'), 시·도(예: 서울), 전국. --unit 단지 의 부동산 항목은 동(예: 역삼동, "
@@ -1469,7 +1525,7 @@ def region_ranking_command(
     ],
     by: Annotated[
         str,
-        typer.Option('--by', help=(
+        typer.Option('--sort', help=(
             f"항목. 부동산(동·단지): {', '.join(REAL_ESTATE_METRICS)} (전세가율·갭가격은 --unit 단지만). "
             f"동네정보(동만): {', '.join(INFO_METRICS)}"
         )),
@@ -1510,15 +1566,15 @@ def region_ranking_command(
     동네정보(동만): 진학률(중학교 → 과학고·외국어고·자사고·예술체육고, 고등학교 → 대학교·전문대학, 학교알리미), 학원·학교 수,
     인구·인구증감, 편의·교통·안전 시설 수.
 
-    예: jibsa dabang region-ranking 강남구 --by 평균가
-        jibsa dabang region-ranking 서울 --by 전세가율 --unit 단지 --limit 10
-        jibsa dabang region-ranking 역삼동 --by 평균가 --unit 단지
-        jibsa dabang region-ranking 강남구 --by 거래증감
-        jibsa dabang region-ranking 강남구 --by 매물수 -t 빌라
-        jibsa dabang region-ranking 강남구 --by 과학고진학률
-        jibsa dabang region-ranking 서울 --by 학원수 --kind 입시
+    예: jibsa dabang region-ranking 강남구 --sort 평균가
+        jibsa dabang region-ranking 서울 --sort 전세가율 --unit 단지 --limit 10
+        jibsa dabang region-ranking 역삼동 --sort 평균가 --unit 단지
+        jibsa dabang region-ranking 강남구 --sort 거래증감
+        jibsa dabang region-ranking 강남구 --sort 매물수 -t 빌라
+        jibsa dabang region-ranking 강남구 --sort 과학고진학률
+        jibsa dabang region-ranking 서울 --sort 학원수 --kind 입시
     """
-    by = check_choice(by, METRIC_BY_LABEL, '--by')
+    by = check_choice(by, METRIC_BY_LABEL, '--sort')
     spec = METRIC_BY_LABEL[by]
     chosen_unit = _one(unit, RANKING_UNITS, '--unit', '동')
     trades = split_csv(trade, tuple(RANKING_TRADE_BY_LABEL), '--trade')
@@ -1547,7 +1603,7 @@ def region_ranking_command(
             chosen_kind = _one(kind, tuple(spec.kinds), '--kind', '') or None
     else:
         if spec.complex_only and chosen_unit != '단지':
-            raise typer.BadParameter(f'{by} 순위는 단지 단위에만 있습니다. --unit 단지 를 주세요', param_hint='--by')
+            raise typer.BadParameter(f'{by} 순위는 단지 단위에만 있습니다. --unit 단지 를 주세요', param_hint='--sort')
         if kind:
             raise typer.BadParameter(f'--kind 는 동네정보 항목만 받습니다: {by}', param_hint='--kind')
         if spec.trade == 'none' and trades:
@@ -1563,10 +1619,10 @@ def region_ranking_command(
     chosen_order = _one(order, RANKING_ORDERS, '--order', '높은순')
     ranking_unit: Literal['동', '단지'] = '단지' if chosen_unit == '단지' else '동'
     with handle_errors(SOURCE), DabangClient() as client:
-        check_scope_name(scope, metric_label=by, unit=ranking_unit, complex_types=complex_types)
+        check_scope_name(region, metric_label=by, unit=ranking_unit, complex_types=complex_types)
         result = get_region_ranking(
             client,
-            resolve_scope(client, scope, dong=takes_dong_scope(by, ranking_unit)),
+            resolve_scope(client, region, dong=takes_dong_scope(by, ranking_unit)),
             metric_label=by,
             unit=ranking_unit,
             complex_types=complex_types,

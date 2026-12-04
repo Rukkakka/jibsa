@@ -144,7 +144,7 @@ def _price_trend(
             notes.append(note(
                 '참고',
                 f"{price_range} 평당가 추이 줄이 1개 이하입니다. 직방 웹은 이때 그래프 대신 '{PRICE_TREND_EMPTY_RANGE}' 라고 알립니다. "
-                '다른 평형대는 --range 로 고르세요',
+                '다른 평형대는 --pyeong-range 로 고르세요',
             ))
     lines: list[ZigbangPriceTrendLine] = []
     for line in data.lines:

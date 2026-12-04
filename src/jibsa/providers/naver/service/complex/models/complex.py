@@ -40,7 +40,7 @@ class NaverPyeong(BaseModel):
 
     pyeong_id: Annotated[
         int,
-        Field(description='평형 ID (real-price 의 --pyeong)')
+        Field(description='평형 ID (real-price 의 --pyeong-id)')
     ]
     name: Annotated[
         str,
@@ -89,7 +89,7 @@ class NaverPyeongGroup(BaseModel):
     ] = None
     representative_pyeong_id: Annotated[
         int | None,
-        Field(description='대표 평형 ID (real-price 의 --pyeong). 묶음에 든 평형 ID 중 하나다')
+        Field(description='대표 평형 ID (real-price 의 --pyeong-id). 묶음에 든 평형 ID 중 하나다')
     ] = None
     household_count: Annotated[
         int | None,
@@ -219,27 +219,27 @@ class NaverComplexSummary(Result):
     ] = []
     pyeong_groups: Annotated[
         list[NaverPyeongGroup] | None,
-        Field(description='평형 묶음 (대표 평수별 평형 번호). 빌라 단지는 키가 없고, 서버가 묶음을 주지 않으면 [], 조회 실패면 null. --pyeong 을 몇 개 주든 붙는다')
+        Field(description='평형 묶음 (대표 평수별 평형 번호). 빌라 단지는 키가 없고, 서버가 묶음을 주지 않으면 [], 조회 실패면 null. --pyeong-id 를 몇 개 주든 붙는다')
     ] = None
     pyeong_manage_cost: Annotated[
         NaverComplexMaintenanceFee | None,
-        Field(description='--pyeong 평형의 월 관리비. 평형을 하나만 줄 때만 키가 있고, 자료가 없으면 null')
+        Field(description='--pyeong-id 평형의 월 관리비. 평형을 하나만 줄 때만 키가 있고, 자료가 없으면 null')
     ] = None
     estimated_prices: Annotated[
         list[NaverMarketPrice] | None,
-        Field(description='--pyeong 평형의 기관별 최신 시세. 평형을 하나만 줄 때만 키가 있고, 시세가 없으면 []. 단지 유형을 몰라 시세를 묻지 않았거나 조회에 실패하면 null')
+        Field(description='--pyeong-id 평형의 기관별 최신 시세. 평형을 하나만 줄 때만 키가 있고, 시세가 없으면 []. 단지 유형을 몰라 시세를 묻지 않았거나 조회에 실패하면 null')
     ] = None
     trade_summary: Annotated[
         NaverRealPriceSummary | None,
         Field(description=(
-            '--pyeong 평형의 최근 3년 매매·전세 실거래 요약. 평형을 하나만 줄 때만 키가 있다. 그 거래 유형의 3년 거래가 없으면 5년으로 '
+            '--pyeong-id 평형의 최근 3년 매매·전세 실거래 요약. 평형을 하나만 줄 때만 키가 있다. 그 거래 유형의 3년 거래가 없으면 5년으로 '
             '요약하고 그 유형에 start_date 가 붙는다. 3개월 평균 recent_3m_average_manwon 은 5년으로 요약했으면 null 이다. 조회가 실패한 유형은 null'
         ))
     ] = None
     asking_price_per_pyeong: Annotated[
         dict[str, NaverPricePerPyeong | None] | None,
         Field(description=(
-            '--pyeong 평형의 평당 호가(만원/평)와 같은 동·구·시 평균 비교. {sale: …, jeonse: …}. 공급 평수 기준, 네이버 매물 호가 기준 '
+            '--pyeong-id 평형의 평당 호가(만원/평)와 같은 동·구·시 평균 비교. {sale: …, jeonse: …}. 공급 평수 기준, 네이버 매물 호가 기준 '
             '주간값(매주 월요일 갱신)이다. 평형을 하나만 줄 때, 아파트·오피스텔·재건축·분양권 단지만 키가 있다(빌라 등 다른 단지는 키가 없고, '
             '단지 유형을 모르면 null). 네이버가 평당가를 주지 않는 거래 유형은 그 키가 없고(둘 다 없으면 {}), 조회가 실패한 유형은 null'
         ))
@@ -257,7 +257,7 @@ class NaverComplexSummary(Result):
         Field(description='단지 페이지 URL')
     ]
 
-    # --pyeong 을 하나만 줘서 평형 정보(관리비·시세·실거래 요약·평당가)를 조회했는지. 아니면 그 키는 해당 없음이라 뺀다
+    # --pyeong-id 를 하나만 줘서 평형 정보(관리비·시세·실거래 요약·평당가)를 조회했는지. 아니면 그 키는 해당 없음이라 뺀다
     _pyeong_scoped: bool = PrivateAttr(default=False)
     # 재건축 단지인지. 아니면 reconstruction 은 해당 없음이라 뺀다
     _reconstruction_scoped: bool = PrivateAttr(default=False)

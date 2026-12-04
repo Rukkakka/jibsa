@@ -157,9 +157,9 @@ def get_nearby(
                 code='NOT_FOUND',
                 message=f'다방에서 찾지 못한 {TARGET_LABELS[target]}입니다: {target_id}',
                 hint=(
-                    '분양 ID 는 jibsa dabang search sales 결과의 presale_id 를 그대로 주세요 (단지 ID 는 --sale 없이 줍니다)'
+                    '분양 ID 는 jibsa dabang search sales 결과의 presale_id 를 그대로 주세요 (단지 ID 는 --presale 없이 줍니다)'
                     if sale else 'ID 를 같은 소스(dabang) 결과에서 그대로 옮겼는지 확인하세요'
-                    + (' (분양 ID 는 단지 ID 와 자릿수가 같습니다. search sales 의 presale_id 면 --sale <ID> 로 주세요)' if target == 'complex' else '')
+                    + (' (분양 ID 는 단지 ID 와 자릿수가 같습니다. search sales 의 presale_id 면 --presale <ID> 로 주세요)' if target == 'complex' else '')
                 ),
             ) from None
         raise

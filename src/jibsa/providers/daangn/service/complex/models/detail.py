@@ -62,7 +62,7 @@ class DaangnPyeong(BaseModel):
     ] = False
     area_group: Annotated[
         int | None,
-        Field(description='전용면적 묶음. 아파트형이 아닌 단지만 real-price·price-trend --area 에 넘긴다 (아파트형은 pyeong 을 --pyeong 에)')
+        Field(description='전용면적 묶음. 아파트형이 아닌 단지만 real-price·price-trend --area-group 에 넘긴다 (아파트형은 pyeong 을 --pyeong 에)')
     ] = None
 
     @model_serializer(mode='wrap')

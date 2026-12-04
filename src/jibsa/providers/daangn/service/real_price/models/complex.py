@@ -99,7 +99,7 @@ class DaangnRealPrice(BaseModel):
 class DaangnRealPriceBaseResult(OptionalPage[DaangnRealPrice]):
     """실거래 내역 공통.
 
-    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`. `has_more`: 더 오래된 거래가 더 있는지 (--years 를 줬으면 그 기간 안에서). 당근이
+    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`. `has_more`: 더 오래된 거래가 더 있는지 (--period 를 줬으면 그 기간 안에서). 당근이
     거래 목록을 주지 않았으면 null (모름).
     `items`: 최근 계약 순 실거래. 거래가 없으면 [], 당근이 거래 목록을 주지 않았으면 null (모름).
     `notes`: 전월세를 넘겨 본 범위, 거래가 없는 이유 안내. CLI 가 결과 위에 붙인다
@@ -115,7 +115,7 @@ class DaangnRealPriceBaseResult(OptionalPage[DaangnRealPrice]):
     ]
     start_date: Annotated[
         str | None,
-        Field(description='--years 로 준 기간의 시작일 (YYYY-MM-DD, 이날부터 계약). 주지 않았으면 키가 없다')
+        Field(description='--period 1년·3년 으로 준 기간의 시작일 (YYYY-MM-DD, 이날부터 계약). 주지 않았거나 전체면 키가 없다')
     ] = None
     month: Annotated[
         str | None,
@@ -143,7 +143,7 @@ class DaangnRealPriceResult(DaangnRealPriceBaseResult):
     ]
     area_group: Annotated[
         int | None,
-        Field(description='전용면적 묶음 (--area). null 이면 전체 평형. --pyeong 으로 골랐으면 키가 없다')
+        Field(description='전용면적 묶음 (--area-group). null 이면 전체 평형. --pyeong 으로 골랐으면 키가 없다')
     ] = None
     pyeong: Annotated[
         int | None,
@@ -155,7 +155,7 @@ class DaangnRealPriceResult(DaangnRealPriceBaseResult):
     ]
 
     def unused_keys(self) -> list[str]:
-        # 평형은 공급 평형(--pyeong)이나 전용면적 묶음(--area) 중 하나로 고른다. --pyeong 이면 area_group 이 null 로 남아 그
+        # 평형은 공급 평형(--pyeong)이나 전용면적 묶음(--area-group) 중 하나로 고른다. --pyeong 이면 area_group 이 null 로 남아 그
         # 설명('null 이면 전체 평형')대로 거르지 않은 것으로 읽혔다 (2026-11-12 리뷰·실측: 헬리오시티 --pyeong 32)
         return super().unused_keys() + ['pyeong' if self.pyeong is None else 'area_group']
 

@@ -96,7 +96,7 @@ def _unknown_trade_note(count: int) -> list[str]:
 def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
     """더 있는데 `limit` 에서 멈췄다는 [일부] 안내. 결과의 `has_more` 와 같은 값(`collected.has_more`)으로 정한다.
 
-    `--years 1` 은 가장 짧은 기간이라 기간을 좁히라고 하지 않는다 (2026-11-28 리뷰: 따를 수 없는 안내였다).
+    `--period 1년` 은 가장 짧은 기간이라 기간을 좁히라고 하지 않는다 (2026-11-28 리뷰: 따를 수 없는 안내였다).
     """
     if not collected.has_more:
         return []
@@ -110,13 +110,13 @@ def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
         # 쪽 상한에서 멈춘 것이라 --limit 을 늘려도 같은 자리에서 멈춘다 (2026-11-29 리뷰·재현: 쪽마다 빈 항목이 있으면 limit 199 가
         # 4쪽 196건에서 멈췄는데 --limit 을 늘리라고 했다). 받은 줄은 거래 유형을 읽지 못해 뺀 줄도 센다
         returned = len(collected.prices) + collected.unknown
-        next_step = '--years 기간을 좁혀 다시 찾으세요' if years > 1 else '나머지는 다방 웹에서 확인하세요'
+        next_step = '--period 1년 으로 기간을 좁혀 다시 찾으세요' if years > 1 else '나머지는 다방 웹에서 확인하세요'
         return [note(
             '일부',
             f'다방이 쪽마다 {_page_size(limit)}건을 다 채워 주지 않아(빈 항목 포함) {REAL_PRICE_MAX_PAGES}쪽까지 {returned}건을 받고 '
             f'멈췄습니다 (요청 {limit}건, 다방에 더 있음). {next_step}',
         )]
-    hint = more_hint(limit, REAL_PRICE_MAX_LIMIT, '--years 기간' if years > 1 else None)
+    hint = more_hint(limit, REAL_PRICE_MAX_LIMIT, '--period 1년 으로 기간' if years > 1 else None)
     returned = len(collected.prices)
     if collected.total is None:
         return [note('일부', f'최근 계약 순으로 {returned}건까지 받았고 더 있습니다. {hint}')]

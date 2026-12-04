@@ -239,7 +239,7 @@ def run_request_items_onerooms_v1(
 - 명령이 돌려주는 결과 모델은 `core.result.Result` 를 물려받고(`ListingDetail` 도 `Result` 다) `notes` 를 따로 정의하지 않는다. **목록을 돌려주는 결과 모델은 `Result` 대신 `Page[원소]`(소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`)를 물려받고** `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`·`items` 를 자기 클래스에서 다시 선언하지 않는다. 원소가 `SerializeAsAny[...]` 면 그대로 타입 인자로 준다. 칸 순서(페이지 칸 여섯 → 그 명령의 다른 칸 → `items`)는 모델이 아니라 `emit` 이 맞춘다 ([결과 틀](output-contract.md#결과-틀)). 서비스는 결과를 만들 때 `total_approximate=`(`total` 이 대략의 수일 때만 `True`, 기본값이 없다)·`limit=`(`--limit` 이 없으면 `None`)과 `items=` 를 넘기고, `has_more` 는 `[일부]` 안내와 같은 값을 한 곳에서 구해 둘이 같이 쓴다.
   `notes` 는 결과(`result`)의 칸이 아니라 `emit` 이 맨 위 `notes` 로 붙이는 안내다. 어떤 안내가 들어가는지는 모델 docstring 끝의 `` `notes`: `` 문단에 적는다.
   `emit` 은 결과의 `notes` 를 명령이 넘긴 `notes`(CLI 가 만든 안내) 뒤에 스스로 붙인다. 결과 앞에 모델에 없는 칸(지역·범위·단지 번호)을 붙일 때는 결과를 dict 로 풀지 않고
-  `emit(result, …, head={…})` 로 준다. 결과 둘을 한 JSON 으로 합치는 곳(네이버 `school --complexes`)만 두 결과의 `notes` 를 넘긴다.
+  `emit(result, …, head={…})` 로 준다. 결과 둘을 한 JSON 으로 합치는 곳(네이버 `school --assigned-complexes`)만 두 결과의 `notes` 를 넘긴다.
 - **만료 판정은 service 에서 한다.** 목록은 거래 불가 매물을 건너뛰고, 상세는
   `ListingUnavailableError(source, id, status=..., reason=...)` 를 던진다. 404 도
   `ListingUnavailableError` 로 바꾼다.
@@ -268,11 +268,9 @@ def run_request_items_onerooms_v1(
 - 소스마다 다른 점(일부 명령만 받는 조건, 사이트가 주는 값의 차이)은 그 소스 개발 가이드에 적는다.
 - CLI 옵션 별칭 중 네 소스가 도움말까지 똑같이 쓰는 것(`PrettyOption`, 보증금·월세·매매가 하한·상한)은 `cli/common/options.py`
   에 둔다. 도움말이 다르면 각 소스 CLI 에 둔다.
-- 같은 뜻의 조건도 옵션 이름·값은 소스 필터를 따라 다르다 (세대수 `--household-min` 과 다방 아파트 `--households-min`, 연식
-  네이버 `--building-age-max 10`·당근 `--approval 10년이내`·다방 `--built-within 10`, 관리비 포함 월세 당근
-  `--with-manage-cost`·다방 `--rent-includes-manage-cost`). 맞추려고 별칭을 늘리지 않는다. 2026-10-31 에이전트 검증
-  (sonnet·opus, 이 조건들을 네 소스에 거는 부탁 6회)에서 모두 소스별 `--help` 를 먼저 읽고 이 이름으로 한 번도 틀리지
-  않았다. 다른 소스 이름을 옮겨 쓰면 Click 의 비슷한 옵션 제안이나 소스별 `UsageHints` 가 이 명령의 옵션을 알린다.
+- 같은 뜻의 조건은 소스가 달라도 같은 옵션 이름이고, 받는 값은 소스 필터를 따라 다르다 (연식 네이버·다방 `--building-age-max 10`,
+  당근 `--building-age 10년이내`). 이름 짓는 규칙은 [입력 이름 규칙](output-contract.md#입력-이름-규칙)이다. 다른 소스 이름을
+  옮겨 쓰면 Click 의 비슷한 옵션 제안이나 소스별 `UsageHints` 가 이 명령의 옵션을 알린다.
 
 ## 웹 화면과의 대응
 
@@ -293,7 +291,7 @@ jibsa 는 사이트를 대체하는 도구가 아니라, 사이트가 로그인 
 | --- | --- | --- |
 | 웹에 있는데 jibsa 에 없는 기능 | 괜찮다. 넣을지는 따로 고른다 | 당근 추천 '함께 본 단지', 후기 본문, 카카오 장소 검색으로 회사 찾기 |
 | jibsa 결과가 사이트에서 얻을 수 없는 것 | 안 된다 | 못 찾은 이름을 다른 소스로 찾기, 받은 매물을 금액으로 다시 거르기, 반경 순 재정렬, 같은 이름 후보 중 하나 고르기 |
-| 같은 API 로 더 편하게 | 된다. 다른 점을 소스 개발 가이드에 적는다 | 한 번에 50건 받기, 매매·전세·월세를 한 번에, `--max-minutes` 로 좁히기 |
+| 같은 API 로 더 편하게 | 된다. 다른 점을 소스 개발 가이드에 적는다 | 한 번에 50건 받기, 매매·전세·월세를 한 번에, `--subway-minutes-max` 로 좁히기 |
 
 ### 안 되는 것
 
@@ -313,11 +311,11 @@ jibsa 는 사이트를 대체하는 도구가 아니라, 사이트가 로그인 
 - **탭을 한 번에 보기.** 당근 `compare` 는 웹이 매매·전세·월세 탭을 하나씩 보여 주는 것을 한 번에 준다. 신고가 `--previous-days`
   는 웹이 보여 주지 않는 이전 공개일까지 같은 변수(`includePreviousDays`)로 받는다. `real-price` 는 평형을 안 주면 웹의 평형
   탭을 모두 합친 모든 평형이다 (거래마다 면적이 있다).
-- **웹에 없는 조건으로 좁히기.** `--max-minutes`·`--years` 처럼 받은 결과의 부분집합만 남기는 조건. 서버가 받지 않는 조건이면
+- **웹에 없는 조건으로 좁히기.** `--subway-minutes-max`·`--period`(당근 실거래) 처럼 받은 결과의 부분집합만 남기는 조건. 서버가 받지 않는 조건이면
   판정할 값이 응답에 있어야 하고, 매물을 뺄 때는 `notes` 로 알린다 ([서버 필터와 클라이언트 후처리](#서버-필터와-클라이언트-후처리)).
-- **웹 UI 에 없지만 서버가 받는 조합.** 종류 없는 당근 `popular-listings` 전체 순위, 지역 실거래의 전월세(`BORROW`).
+- **웹 UI 에 없지만 서버가 받는 조합.** 종류 없는 당근 `region-popular-listings` 전체 순위, 지역 실거래의 전월세(`BORROW`).
 - **웹에서 고를 수 있는 값을 기본으로.** 정렬·기간·유형처럼 웹 화면에서 고를 수 있는 값을 웹 기본과 다르게 jibsa 기본값으로
-  삼기 (네이버 `trend --period` 기본 1년, 웹 위젯 기본 5년). 웹에서 그 값을 고르면 같은 결과다.
+  삼기 (네이버 `region-trend --period` 기본 1년, 웹 위젯 기본 5년). 웹에서 그 값을 고르면 같은 결과다.
 - **출력 보강.** 거리(`distance_km`)·시·도 채우기처럼 매물·가격·순서·수를 바꾸지 않는 덧붙임.
 
 ### 확인 방법

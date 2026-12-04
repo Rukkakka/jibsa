@@ -441,7 +441,7 @@ def resolve_area(
             complete=not partial,
         )
     if sido is not None:
-        # 구를 받지 않는 명령(인기 매물)에 구를 권하면 그 구도 받지 않는다 (2026-11-12 검증: 'popular-listings 서울' 의 예시
+        # 구를 받지 않는 명령(인기 매물)에 구를 권하면 그 구도 받지 않는다 (2026-11-12 검증: 'region-popular-listings 서울' 의 예시
         # '강남구' 를 다시 넣으니 '구 이름이라 이 명령에서는 받지 않습니다')
         unit = '구' if '구' in levels else '동'
         children = [area.full_name for area in areas if area.level == unit and area.name1 == sido.name1]
@@ -464,7 +464,7 @@ def resolve_area(
             complete=not partial,
         )
     admin_dong_hint = legal_dong_hint(query)
-    # 좌표(--lat/--lng)는 받는 명령만 `other_inputs` 로 권한다. 예전에는 늘 권해 좌표를 받지 않는 명령(popular-listings·
+    # 좌표(--lat/--lng)는 받는 명령만 `other_inputs` 로 권한다. 예전에는 늘 권해 좌표를 받지 않는 명령(region-popular-listings·
     # region-real-price)에서 그대로 따르면 'No such option: --lat' 이었다 (2026-11-12 검증)
     hint = admin_dong_hint or (
         '당근에는 리 단위 지역이 없습니다. 상위 읍·면 이름으로 찾으세요' if last.endswith('리') else _region_name_hint(levels)
@@ -528,7 +528,7 @@ def search_areas_result(client: DaangnClient, query: str) -> DaangnAreaSearchRes
 
 
 def resolve_dong(client: DaangnClient, name: str) -> DaangnRegion:
-    """동 하나만 받는 명령(popular-listings)의 동 (`resolve_area`)."""
+    """동 하나만 받는 명령(region-popular-listings)의 동 (`resolve_area`)."""
     return resolve_area(client, name, levels=frozenset({'동'})).as_region()
 
 

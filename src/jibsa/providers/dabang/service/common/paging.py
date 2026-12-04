@@ -203,7 +203,7 @@ def more_list_notes(
 
 
 def region_info_list_notes(pages: DabangPages[Any], limit: int, *, subject: str, narrow: str | None) -> list[str]:
-    """동네정보 목록(search schools·hot-places)이 다방의 전부가 아닐 때의 안내. 다 받았으면 빈 목록.
+    """동네정보 목록(search schools·region-hot-places)이 다방의 전부가 아닐 때의 안내. 다 받았으면 빈 목록.
 
     받은 줄과 결과 줄이 1:1 이라 `len(pages.rows)` 가 결과 수다.
 

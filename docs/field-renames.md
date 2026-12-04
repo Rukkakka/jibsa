@@ -1,6 +1,6 @@
 # 출력 칸 이름 바뀜 (옛 이름 → 새 이름)
 
-네 소스의 출력 칸 이름·모양을 용어집 하나로 맞추고 출력 틀(`notes`·`result`)과 목록 칸 이름(`items`)을 통일하며 바뀐 칸 전부다 (CHANGELOG 의 같은 버전 "호환 깨짐" 항목). 옛 이름으로 칸을 읽던 프롬프트·스크립트·`--fields` 는 이 표대로 새 이름으로 바꾼다. 이름 규칙은 [출력 규약의 칸 이름 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/development/output-contract.md) 에 있다.
+네 소스의 출력 칸 이름·모양을 용어집 하나로 맞추고 출력 틀(`notes`·`result`)과 목록 칸 이름(`items`)을 통일하며 바뀐 칸 전부다 (CHANGELOG 의 같은 버전 "호환 깨짐" 항목). 옛 이름으로 칸을 읽던 프롬프트·스크립트·`--fields` 는 이 표대로 새 이름으로 바꾼다. 이름 규칙은 [출력 규약의 칸 이름 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/development/output-contract.md#칸-이름-규칙) 에 있다.
 
 ## 읽는 법
 
@@ -375,9 +375,9 @@
 | price-trend | `total_transactions` | `total_trade_count` |  |
 | price-trend | `transaction_count` | `months[].trade_count` |  |
 | price-trend | `year_month` | `months[].month` |  |
-| real-price (·--item) | `floor` | `floor + floor_number` | 값 표기 바뀜 |
-| real-price (·--item) | `since` | `start_date` |  |
-| real-price (·--item) | `transactions` | `trades` |  |
+| real-price (·--listing) | `floor` | `floor + floor_number` | 값 표기 바뀜 |
+| real-price (·--listing) | `since` | `start_date` |  |
+| real-price (·--listing) | `transactions` | `trades` |  |
 | region-real-price | `approved_at` | `approved_date` |  |
 | region-real-price | `data_date` | `latest_published_date` |  |
 | region-real-price | `floor` | `floor + floor_number` | 값 표기 바뀜 |
@@ -572,3 +572,64 @@
 | region-ranking·trending-complexes·trade-rankings | `rankings` | `items` | trending-complexes·trade-rankings 는 `total`·`limit`·`has_more` 새로 (다방이 순위 결과나 순위 목록을 주지 않으면(`null`) `items`·`total`·`has_more` 가 `null`, `returned` 가 0 이고 빈 항목을 빼고 읽었으면 `total` 이 `null`), 다방 순위를 `--limit` 으로 자르면 새 `[일부]`. region-ranking 도 첫 쪽부터 순위를 못 받으면 `items`·`total`·`has_more` 가 `null` 이고 `returned` 가 0 |
 | sale-schedule | `schedules` | `items` | `has_more` 새로. `total` 은 `--region` 을 주면 지역으로 거른 뒤 수 (거르다 멈췄으면 `null`) |
 | search locations | `regions`·`stations`·`universities`·`complexes`·`presales` | `regions.items`·`stations.items`·`universities.items`·`complexes.items`·`presales.items` | 종류마다 페이지 칸 여섯을 가진 작은 틀. 빈 항목을 빼고 읽은 종류의 `total` 은 `null` |
+
+## 입력 이름 (명령·옵션·위치 인자)
+
+같은 뜻의 입력은 소스가 달라도 같은 이름이 되도록 명령·옵션 이름도 바꿨다 (CHANGELOG 의 같은 버전 "호환 깨짐" 항목). 옵션이 받는 값·기본값·뜻과 출력은 그대로고 이름만 바뀌었다. 옛 이름으로 부르면 요청을 보내기 전에 `INVALID_ARGUMENT`(exit 2)이고 `hint` 가 새 이름을 알린다. 이름 규칙은 [출력 규약의 입력 이름 규칙](https://github.com/Rukkakka/jibsa/blob/main/docs/development/output-contract.md#입력-이름-규칙) 에 있다.
+
+- 위 출력 칸 표의 명령 이름은 칸이 바뀐 때의 이름이다 (`region-trades` = 지금 `region-real-price`, `trend` = `region-trend`, `neighborhood` = `region-info`, `hot-places` = `region-hot-places`, `trade-rankings` = `trade-ranking`, `popular-listings` = 지금 `region-popular-listings`(당근·다방)).
+- 위치 인자(`item_id` → `listing_id`, `query` → `region` 등)는 도움말에 보이는 이름만 바뀌어 치는 법이 같다. 아래 표에서 뺐다.
+- 아래 표는 0.12.0 에 있던 이름만 적었다. 0.12.0 뒤에 생겼다가 바뀐 이름(직방 `region-trades` 등)도 부르면 `hint` 가 새 이름을 알린다.
+
+### 직방
+
+| 명령 | 옛 이름 | 새 이름 |
+| --- | --- | --- |
+| search listings stay | `--building` | `--type` (`-t`) |
+| search listings stay | `--rooms` | `--room` |
+| real-price·search listings --complex | `--pyeong` | `--pyeong-id` |
+
+### 네이버
+
+| 명령 | 옛 이름 | 새 이름 |
+| --- | --- | --- |
+| (명령 이름) | `trend` | `region-trend` |
+| (명령 이름) | `search redevelopment` | `search redevelopments` |
+| search listings | `--one-room-shape` | `--structure` |
+| search listings | `--subway-minutes` | `--walk-minutes-max` |
+| search listings | `--parking` | `--complex-parking` |
+| complex·search listings | `--dong` | `--building-dong` |
+| complex·real-price·market-price·search listings | `--pyeong` | `--pyeong-id` |
+| real-price | `--pages` | `--limit` (값 뜻도 바뀜: 쪽 수가 아니라 거래 수라 `--pages 2` 는 `--limit 20`) |
+
+### 당근
+
+| 명령 | 옛 이름 | 새 이름 |
+| --- | --- | --- |
+| search listings·search commute | `--with-manage-cost` | `--rent-includes-manage-cost` |
+| search listings·search commute | `--option` | `--condition` |
+| search listings·search commute | `--room-count` | `--room` |
+| search listings·search commute·search complexes | `--approval` | `--building-age` |
+| search commute | `--max-minutes` | `--subway-minutes-max` |
+| (명령 이름) | `popular-listings` | `region-popular-listings` |
+| real-price | `--item` | `--listing` |
+| real-price | `--years` | `--period` (값 뜻도 바뀜: 햇수가 아니라 이름표 `1년`·`3년`·`전체`라 `--years 3` 은 `--period 3년`) |
+| real-price·price-trend | `--area` | `--area-group` (`compare --area` 는 그대로) |
+| region-reviews | `--top` | `--limit` |
+
+### 다방
+
+| 명령 | 옛 이름 | 새 이름 |
+| --- | --- | --- |
+| (명령 이름) | `neighborhood` | `region-info` |
+| (명령 이름) | `trade-rankings` | `trade-ranking` |
+| (명령 이름) | `popular-listings` | `region-popular-listings` |
+| real-price | `--years` | `--period` (값 뜻도 바뀜: 햇수가 아니라 이름표 `1년`·`3년`이라 `--years 1` 은 `--period 1년`) |
+| search listings apt | `--households-min`·`--households-max` | `--household-min`·`--household-max` |
+| search listings apt | `--area-pyeong-min`·`--area-pyeong-max` | `--supply-area-pyeong-min`·`--supply-area-pyeong-max` |
+| search listings officetel | `--area-pyeong-min`·`--area-pyeong-max` | `--contract-area-pyeong-min`·`--contract-area-pyeong-max` |
+| search listings room·villa·officetel·apt | `--built-within` | `--building-age-max` |
+| search sales | `--state` | `--status` |
+| sale-schedule | `--from` | `--start-date` |
+| region-ranking | `--by` | `--sort` |
+| real-price·price-trend·search listings --complex | `--pyeong` | `--pyeong-id` |
