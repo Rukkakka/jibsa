@@ -282,12 +282,12 @@ class DaangnClient(BaseHTTPClient):
     map_reviews_endpoint: ClassVar[str] = '/map/{name1}/{name2}/reviews'
     map_dong_reviews_endpoint: ClassVar[str] = '/map/{name1}/{name2}/{name3}/reviews'
     graphql_endpoint: ClassVar[str] = '/graphql'
-    # 아래 해시는 웹 번들에서 꺼냈다. 주석은 웹의 쿼리 이름과 번들 파일이고, 괄호 안의 2026-11 표시는 그 해시를 꺼냈거나
-    # 다시 꺼내 맞춘 번들이다. 2026-11-v58·2026-11-v73 은 웹 배포 이름(번들 주소 `…/realty-web/2026-11-v73-cf23fe5/…` 의
+    # 아래 해시는 웹 번들에서 꺼냈다. 주석은 웹의 쿼리 이름과 번들 파일이고, 괄호 안의 2026-11·2026-12 표시는 그 해시를 꺼냈거나
+    # 다시 꺼내 맞춘 번들이다. 2026-11-v58·2026-11-v73·2026-12-v66 은 웹 배포 이름(번들 주소 `…/realty-web/2026-11-v73-cf23fe5/…` 의
     # 앞부분)이고, '2026-11-12 번들' 은 그날 받은 번들로 배포 이름을 적어 두지 않았다. 표시가 없는 해시는 2026-10-v58 번들에서
     # 꺼냈다
-    # MapShell-*.js 의 RegionArticleListPanelPaginationQuery
-    article_feed_query_id: ClassVar[str] = '530da3a4b31d9e972d6e4c28746b3870ddfaedbb6c2dbeb14f84a780811d95df'
+    # MapShell-*.js 의 RegionArticleListPanelPaginationQuery (2026-12-v66)
+    article_feed_query_id: ClassVar[str] = '163672ab0a439770c523b572a52c3005e6130f9b2f6d399d157da227e4501d4b'
     # MapView-*.js 의 MapFloatingControlsArticleCountQuery
     articles_count_query_id: ClassVar[str] = 'f2120ef2ef8147690d1036f7a44b7a77ba9bb24e27a1eab2e5fb9e3de1e6c4bc'
     # regionByCoordinateQuery-*.js 의 regionByCoordinateQuery
@@ -296,8 +296,8 @@ class DaangnClient(BaseHTTPClient):
     search_complexes_query_id: ClassVar[str] = 'd5c4d68d4e00b8d0e108ad0eff22975e957d4e10d707c3ddddbe8c3ced72a820'
     # ComplexTopicPanelQuery-*.js 의 useTransactionComplexPagination_Query (단지 실거래가, 2026-11-v58)
     complex_by_original_id_query_id: ClassVar[str] = '0759ba56316842fa18e7e3379d7c1c449ffa7591fbf22b6fcba6911a32535220'
-    # ComplexArticleListPanel-*.js 의 ComplexArticleListPanelQuery (단지 매물 목록)
-    complex_articles_query_id: ClassVar[str] = '0df6a807dedf33d8ab07ef486a9f1980a5652c41396eafc4237274913ab48f7a'
+    # ComplexArticleListPanel-*.js 의 ComplexArticleListPanelQuery (단지 매물 목록, 2026-12-v66)
+    complex_articles_query_id: ClassVar[str] = '8fb5bd9932456383b887db4de2ae981f010ec8e35ac8e4c54540bf67eee10b91'
     # ComplexTopicPanelQuery-*.js 의 useTransactionArticlePagination_Query (매물 실거래가, 2026-11-v58)
     article_by_original_article_id_query_id: ClassVar[str] = (
         '92851d5818157db86f12ec367d39e8896eef0cd2c3ed6d9639c6aa7cad86c7d6'
@@ -312,9 +312,9 @@ class DaangnClient(BaseHTTPClient):
     nearest_commute_station_query_id: ClassVar[str] = '3d03f833ea763d068a3bf71e3555b82947077f6ad92cec890eb5434996501781'
     # useNearestStation-*.js 의 CommuteMapViewPinsQuery (commuteStations: 회사 역에서 갈 수 있는 역 전부, 페이지 없음. 2026-11-v73)
     commute_stations_query_id: ClassVar[str] = '829225ee221a10220b3b27ffff768e29f200ac51caa1d14669fb32011196d675'
-    # CommuteStationDetailView-*.js 의 CommuteStationDetailPaginationQuery (첫 페이지도 after 없이 같은 결과)
+    # CommuteStationDetailView-*.js 의 CommuteStationDetailPaginationQuery (첫 페이지도 after 없이 같은 결과, 2026-12-v66)
     commute_station_article_connection_query_id: ClassVar[str] = (
-        '361740aa91f841a681d3bd7d954d4b4de96d89e629d4eec26d901248668ff97d'
+        '5103e1e7736ff3ce24f21028a961d7607dc817d4abf93e116ca433b8ddc4c085'
     )
     # index-*.js 의 RegionLivedReviewListPanelQuery (동네 후기 목록, 2026-11-v58)
     lived_reviews_by_region_query_id: ClassVar[str] = '304737ba85360e2cc892063d12508accde16434cbb05f2cece753686696b46f6'
@@ -332,9 +332,10 @@ class DaangnClient(BaseHTTPClient):
     # ComplexTopicPanelQuery-*.js 의 useTransactionComplexRefetchQuery (단지 화면 시세 그래프, 2026-11-12 번들). 예전에 쓰던
     # 단지 비교 화면 차트 ComplexComparePriceChartQuery(be9955e8…)는 평형 타입 코드로 거를 수 없다
     complex_price_chart_query_id: ClassVar[str] = 'eab73987f6c8dc1ca3b90bd7342747a0a1141db667b6949bae83b3401d81e3c2'
-    # index-*.js 의 fetchSubwayResultQuery (역 이름 검색)
+    # fetchSubwayResult-*.js 의 fetchSubwayResultQuery (역 이름 검색, 2026-12-v66). 이 빌드에서 이름이 같은 역을 가르는
+    # pathName('양평-경기')·sameNameLabel('경기')이 더해졌다. jibsa 는 같은 이름 역을 노선으로 가려 읽지 않는다
     search_subway_station_pois_query_id: ClassVar[str] = (
-        'f765b400e0498e4a4f0f7fe8adef1d2baffb46b5132227996cb4dbdb622c31cb'
+        'e0d26d95e915e52615e28fcdb4622012c9c28034a56350341db26c69c5569ae1'
     )
     # fetchRegionResult-*.js 의 fetchRegionResultQuery (지도 검색창 지역 검색, 2026-11-v58)
     search_region_query_id: ClassVar[str] = '0400d3772118e5cbdce1f81f3ef5c26e0164d92847f1cdb9e4dbc2756b11cf90'
@@ -344,19 +345,19 @@ class DaangnClient(BaseHTTPClient):
     search_address_query_id: ClassVar[str] = '681904380a1ddbca5e91d2323d7db3e812984685aabf62c2fa9b830b9565dab8'
     # MapShell-*.js 의 getPlaceByJusoAddressQuery (주소 후보 → 좌표·단지·건물, 2026-11-12 번들)
     unit_by_address_query_id: ClassVar[str] = '0bd0f71ca6dea94f68c0bef2a6afd3f392107294045374697558ed5f4000dd7b'
-    # ArticleListPanel-*.js 의 ArticleListPanelPaginationQuery (지도 동 클러스터 매물 목록, 2026-11-v58)
+    # ArticleListPanel-*.js 의 ArticleListPanelPaginationQuery (지도 동 클러스터 매물 목록, 2026-12-v66)
     article_by_cluster_id_query_id: ClassVar[str] = (
-        'efc299738ff3513c3ec35223e48fe3cd99788c69e3d932b217ca7bebf2803e12'
+        '2fb1cf3a5a0a04e67209b5a3163c8ec38a7441fc2e132d7ac99fc09053e38cd4'
     )
     # MapView-*.js 의 MapViewRegionClustersQuery (지도 지역 거품의 매물 수, 2026-11-v58)
     article_clusters_query_id: ClassVar[str] = 'b7ad686faa8395b87280d7f72ae48f4ca165ea893bd3850a8507bd55c99715c9'
-    # MapShell-*.js 의 UniversityArticleListPanelPaginationQuery (대학 주변 매물, 2026-11-v58)
+    # MapShell-*.js 의 UniversityArticleListPanelPaginationQuery (대학 주변 매물, 2026-12-v66)
     university_article_connection_query_id: ClassVar[str] = (
-        '29cb85490d868a0170997a70fbac6c26e9b5f0f97d7874a98edb2dd5229c90f4'
+        '73ea3575b8b1cb4e7e4ef19a1b6bc76db9237c0cff12d61ba513ed97a41e8171'
     )
-    # MapShell-*.js 의 SubwayArticleListPanelPaginationQuery (역 주변 매물)
+    # MapShell-*.js 의 SubwayArticleListPanelPaginationQuery (역 주변 매물, 2026-12-v66)
     subway_station_article_connection_query_id: ClassVar[str] = (
-        '246140eaaca77d3bcc264e76bc4feb013fe9c0b10fc91b077ef9f235658b0d27'
+        '38b58ed88c7b4b8d0fb5e4804fae6c0d897866a04810cffe190be8d2bfed7b47'
     )
     # ComplexSchoolListPanel-*.js 의 ComplexSchoolListPanelQuery (단지 근처 학교·어린이집, 2026-11-v58)
     complex_schools_query_id: ClassVar[str] = '94fe92d51a7ff59c79d2d17b050ab144c8eada7d40e933e69f660ef5a6ee4b20'
@@ -381,9 +382,9 @@ class DaangnClient(BaseHTTPClient):
     # ComplexTopicPanelQuery-*.js 의 TrendingComplexListPanelListQuery (인기 급상승 단지 더 보기 패널, first 50, 2026-11-12
     # 번들). 예전에 쓰던 홈 섹션 HomeTrendingComplexSectionListQuery(528cbae2…, first 5)와 필드가 같다
     trending_complexes_query_id: ClassVar[str] = '2be8a295c5539bc6a52076ad9864f51e42c47fcbbc9a3c657749138450067044'
-    # PopularArticleRankingPanel-*.js 의 PopularArticleRankingPanelQuery (조회수 많은 매물)
+    # PopularArticleRankingPanel-*.js 의 PopularArticleRankingPanelQuery (조회수 많은 매물, 2026-12-v66)
     get_view_ranking_articles_query_id: ClassVar[str] = (
-        '4f9f7ec5755d40d9903ae145b9343c74b9e46d914c0f5f1fcfac4864d6cc054d'
+        'cbc0f53700397eb01ee7ce8a5b6ed00aa18aa394969f2d07b1e4968d1ced39b9'
     )
     # 위 해시마다 웹 번들의 쿼리 이름 (Relay `params: {id: <해시>, name: <쿼리 이름>}`). 주간 API 감시가 웹 번들에서 같은 이름
     # 쿼리의 해시와 견줘 해시가 바뀌었거나 쿼리가 사라졌거나 이름만 바뀐 것을 알린다 (scripts/monitor/api_check.py 의
