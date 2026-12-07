@@ -1,5 +1,5 @@
 # 당근 웹 번들의 GraphQL 쿼리 이름. 주간 API 감시(check_daangn_queries)가 여기 없는 웹 쿼리를 새로 생긴 쿼리로 알린다.
-# `python scripts/monitor/api_check.py daangn-queries` 가 다시 쓴다 (2026-11-23 웹 번들)
+# `python scripts/monitor/api_check.py daangn-queries` 가 다시 쓴다 (2026-12-07 웹 번들)
 AdPerformanceDialogQuery
 AddComplexBottomSheetQuery
 AddComplexBottomSheetRefetchQuery
@@ -20,6 +20,9 @@ ArticleIdVerifyQuery
 ArticleIdVerifyRejectQuery
 ArticleListPanelPaginationQuery
 ArticleListPanelQuery
+ArticleNotFoundRecommendQuery
+ArticleTransactionSectionAreaSeedQuery
+ArticleTransactionSectionQuery
 ArticleWriterSelectBrokersQuery
 ArticlesBrokerBlockQuery
 BizProfileArticleListPaginationQuery
@@ -33,9 +36,6 @@ BizProfileReviewSectionQuery
 BizProfileSelectStepQuery
 BrokerChatDialogQuery
 BrokerChatHeaderQuery
-BrokerageRequestChannelListDialogRefetchQuery
-BrokerageRequestListPaginationQuery
-BrokerageRequestListQuery
 BudgetSection_ExpectImpressionQuery
 BuildingIdLivedReviewsSeoQuery
 BuildingIdNearbyLivedReviewPagesQuery
@@ -82,6 +82,7 @@ ComplexNearbySectionQuery
 ComplexNearbySectionRecQuery
 ComplexPhotoExhibitionPanelJoinedApartmentQuery
 ComplexPhotoExhibitionPanelQuery
+ComplexPinHoverCardQuery
 ComplexPinLayerQuery
 ComplexPinLayerWatchQuery
 ComplexRankingHubNewHighSeoQuery
@@ -109,6 +110,7 @@ GoodNeighborhoodDetailArticlesQuery
 GoodNeighborhoodDetailQuery
 GoodNeighborhoodRegionQuery
 GoodNeighborhoodResultQuery
+GuidePinnedReviewsQuery
 HandledComplexChipRowQuery
 HeaderPartsNoticeCountQuery
 HomePolicyScheduleSectionQuery
@@ -117,6 +119,8 @@ HomeSeoLinksSectionDongQuery
 HomeSeoLinksSectionRegionQuery
 HomeSeoLinksSectionSubwayQuery
 HomeSeoLinksSectionUniversityQuery
+HomeTourPhotosQuery
+HomeTourPhotosRefetchQuery
 HomeTrendingComplexSectionListQuery
 LandTitleHistoryPanelPaginationQuery
 LandTitleHistoryPanelQuery
@@ -189,12 +193,13 @@ SubscriptionDetailContentQuery
 SubscriptionFeedContentQuery
 SubwayArticleListPanelPaginationQuery
 SubwayArticleListPanelQuery
-SubwayArticleListPanelStationQuery
 SubwayLandingArticlesQuery
 TrendingComplexListPanelListQuery
 TrendingRegionSeoQuery
 UniversityArticleListPanelPaginationQuery
 UniversityArticleListPanelQuery
+UnleashFlagDefinitionsQuery
+WatchArticlesEmptyRecommendSectionQuery
 WatchComplexChipListQuery
 articleAdStateRefetchQuery
 articleSeoQuery
@@ -204,6 +209,8 @@ chatArticleDetailQuery
 chatBrokerageDraftDetailQuery
 chatCsChatPageQuery
 cityUniversityLinksQuery
+complexProfileLatestRentQuery
+complexProfileQuery
 coordinateFinderQuery
 debugUserStateQuery
 dongLandingLookupCityQuery
@@ -217,6 +224,23 @@ fetchRegionResultQuery
 fetchSchoolSearchResultQuery
 fetchSubwayResultQuery
 fetchUniversitySearchResultQuery
+findArticleComplexOfQuery
+findArticleInBoundsQuery
+findArticleInComplexQuery
+findArticleRecommendQuery
+findArticleSimilarQuery
+findComplexNearbyQuery
+findComplexRecommendQuery
+findComplexSearchQuery
+findComplexWhereQuery
+findPhotoArticleQuery
+findPhotoComplexQuery
+findPhotoFloorPlanQuery
+findPhotoInteriorQuery
+findPlaceRegionQuery
+findPlaceSearchQuery
+findPlaceStationQuery
+findSchoolQuery
 getAdvertisementQuery
 getAdvertiserHasTaxInfoQuery
 getCorAddressByFullAddressQuery
@@ -226,6 +250,8 @@ getViewerLatestAdvertiserQuery
 homeCeoQuery
 irosMaintenanceQuery
 livedReviewMapPointsQuery
+mapRangeQuery
+mapRouteQuery
 membersJoinRequestsPaginationQuery
 membersPageQuery
 newArticleCatchupPromotionQuery
@@ -236,14 +262,24 @@ rLegalDongQuery
 rRegionQuery
 regionByCoordinateQuery
 regionByOriginalRegionIdQuery
+reviewFindQuery
+reviewSchoolQuery
+reviewSummaryQuery
 reviewsCeoQuery
 reviewsDistrictBuildingPagesQuery
 reviewsDistrictDongPagesQuery
 reviewsDistrictQuery
 reviewsDongComplexesQuery
 routerQuery
+saveArticleWatchQuery
+saveComplexWatchQuery
+saveRegionQuery
+saveSubscribesQuery
+saveViewerQuery
+schoolShuttlesQuery
 searchJusoByAddressQuery
 subwayStationPoisQuery
+subwayStationsByPathQuery
 trendingRegionTabsQuery
 universityLandingQueryArticlesQuery
 universityLandingQueryPoiQuery
@@ -251,6 +287,7 @@ useAdvertiserOnboardingQuery
 useArticleSubscribesQuery
 useBizProfileCheckQuery
 useBizProfileOwnerVerificationQuery
+useBizProfilePhoneInquiryQuery
 useBrokerChatQuery
 useChatCanChatQuery
 useChatQuery
@@ -276,6 +313,7 @@ useSelectedSchoolOverlayQuery
 useTransactionArticlePaginationArticleBorrowRefetchQuery
 useTransactionArticlePaginationArticleBuyRefetchQuery
 useTransactionArticlePagination_Query
+useTransactionArticleRefetchQuery
 useTransactionComplexPaginationComplexBorrowRefetchQuery
 useTransactionComplexPaginationComplexBuyRefetchQuery
 useTransactionComplexPagination_Query

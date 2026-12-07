@@ -216,12 +216,13 @@ zigbang_retry = retry(
 PLATFORM_HEADERS: dict[str, str] = {
     'x-zigbang-platform': 'www',
 }
-# 아파트 API (`/apt`). 웹 아파트 SDK 가 자기 버전을 붙여, 직방 웹이 새로 배포되면 값이 바뀐다 (2026-11-12 실측 0.128.0). 서버는
-# 이 값을 보지 않아(같은 날 실측: 지금 값·옛 값·헤더 없음이 같은 결과) 낡아도 고장은 나지 않지만 웹과 헤더가 달라진다. 매일 API 감시가
-# 첫 화면 _app 번들의 값과 대조해 바뀌면 경고로 알린다 (`scripts/monitor/api_check.py` 의 `check_zigbang_sdk_versions`)
+# 아파트 API (`/apt`). 웹 아파트 SDK 가 자기 버전을 붙여, 직방 웹이 새로 배포되면 값이 바뀐다 (2026-12-04 실측 0.135.0,
+# 0.128.0 에서 올랐다). 서버는 이 값을 보지 않아(2026-11-12 실측: 지금 값·옛 값·헤더 없음이 같은 결과) 낡아도 고장은 나지 않지만
+# 웹과 헤더가 달라진다. 매일 API 감시가 첫 화면 _app 번들의 값과 대조해 바뀌면 경고로 알린다 (`scripts/monitor/api_check.py` 의
+# `check_zigbang_sdk_versions`)
 APT_HEADERS: dict[str, str] = {
     **PLATFORM_HEADERS,
-    'sdk-version': '0.128.0',
+    'sdk-version': '0.135.0',
 }
 # 단기임대 API (`stay-apis`). 웹 단기임대 SDK 가 자기 버전을 붙인다 (2026-11-18 실측 zigbang-stay-sdk:0.12.0, 0.11.0 에서 올랐다). 감시는 위와 같다
 STAY_HEADERS: dict[str, str] = {
