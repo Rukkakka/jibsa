@@ -703,7 +703,7 @@ def city_district_names(client: NaverClient, code: str) -> list[str] | None:
     """
     # 리뷰 오탐 (2026-11-18): 시 코드 앞 두 자리는 네이버 시·도 코드와 같다 (강원 51·전북 52·전남광주 12 모두 시·도 목록과 같은 새 코드, 전주·목포·춘천 실측)
     sido_code = code[:2] + '00000000'
-    # 실패하면 CLI(`cli/naver.py` `_area_location`)가 반경으로 찾았다는 [실패] 안내를 이미 낸다
+    # 실패하면 CLI(`cli/naver/search/common.py` `area_location`)가 반경으로 찾았다는 [실패] 안내를 이미 낸다
     sub_regions, dropped = result_with_null_items(
         lambda: sub_regions_response(client, 'GUN', sido_code), notes=None, what='시·군·구 목록', unknown='',
     )
@@ -724,7 +724,7 @@ def only_district_of_province(client: NaverClient, sido_code: str) -> tuple[str,
     목록에서 빈 항목(null)을 빼고 읽었으면 하나뿐인지 모르므로 조회가 실패한 것과 같게 'unknown' 이다.
     그 코드를 `legalDivisionArticleList` 의 시·군·구(GUN)에 넣으면 세종 전체 매물이 온다 (2026-11-19 실측).
     """
-    # 실패하면 CLI(`cli/naver.py` `_area_location`)가 반경으로 찾았다는 [실패] 안내를 이미 낸다
+    # 실패하면 CLI(`cli/naver/search/common.py` `area_location`)가 반경으로 찾았다는 [실패] 안내를 이미 낸다
     children, dropped = result_with_null_items(
         lambda: sub_regions_response(client, 'GUN', sido_code), notes=None, what='시·군·구 목록', unknown='',
     )

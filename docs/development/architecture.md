@@ -19,7 +19,7 @@ cli/                 Typer 명령. 인자 검증 → service 호출 → emit / h
 
 각 계층은 아래 계층만 안다. 새 소스를 추가하면 `cli/app.py` 의 `limits` 명령 client 목록도 함께 고친다.
 
-소스끼리는 서로 모른다. `providers/<source>/` 와 `cli/<source>.py` 는 다른 소스의 provider·CLI 코드를 import 하지 않고, 공통
+소스끼리는 서로 모른다. `providers/<source>/` 와 `cli/<source>/` 는 다른 소스의 provider·CLI 코드를 import 하지 않고, 공통
 코드(`core/`, `cli/common/` 등)만 쓴다. 한 소스가 못 찾은 이름을 다른 소스로 대신 찾으면 그 소스 웹과 다른 결과가 나오고,
 한 소스의 요청 제한·장애가 다른 소스 명령으로 번진다. 예전에는 당근이 못 찾은 이름의 좌표를 직방(막히면 네이버)으로 찾았다
 (#215 에서 뺌). 다른 소스가 필요하면 에러 `hint` 에 그 명령을 글로만 알린다 (`jibsa naver search redevelopments …`). 소스 목록을
@@ -36,6 +36,34 @@ cli/                 Typer 명령. 인자 검증 → service 호출 → emit / h
 
 검색 service 가 서버 필터 결과를 어떻게 다루는지는
 [서버 필터와 클라이언트 후처리](provider-conventions.md#서버-필터와-클라이언트-후처리)를 따른다.
+
+## CLI 모듈 구성
+
+소스마다 `cli/<소스>/` 폴더가 있고 명령 하나가 파일 하나다. 규칙:
+
+- 명령어 경로가 파일 경로다. 그룹 명령은 폴더이고, 명령 이름의 `-` 는 `_` 로 쓴다 (`jibsa zigbang search listings room` → `cli/zigbang/search/listings/room.py`).
+  그룹 자체의 콜백(`search listings --complex`)은 그 그룹 폴더 안의 명령 이름 파일(`search/listings/complex.py`)에 둔다.
+- 명령은 함수 바로 위 데코레이터(`@app.command('…')`)로 등록한다. 그룹 객체(`typer.Typer`)는 그 그룹 폴더의 `common.py` 에 두고, 그 폴더의
+  `__init__.py` 가 명령 모듈을 import 해서 등록시키며 하위 그룹을 `add_typer` 로 붙인다. 새 명령 파일을 만들면 그 폴더 `__init__.py` 의 import 에 더한다.
+  `--help` 와 사용법 오류의 하위 명령 나열 순서는 이 import 순서(이름순)이고, `add_typer` 로 붙인 하위 그룹은 그 뒤에 온다.
+- 여러 명령이 함께 쓰는 옵션·헬퍼는 그 명령들의 가장 가까운 공통 폴더의 `common.py`, 한 명령만 쓰면 그 명령 파일에 둔다. 다른 파일이 부르는 함수는 밑줄을 떼고,
+  한 파일에서만 쓰는 함수는 밑줄을 둔다 (옵션 별칭·상수는 밑줄 없이 쓴다).
+- 사용법 힌트 표(`USAGE_HINTS`·`CHANGED_USAGE`·`*_HINTS`)는 `cli/<소스>/hints.py` 에 둔다.
+- 소스 폴더의 `__init__.py` 는 `app`·`USAGE_HINTS`·`CHANGED_USAGE` 를 다시 내보낸다 (`cli/app.py`·`cli/usage.py` 가 쓴다).
+
+```
+cli/zigbang/
+ ├─ __init__.py        명령 모듈·search import, app·USAGE_HINTS·CHANGED_USAGE 다시 내보내기
+ ├─ common.py          app, 여러 명령이 쓰는 옵션·헬퍼
+ ├─ hints.py           사용법 힌트 표
+ ├─ complex.py · listing.py · real_price.py …   최상위 명령 파일 (명령 하나 = 파일 하나)
+ └─ search/            jibsa zigbang search …
+     ├─ __init__.py · common.py (search_app) · complexes.py · locations.py
+     └─ listings/      jibsa zigbang search listings …
+         └─ __init__.py · common.py · apt.py · room.py · stay.py · store.py · complex.py
+```
+
+provider 의 `service/` 는 주제(명령 묶음)별이고 CLI 는 명령 경로별이다. CLI 는 명령어에서 출발해 코드를 찾고, provider 는 같은 사이트 API 를 쓰는 명령들이 코드를 같이 쓰기 때문이다.
 
 ## BaseHTTPClient
 

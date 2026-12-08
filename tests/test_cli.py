@@ -312,7 +312,7 @@ def test_dropped_null_items_get_a_note_even_in_display_lists(
 ) -> None:
     # 근처 학교처럼 보여 주기만 하는 목록은 서비스가 세지 않아 소스 안내(null_items_note)가 없다. 거기서 뺀 빈 항목도 결과가
     # 알려야 한다 (예전에는 PARSE_ERROR 라 매일 감시가 알았다). 집계는 명령마다 0 에서 시작한다
-    import jibsa.cli.zigbang as zigbang_cli
+    import jibsa.cli.zigbang.listing as zigbang_cli
     from jibsa.core.notes import null_items_note
     from jibsa.providers.zigbang.api.models.response.room.detail import (
         ZigbangBlsSchoolZonesV1ResponseModel,
@@ -392,7 +392,7 @@ def test_unexpected_exception_is_internal_error(monkeypatch: pytest.MonkeyPatch,
     def broken(*args: object, **kwargs: object) -> None:
         raise ZeroDivisionError('boom')
 
-    monkeypatch.setattr('jibsa.cli.naver.get_complex', broken)
+    monkeypatch.setattr('jibsa.cli.naver.complex.get_complex', broken)
     assert run(['naver', 'complex', '100001']) == 1
     assert stderr_error(capsys)['code'] == 'INTERNAL_ERROR'
 
@@ -405,7 +405,7 @@ def test_keyboard_interrupt_is_json_error_with_exit_130(
     def interrupted(*args: object, **kwargs: object) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr('jibsa.cli.naver.get_complex', interrupted)
+    monkeypatch.setattr('jibsa.cli.naver.complex.get_complex', interrupted)
     assert run(['naver', 'complex', '100001']) == 130
     error = stderr_error(capsys)
     assert error['code'] == 'INTERRUPTED'
@@ -422,7 +422,7 @@ def test_naver_search_naver_rate_limit_is_naver_error(
     def rate_limited(*args, **kwargs):
         raise RateLimitedError('naver', 900.0, 'cooldown')
 
-    monkeypatch.setattr('jibsa.cli.naver.resolve_search_region', rate_limited)
+    monkeypatch.setattr('jibsa.cli.naver.common.resolve_search_region', rate_limited)
     assert run(['naver', 'search', 'listings', '역삼동']) == 1
     error = stderr_error(capsys)
     assert (error['code'], error['source']) == ('RATE_LIMITED', 'naver')
@@ -432,14 +432,16 @@ def test_daangn_coordinate_search_with_rejected_map_query_is_upstream_error(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import jibsa.cli.daangn as daangn_cli
+    import jibsa.cli.daangn.search.listings as daangn_listings_cli
+    import jibsa.cli.daangn.search.locations as daangn_locations_cli
     from jibsa.providers.daangn.service.common.response import FeedQueryRejectedError
 
     def rejected(*args, **kwargs):
         raise FeedQueryRejectedError('PERSISTED_QUERY_NOT_IN_LIST')
 
-    monkeypatch.setattr(daangn_cli, 'search_map_area', rejected)
-    monkeypatch.setattr(daangn_cli, 'region_by_coordinate', rejected)
+    # 두 명령이 서로 다른 모듈의 이름을 쓴다 (search listings → search_map_area, search locations → region_by_coordinate)
+    monkeypatch.setattr(daangn_listings_cli, 'search_map_area', rejected)
+    monkeypatch.setattr(daangn_locations_cli, 'region_by_coordinate', rejected)
     for argv in (['daangn', 'search', 'listings', '--lat', '37.5', '--lng', '127.0'], ['daangn', 'search', 'locations', '--lat', '37.5', '--lng', '127.0']):
         assert run(argv) == 1
         error = stderr_error(capsys)
@@ -455,7 +457,10 @@ def test_sources_do_not_import_each_other() -> None:
     found: list[str] = []
     for source in sources:
         others = {other for other in sources if other != source}
-        for path in [*(root / 'providers' / source).rglob('*.py'), root / 'cli' / f'{source}.py']:
+        # 소스 CLI 는 폴더(cli/<소스>/, 명령마다 파일)다
+        cli_paths = [*(root / 'cli' / source).rglob('*.py')]
+        assert cli_paths
+        for path in [*(root / 'providers' / source).rglob('*.py'), *cli_paths]:
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node, ast.Import):
                     modules = [alias.name for alias in node.names]

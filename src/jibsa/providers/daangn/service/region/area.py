@@ -75,7 +75,7 @@ class SimilarAreasError(JibsaError):
     """이름이 같은 지역 없이 비슷한 지역만 있을 때 (`REGION_AMBIGUOUS`, `resolve_area`).
 
     같은 이름이 여러 곳인 `RegionAmbiguousError` 와 달리 준 이름이 지역 이름이 아닐 수 있어, 단지 이름도 받는 명령은 이 에러를
-    따로 잡아 단지 후보를 덧붙인다 (`cli/daangn.py` 의 `_complex_name_hint`).
+    따로 잡아 단지 후보를 덧붙인다 (`cli/daangn/common.py` 의 `complex_name_hint`).
     """
 
 
