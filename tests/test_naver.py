@@ -1248,7 +1248,7 @@ def test_named_dong_with_next_page_is_checked_by_full_name(same_name: list[str],
 def test_city_name_is_boundary_only_when_it_has_no_district(
     city: str, code: str, sub_regions: list[tuple[str, str]], has_district: bool | None,
 ) -> None:
-    from jibsa.cli.naver import _area_location
+    from jibsa.cli.naver.search.common import area_location
 
     sub_info = _ok([
         {'legalDivisionNumber': number, 'legalDivisionName': name, 'legalDivisionLevelType': 'GUN'}
@@ -1257,7 +1257,7 @@ def test_city_name_is_boundary_only_when_it_has_no_district(
     requests: list[httpx.Request] = []
     overrides = {'/maps-search/address': _address_list([f'경기도 {city}'], code), '/legalDivision/subInfoList': sub_info}
     with make_path_client(requests, overrides) as client:
-        region, notes, boundary_code, scope = _area_location(client, city, None, None, None)
+        region, notes, boundary_code, scope = area_location(client, city, None, None, None)
     assert _paths(requests).count('/legalDivision/subInfoList') == 1
     if has_district:
         assert (boundary_code, scope) == (None, {'radius_km': 1.0})
@@ -1288,13 +1288,13 @@ def test_city_name_is_boundary_only_when_it_has_no_district(
     ],
 )
 def test_province_name_is_boundary_only_when_it_has_a_single_district(sub_info: dict, expected: str) -> None:
-    from jibsa.cli.naver import _area_location
+    from jibsa.cli.naver.search.common import area_location
 
     requests: list[httpx.Request] = []
     overrides = {'/maps-search/address': _address_list(['세종특별자치시'], '3600000000'), '/legalDivision/subInfoList': sub_info}
     with make_path_client(requests, overrides) as client:
-        region, notes, boundary_code, scope = _area_location(client, '세종시', None, None, None)
-        radius_code = _area_location(client, '세종시', None, None, 1.0)[2]
+        region, notes, boundary_code, scope = area_location(client, '세종시', None, None, None)
+        radius_code = area_location(client, '세종시', None, None, 1.0)[2]
     assert radius_code is None  # --radius 를 주면 시·군·구를 묻지 않고 반경이다
     assert _paths(requests).count('/legalDivision/subInfoList') == 1
     if expected == 'boundary':

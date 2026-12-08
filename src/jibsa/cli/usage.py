@@ -399,7 +399,9 @@ def subcommand_hint(exc: UsageError) -> str | None:
     glued = re.match(r'[a-z][a-z-]*', word)
     typo = 'Did you mean' in exc.message or (glued is not None and glued.group() in {*names, *context.command_path.split()})
     if HANGUL_PATTERN.search(word) and not typo and not any(isinstance(commands[name], TyperGroup) for name in names):
-        example = 'listings' if 'listings' in names else names[0]
+        # 직방·다방 search listings 는 room 을 예시로 든다. 하위 명령 순서(이름순)를 따르면 apt 가 되는데, 직방 apt 는
+        # 시·도(서울)와 '○가' 로 나뉜 동(성수동)을 받지 않아 예시가 REGION_NOT_FOUND·REGION_AMBIGUOUS 에 이른다 (room 은 받는다)
+        example = next((name for name in ('listings', 'room') if name in names), names[0])
         shown = word if re.fullmatch(r'[\w.,·/-]+', word) else shlex.quote(word)
         hint += f' (지역 이름이면 하위 명령 뒤에 준다. 예: {context.command_path} {example} {shown})'
     # 다른 사용법 오류처럼 --help 안내로 끝낸다 (test_usage_errors_are_json_with_exit_2)

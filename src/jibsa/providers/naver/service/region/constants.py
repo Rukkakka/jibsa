@@ -14,7 +14,7 @@ MAX_AUTOCOMPLETE_PAGES: int = 3
 
 
 # 시·도·시·군·구 이름에 붙이는 '[범위] … 단위의 넓은 지역이라 중심에서 반경 … 안만 검색했습니다' 안내(`_wide_region_note`)의 토막.
-# 시·군·구 경계 전체로 찾으면 맞지 않는 안내라 CLI 가 이 토막으로 그 안내를 찾아 뺀다 (`_area_location`)
+# 시·군·구 경계 전체로 찾으면 맞지 않는 안내라 CLI 가 이 토막으로 그 안내를 찾아 뺀다 (`cli/naver/search/common.py` `area_location`)
 WIDE_REGION_NOTE_MARK: str = '단위의 넓은 지역이라'
 
 

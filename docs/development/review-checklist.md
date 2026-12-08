@@ -38,7 +38,7 @@
    확인: 수·'없'·'전부' 가 든 안내마다 그 수가 끝까지 받은 수인지 본다.
    예: `providers/daangn/service/region/area.py:466` (첫 쪽 100곳을 "100곳 있습니다", 실제 208곳). `providers/dabang/service/ranking/trade.py`
    (순위 `result` 가 없는데 `total: 0`·`has_more: false` 로 냈다), `providers/zigbang/service/stay/search.py` (빈 항목을 빼 `total` 이 `null` 인데
-   센 핀 수를 `limit_notes` 에 넘겨 '조건에 맞는 매물이 N건' 으로 단정했다), 2026-11-27 diff 리뷰. 같은 응답 꼴(첫 쪽 `pageInfo` null)인데 경로마다 `total` 규칙이 달랐다: 역·대학 주변·통근·실거래는 null 로 두고 지역 단지·단지 매물·단지 후보·학교 칸은 받은 수를 전체 수로 냈다. 예: `providers/daangn/service/school/school.py:83` `search_school_candidates` 와 `cli/daangn.py:911` `_school_candidates` (2026-11-28 리뷰).
+   센 핀 수를 `limit_notes` 에 넘겨 '조건에 맞는 매물이 N건' 으로 단정했다), 2026-11-27 diff 리뷰. 같은 응답 꼴(첫 쪽 `pageInfo` null)인데 경로마다 `total` 규칙이 달랐다: 역·대학 주변·통근·실거래는 null 로 두고 지역 단지·단지 매물·단지 후보·학교 칸은 받은 수를 전체 수로 냈다. 예: `providers/daangn/service/school/school.py:83` `search_school_candidates` 와 `cli/daangn/search/locations.py` 의 `_school_candidates` (2026-11-28 리뷰).
    확인(추가): 끝까지 받았나 판정하는 조건을 바꾼 diff 면 같은 응답 꼴을 받는 다른 경로도 같은 조건인지 grep 한다 (`page_info is None`·`unpaged`).
    사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/result.py` `PageFields`). '전부' 안내는
    `has_more` 가 `false` 이고 빈 항목을 빼지 않았을 때만 낸다. 예: 당근 `listing_budget_notes`·네이버 `pagination_notes` 가 빈 항목을 빼 `total` 을 모르거나
@@ -72,7 +72,7 @@
 5. **누락값과 0.** 실패·모름은 `null`, 해당 없음은 키 삭제, 정말 빈 것만 `[]` 인가. `or`·`or 0`·`or inf`·`if not x` 로 0 과
    모름을 섞지 않는가. 날짜·층·이름·시각 자리와 `LABELS.get(raw or '', raw)` 같은 라벨 표 찾기에서 `'-'`·빈 글자를 그대로
    내지 않는가 (`.get` 의 두 번째 인자가 빈 글자를 돌려준다). 확인: 새 `or ...`·truthiness·기본값 `[]`·except 가 돌려주는 값을
-   본다. 예: `cli/daangn.py:816` (실패한 칸을 `[]` 로), `providers/naver/service/listing/detail.py:153` ('-', 2026-11-16), 같은 파일 `get_listing` 의 `bool(article and article.is_direct_trade)` (직거래 여부를 모를 때를 '직거래 아님' 으로 보고 중개보수를 냈다, 2026-11-17),
+   본다. 예: `cli/daangn/search/locations.py` 의 `region_command` (실패한 칸을 `[]` 로), `providers/naver/service/listing/detail.py:153` ('-', 2026-11-16), 같은 파일 `get_listing` 의 `bool(article and article.is_direct_trade)` (직거래 여부를 모를 때를 '직거래 아님' 으로 보고 중개보수를 냈다, 2026-11-17),
    `providers/zigbang/service/stay/detail.py` 의 `stay_detail_to_listing` (입·퇴실 방식·주차 방식 빈 글자, 2026-11-17),
    `providers/zigbang/service/complex/trend.py` `_compare_candidates` (비교 후보 목록 null 을 `or []` 로 읽어 '후보를 주지 않는 단지'
    `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22).
@@ -189,7 +189,7 @@
 28. **빈 글자를 None 으로 바꿔 검사를 건너뛰지 않는가.** `split_csv([x] if x else None, …)` 처럼 참거짓으로 가르면 `''` 가 `None` 이 되어
     빈 값 검사(`--trade ''` 를 사용법 오류로 막기)를 지나 '조건 없음' 으로 조회한다. 같은 옵션을 `split_csv([x], …)` 로 받는 명령과 결과가 갈린다.
     확인: `if x else` 로 사용자 값을 고르는 자리를 grep 해 `''` 를 넣어 본다 (`is not None` 으로 가른다).
-    예: `cli/daangn.py:1619` `search complexes --trade ''` 가 기본 매매로 조회했다 (2026-11-30).
+    예: `cli/daangn/search/complexes.py:115` `search complexes --trade ''` 가 기본 매매로 조회했다 (2026-11-30).
     언제: 빈 값·공백 값을 막는 검사를 더하거나, 옵션 값을 검사 함수에 넘기는 꼴을 바꾼 diff.
 
 ## `contract` 출력 계약
@@ -197,7 +197,7 @@
 1. **안내를 따르면 되는가 (모든 모드에서).** `--limit` 이 이미 최대값인데 늘리라고 하지 않는가. 좁히라고 권하는 것('지역'·
    '반경'·평형)이 그 명령·검색 방식에 실제로 있는가. 한 명령의 여러 모드(`--complex`·`--redevelopment` 등)가 같은 hint 표를
    쓰면, 그 hint 가 권하는 옵션을 모든 모드가 받는가. 조건과 상관없이 섞이는 묶음(직방 상가의 공실 줄)이 `total` 에 들면 그 조건은 좁혀도 그 줄이 줄지 않으니 권하지 않는다. 확인: `more_hint`·`pagination_notes`·`UsageHints` 의 값을 그 모드의 옵션
-   검사와 대조한다. 예: `core/notes.py:184`, `cli/naver.py:1260` (단지 모드에 받지 않는 `--radius` 를 권함, 2026-11-16), `providers/zigbang/service/store/constants.py` `STORE_VACANT_NARROW` (공실 묶음이 있는데 업종을 좁히라고 권함, 2026-11-21).
+   검사와 대조한다. 예: `core/notes.py:184`, `cli/naver/` 의 `search listings` 안내 (단지 모드에 받지 않는 `--radius` 를 권함, 2026-11-16), `providers/zigbang/service/store/constants.py` `STORE_VACANT_NARROW` (공실 묶음이 있는데 업종을 좁히라고 권함, 2026-11-21).
    언제: `more_hint`·`pagination_notes`·`UsageHints`·`hint=` 를 바꾸거나, 한 명령에 모드·옵션을 더한 diff, 조건과 상관없는 묶음을 `total` 에 넣은 diff, `core/`·`cli/` 공용 모듈이 모든 명령에 붙이는 hint(`core/ratelimit.py` `RateLimitedError` 의 budget hint 가 `--limit`·`--radius` 가 없는 명령에도 그 옵션을 권했다, 2026-11-23 core 리뷰).
 2. **예시 이름과 권하는 명령.** hint 의 예시·명령을 그대로 넣으면 그 명령이 받는가 (동을 받지 않는 명령에 동 이름, 여전히 모호한
    예시, 필수 옵션을 빼라는 안내). 확인: 예시를 그 명령의 인자 검사·resolver 에 넣어 따라간다.
@@ -223,16 +223,16 @@
    (`-t아파트 -t오피스텔`, `--type 아파트 -t오피스텔`)도 같은 옵션으로 세므로 옵션마다 막지 않는다. 새 옵션이 한 값만 뜻이 있으면
    `list[str]` 이 아니라 `str` 로 선언해 공통 층에 맡기고, 반복을 받는 옵션만 `multiple`·`list[str]` 로 선언했는지 본다 (2026-11-20).
    공통 층이 못 막는 것은 둘이라 그 명령이 막아야 한다: 쉼표로 여럿 준 값(`--trade 전세,월세`)과, 값 하나만 뜻이 있는데
-   목록(`list[str]`)으로 받는 옵션을 되풀이한 것(`-t 원룸 -t 투룸`)이다 (`check_choice`·`split_csv`, `cli/daangn.py` 의
-   `popular_listings_command` 의 `-t`). 예: `cli/daangn.py:380`.
+   목록(`list[str]`)으로 받는 옵션을 되풀이한 것(`-t 원룸 -t 투룸`)이다 (`check_choice`·`split_csv`, `cli/daangn/region_popular_listings.py` 의
+   `popular_listings_command` 의 `-t`). 예: `cli/daangn/region_popular_listings.py:41`.
    한 소스의 힌트 표에 다른 소스 이름의 안내를 더했으면, 그 다른 소스의 표에도 반대 방향 안내가 있는가 (같은 뜻의 옵션이
-   있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang.py` `LISTING_HINTS`
+   있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang/hints.py` `LISTING_HINTS`
    (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰).
    언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
 7. **help·Field description·`docs/<source>.md` 가 동작과 같은가.** 기본값·거르기를 바꾼 diff 면 셋을 함께 grep 한다. 동작 문장은
    명령 입구(CLI 옵션 검사)부터 따라가 확인한다. 서비스 함수만 보면 CLI 가 그 앞에서 막는 조합까지 된다고 적게 된다 (당근 `search complexes --trade`
    도움말이 보증금·월세 조건만 있어도 매매를 보낸다고 적었는데 CLI 는 그 조합을 `INVALID_ARGUMENT` 로 막았다, 2026-11-20).
-   예: `cli/daangn.py:253`, `docs/llm.md` 의 네이버 경계 검색 줄 (`search listings`·`complexes`·`redevelopments` 를 묶어
+   예: `cli/daangn/search/` 의 `--trade` 도움말, `docs/llm.md` 의 네이버 경계 검색 줄 (`search listings`·`complexes`·`redevelopments` 를 묶어
    `has_more`·`next` 로 나눠 본다고 적었는데 그 키는 `search listings` 에만 있었다, 2026-11-18).
    언제: 기본값·거르기·옵션·출력 필드를 바꾼 diff (help·`Field(description=`·`docs/<source>.md` 중 일부만 바뀌었으면 특히),
    여러 명령을 한 문장에 묶어 설명한 diff.
@@ -262,8 +262,8 @@
    못했다" 고 적은 항목까지 한데 묶었는지 본다. 예: `docs/llm.md` 네이버 `알 수 없는 값` 줄 (화면에서 확인하라고 권하지 않는다고
    적었다, 2026-11-17).
    언제: `docs/llm.md`·`docs/<source>.md` 에 웹 화면 동작을 근거로 쓰는 쪽의 행동을 정한 문장.
-13. **지역 이름 검사를 그 이름을 받는 모든 명령에 넣었는가.** 같은 지역 해석(`_resolve_location`)을 부르는 다른 명령에도 같은
-    입력이 들어온다. 확인: 그 해석을 부르는 다른 명령에 그 입력을 넣어 본다. 예: `cli/naver.py` `_trend_district` (구 있는 시
+13. **지역 이름 검사를 그 이름을 받는 모든 명령에 넣었는가.** 같은 지역 해석(`resolve_location`)을 부르는 다른 명령에도 같은
+    입력이 들어온다. 확인: 그 해석을 부르는 다른 명령에 그 입력을 넣어 본다. 예: `cli/naver/region_trend.py` `_trend_district` (구 있는 시
     검사를 `search` 에만 넣어 `region-trend 성남시` 가 오류 없이 모두 0 을 냈다, 2026-11-18).
     언제: 지역 해석 뒤에 검사·갈래를 한 명령에 더한 diff.
 14. **출력 날짜를 읽지 못하면 `null` 과 `[참고]` 로 내는가.** 날짜 칸은 `YYYY-MM-DD` 아니면 `null` 이고, 값이 있는데 못 읽었으면
@@ -276,7 +276,7 @@
     예: `providers/zigbang/service/real_price/real_price.py:179` 의 `unknown` 을 세는 줄 (`--trade 전체`, 2026-11-17).
     언제: 변환 함수가 `None` 을 돌려주는 갈래를 더하거나 그 결과로 줄을 빼는 diff.
 16. **다른 명령을 권하는 안내가 사용자가 붙인 앞 낱말을 버리지 않는가.** 같은 이름을 가리려고 사용자가 앞에 붙인 구·동 낱말(`영등포구 양평역`)을 빼고 찾은 이름(`양평역`)만 권하면, 권한 명령을 그대로 불렀을 때 `REGION_AMBIGUOUS` 가 난다. 확인: 안내에 든 명령을 그대로 불러 같은 곳을 찾는지 본다.
-    예: `cli/zigbang.py` `search listings apt` 의 '역 주변 단지는 jibsa zigbang search complexes 양평역' (2026-11-20).
+    예: `cli/zigbang/search/listings/apt.py` `search listings apt` 의 '역 주변 단지는 jibsa zigbang search complexes 양평역' (2026-11-20).
     언제: 안내·`hint` 가 다른 명령과 그 검색어를 글로 알리는 `+` 줄 (그 명령이 같은 이름 가림을 하는 경우).
 17. **에러 `details` 의 None 을 빼지 않는가.** `details` 의 None 은 모름이라 출력에 `null` 로 남아야 한다 ([에러](output-contract.md#에러)). 확인: None 이 들어갈 수 있는 details 를 던지는 에러를 `handle_errors` 안에서 던져 stderr JSON 에 그 키가 `null` 로 있는지 본다.
     예: `cli/common/output.py` `emit_error` (2026-11-23 core 리뷰: `emit_error` 가 키워드 값의 None 을 빼 `RegionAmbiguousError(total=None)` 의 `candidate_count` 가 키째 빠졌다. 지금은 `details=` 로 따로 받아 None 을 싣는다).
@@ -311,7 +311,7 @@
 
 23. **안내가 가리키는 칸 이름이 실제 출력 경로인가.** `null_items_note` 의 `unknown` 처럼 notes 가 칸 이름을 댈 때, 칸마다 작은 페이지가 든 결과(`search locations`)는 `regions.total` 처럼 칸 경로로 쓴다 (결과에 없는 `total` 이라고 하지 않는다).
     확인: `null_items_note(` 의 셋째 인자를 grep 해 그 결과 JSON 에 그 경로가 있는지 본다.
-    예: `cli/daangn.py` search locations (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
+    예: `cli/daangn/search/locations.py` (다방·직방만 칸 경로로 고치고 당근이 남았다, 2026-11-29).
     언제: `null_items_note`·칸 이름을 문구에 넣는 `+` 줄, 결과 모양(칸 이동·묶음)을 바꾼 diff.
 24. **해석에 실패한 사용자 입력의 조각을 에러 `message` 에 싣지 않는가.** 프록시 주소처럼 비밀값(비밀번호·토큰)이 든 입력을 해석하다
     실패하면 그 입력의 조각이나 파이썬 예외 문구(`ValueError` 의 `Port could not be cast to integer value as '...'`)를 싣지 않는다. 비밀번호의
@@ -449,8 +449,8 @@
    docstring 이 무엇을 하는지 요약하고 옮긴 주석이 이유·근거(웹 청크, 실측 날짜, 예시 검색어를 고르는 순서)를 적는 것은 겹침이
    아니다 (리뷰 오탐 2026-11-23: 직방 `settled_item` 의 예시 검색어 주석, 네이버 `get_real_prices` 의 평당 실거래가 주석). 옮긴 주석이 바로 아래 조건과 맞는지도 본다 (옛 docstring 의 빠짐이 그대로 옮겨 온다). 줄이 밀린 파일을 가리키는 이 체크리스트의
    `파일:줄` 은 밀린 수만큼 숫자만 옮기지 말고 그 줄을 열어 설명한 코드에 맞춘다 (원래 어긋나 있던 번호가 그대로 남는다, 2026-11-23 리뷰).
-   예: `cli/naver.py` 의 옛 `_is_province_region` (한 곳에서만 부르던 3줄 판정, 2026-11-23 규칙을 둘 때 본 예. 같은 날 종류 검사(`kind == '지역'`)는
-   `_area_location` 에 합치고, 코드 모양 판정은 같은 판정을 하던 네이버 `_wide_region_unit` 과 함께 `core/korean.py` `is_province_code` 로 모았다).
+   예: `cli/naver/` 의 옛 `_is_province_region` (한 곳에서만 부르던 3줄 판정, 2026-11-23 규칙을 둘 때 본 예. 같은 날 종류 검사(`kind == '지역'`)는
+   `area_location`(`cli/naver/search/common.py`)에 합치고, 코드 모양 판정은 같은 판정을 하던 네이버 `_wide_region_unit` 과 함께 `core/korean.py` `is_province_code` 로 모았다).
    `core/browser/session.py` `raise_if_entry_failed` (`_fresh_error` 를 합치며 같은 이유가 docstring 과 주석에 근거 날짜를 나눠 두 번
    적혔다, 2026-11-23 리뷰). `providers/daangn/service/region/area.py` `_search_area_page` (`_area_of` docstring 을 옮긴 주석이
    바로 아래 조건의 시·도 이름 빠짐을 적지 않았다, 2026-11-23 리뷰). 같은 파일 `resolve_area` 의 `dong_hint` 주석
@@ -488,6 +488,8 @@
    모였는지 본다 (당근 `good-neighborhoods` 의 code 변경은 `변경`, `nearby-complexes` 의 code 변경은 `⚠️` 에 있었고 `find_station` 의 새 예외는 빠졌다, 2026-11-20).
    반대로 사용자(에이전트 포함)에게 보이는 출력·에러 `code`·옵션·`notes`·도움말이나 라이브러리 함수의 예외·반환 모양이 바뀌었는데
    `Unreleased` 에 줄이 없는지도 본다 (`CHANGELOG.md` 에 적힌 것만 따라가면 빠진 줄은 보이지 않는다, 2026-11-22).
+   새 줄이 `## Unreleased` 아래에 있는지도 본다. 이미 태그를 단 버전 절에 적지 않는다 (CLI 를 명령별 파일로 나눈 `변경` 줄이
+   이미 낸 0.13.0 절에 들어갔다, 2026-12-08).
    언제: `CHANGELOG.md` 에 줄을 더한 diff, 또는 `src/` 에서 출력·에러·옵션을 바꾼 diff.
 6. **운용 규칙은 원문 한 곳.** 같은 규칙(작업자가 다르게 해도 되는 범위, 모델 기준, 검증 범위)을 `docs/development/agents.md`·
    `CLAUDE.md`·에이전트 정의·워크플로·skill 에 따로 옮겨 적지 않고 원문 한 곳을 가리키는가. 바꾼 규칙과 같은 주제의 다른 문장도
@@ -521,6 +523,11 @@
     확인: `scripts/monitor/api_check.py` 에서 새 WARN·BROKEN 사유를 grep 하고 이슈 본문·라벨 `--description` 과 [판정 표](README.md#매일-api-감시)에 그 종류가 있는지 본다.
     예: `scripts/monitor/api_check.py` `_more_mismatch` (2026-11-28 diff 리뷰: 이슈 본문이 '알려 준 웹 값으로 jibsa 를 맞춘다' 고만 했다).
     언제: 감시 판정·경고 종류를 더하거나 바꾼 diff.
+12. **diff 가 새로 적은 규칙을 같은 diff 의 코드가 따르는가.** 규칙 문서(`docs/development/`·`AGENTS.md`)에 새 규칙을 적은 diff 면 같은 diff 가
+    만든 코드가 그 규칙대로인지, 규칙 문장이 기존 관행까지 어긋나게 넓게 쓰이지 않았는지 본다.
+    확인: 규칙이 말하는 대상(이름·파일 자리·순서)을 diff 의 새 코드에서 모두 찾아 대 본다. 예: `docs/development/architecture.md` 의 CLI 모듈 구성
+    ("한 파일에서만 쓰는 이름은 밑줄" 이라 적고 한 파일에서만 쓰는 함수 다섯 개의 밑줄을 뗐다. 원래 밑줄 없던 상수·옵션 별칭까지 규칙에 걸렸다, 2026-12-08).
+    언제: 규칙 문서에 규칙을 더하거나 바꾸면서 코드도 함께 바꾼 diff.
 
 ## 지적하지 말 것
 
@@ -540,7 +547,7 @@
 4. **"0 과 null, null 과 키 삭제를 통일하라".** 웹이 0 을 그리는 법('0원' 이냐 '정보 없음' 이냐)이 칸마다 다르고, 웹이 그릴 수
    있는 칸인데 값만 없으면 해당 없음이 아니라 모름(`null`)이다. 예: `providers/dabang/service/real_price/nearby.py:38`.
 5. **"요청 전에 막아라" (이름을 찾아봐야 종류를 아는 경우).** 동인지 구인지 모양으로 짐작해 막으면 잘못 막는다.
-   예: `cli/daangn.py:1095`.
+   예: `cli/daangn/search/listings.py:425`.
 6. **"이름으로 중복을 지우면 다른 역이 합쳐진다".** 서버가 같은 이름 역을 노선 꼬리로 갈라 주고 이름이 곧 키다.
    예: `providers/daangn/service/commute/commute.py`. 매물 카드 인근 역·출퇴근 경로처럼 역 **이름**으로 도보 분·경로를 맞추는 것도
    맞다 (2026-11-19 리뷰 오탐, 근거 고침 2026-11-20). 인근 역(`walk_minutes_to`)은 이름 첫 일치만 쓰는데, 서버가 같은 역을

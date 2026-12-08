@@ -305,7 +305,7 @@ def school_has_assigned_complexes(item: ZigbangSearchItemModel) -> bool:
 
     웹은 학교 코드가 'NL_' 로 시작하면 배정단지 목록을 그리지 않는다 (2026-11-19 번들 `isAptListRender`). 코드가 없으면 웹이
     학교 화면 주소(`/home/apt/schools/{학교코드}`)를 만들 수 없다 (검색 항목의 `id` 는 학교 번호가 다시 매겨져 쓰지 않는다, `_school_place`).
-    아파트 지역 매물이 역·학교를 동으로 바꿀 때 이 명령을 권할지도 이 판정으로 가른다 (`cli.zigbang`).
+    아파트 지역 매물이 역·학교를 동으로 바꿀 때 이 명령을 권할지도 이 판정으로 가른다 (`jibsa.cli.zigbang.search.listings.apt`).
     """
     school_code = item.source.school_code if item.source else None
     if not school_code:
