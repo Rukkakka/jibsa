@@ -120,6 +120,10 @@ def _cookie_keys(cookies: Sequence[Mapping[str, object]]) -> frozenset[tuple[obj
     )
 
 
-def origin(url: str) -> tuple[str, str]:
-    parts = urlsplit(url)
+def origin(url: str) -> tuple[str, str] | None:
+    """주소의 (스킴, 호스트). 주소를 읽지 못하면 None (출처를 비교할 수 없어 다른 출처로 본다)."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
     return parts.scheme, parts.netloc
