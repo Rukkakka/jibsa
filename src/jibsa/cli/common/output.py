@@ -39,6 +39,7 @@ from jibsa.core.notes import (
     note,
     tagged_notes,
 )
+from jibsa.core.numbers import format_manwon
 from jibsa.core.ratelimit import (
     wait_hint,
     whole_seconds,
@@ -159,23 +160,29 @@ def missing_fields_note(data: Any, fields: list[str]) -> str | None:
     )
 
 
-def manwon_text(value: int) -> str:
-    """만원 정수를 읽는 금액으로 쓴다 (`440000` → '44억 원', `119700` → '11억 9,700만 원', `1000` → '1,000만 원')."""
-    eok, man = divmod(value, MANWON_PER_EOK)
-    parts = ([f'{eok:,}억'] if eok else []) + ([f'{man:,}만'] if man else [])
+def manwon_text(value: int | float) -> str:
+    """만원 금액을 읽는 금액으로 쓴다 (`440000` → '44억 원', `119700` → '11억 9,700만 원', `1000` → '1,000만 원').
+
+    소수점 아래가 있으면 원까지 쓴다 (`123456.78` → '12억 3,456만 7,800 원', `10000.5` → '1억 5,000 원').
+    """
+    won = 0
+    if not float(value).is_integer():
+        value, won = divmod(round(value * MANWON_PER_EOK), MANWON_PER_EOK)
+    eok, man = divmod(int(value), MANWON_PER_EOK)
+    parts = ([f'{eok:,}억'] if eok else []) + ([f'{man:,}만'] if man else []) + ([f'{won:,}'] if won else [])
     return ' '.join(parts or ['0']) + ' 원'
 
 
-def _manwon_values(value: Any, key: str = '') -> Generator[int, None, None]:
-    """출력의 만원 금액 (키가 `_manwon` 으로 끝나는 값과 그 범위 목록). 소수점 아래가 있는 값은 예시로 쓰지 않아 뺀다."""
+def _manwon_values(value: Any, key: str = '') -> Generator[int | float, None, None]:
+    """출력의 만원 금액 (키가 `_manwon` 으로 끝나는 값과 그 범위 목록). 정수로 읽히는 값은 `int`, 소수점 아래가 있는 값은 `float` 그대로 낸다."""
     if isinstance(value, Mapping):
         for name, item in value.items():
             yield from _manwon_values(item, name)
     elif isinstance(value, list):
         for item in value:
             yield from _manwon_values(item, key)
-    elif key.endswith('_manwon') and isinstance(value, int | float) and not isinstance(value, bool) and float(value).is_integer():
-        yield int(value)
+    elif key.endswith('_manwon') and isinstance(value, int | float) and not isinstance(value, bool):
+        yield int(value) if float(value).is_integer() else value
 
 
 def manwon_note(payload: Any) -> str | None:
@@ -184,11 +191,15 @@ def manwon_note(payload: Any) -> str | None:
     가이드의 환산 규칙만으로는 큰 금액의 자리를 틀린다 (2026-10-24 에이전트 검증: sonnet 이 당근 실거래 440000 을
     '4억 4,000만 원' 으로 28번 중 8번 옮겼다. 가이드 예시와 같은 숫자 119700 도 '1억 1,970만' 으로 적었고, 규칙 문구를
     바꿔도 줄지 않았다). 숫자 바로 옆 notes 에 정답을 둔다 (같은 때 나란히 돌려 이 안내가 있으면 8번 중 0번, 끄면 8번 중
-    2번). 가장 큰 값과, 끝자리가 있는지가 다른 값(있으면) 하나를 든다.
+    2번). 가장 큰 값과, 끝자리가 있는지가 다른 값(있으면) 하나를 든다. 1억 이상 정수가 없고 소수(원 단위 평균 등)만 있으면
+    가장 큰 소수 하나로 만들고, 원까지 쓴다 (`123456.78 = 12억 3,456만 7,800 원`).
     """
-    values = sorted({value for value in _manwon_values(payload) if value >= MANWON_PER_EOK}, reverse=True)
+    big = [value for value in _manwon_values(payload) if value >= MANWON_PER_EOK]
+    values = sorted({value for value in big if isinstance(value, int)}, reverse=True)
     if not values:
-        return None
+        if not big:
+            return None
+        return note('참고', f'금액은 만원 단위입니다: {format_manwon(max(big))} = {manwon_text(max(big))}')
     round_eok = values[0] % MANWON_PER_EOK == 0
     examples = [values[0], *[value for value in values[1:] if (value % MANWON_PER_EOK == 0) != round_eok][:1]]
     return note('참고', '금액은 만원 단위입니다: ' + ', '.join(f'{value} = {manwon_text(value)}' for value in examples))
