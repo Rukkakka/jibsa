@@ -119,7 +119,8 @@ def _body_preview(response: Response, limit: int) -> str:
             _redact_json(json.loads(body)),
             ensure_ascii=False,
         )
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, TypeError, RecursionError):
+        # 아주 깊게 중첩된 JSON 은 `json.loads`·`_redact_json` 이 재귀 한도를 넘으니 글자로 가린다
         body = _redact_text(body)
 
     if len(body) > limit:
@@ -155,7 +156,7 @@ def error_body(exc: HTTPStatusError) -> dict[str, Any] | None:
     """HTTP 에러 응답의 본문 객체 (거절 사유 code·msg 를 읽을 때). JSON 객체가 아니면 None."""
     try:
         body = exc.response.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return body if isinstance(body, dict) else None
 
