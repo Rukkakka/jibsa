@@ -34,6 +34,7 @@ from jibsa.core.errors import JibsaError
 from jibsa.core.http.retry import long_retry_after
 from jibsa.core.listing import (
     Listing,
+    listing_model_field_names,
 )
 from jibsa.core.notes import (
     note,
@@ -141,11 +142,8 @@ def missing_fields_note(data: Any, fields: list[str]) -> str | None:
     names = list(dict.fromkeys(
         name
         for model in sorted(models, key=lambda model: model.__name__)
-        for name, field in model.model_fields.items()
-        if not field.exclude
+        for name in listing_model_field_names(model)
     ))
-    if 'floor' in names:
-        names.insert(names.index('floor') + 1, 'floor_number')
     missing = [field for field in fields if field not in names]
     if not missing:
         return None
