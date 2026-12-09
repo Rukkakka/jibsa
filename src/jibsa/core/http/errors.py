@@ -36,11 +36,14 @@ _SENSITIVE_WORD: str = r'[^,;\s&}<\n]+'
 # 건너뛰고, 값은 모양마다 끝까지 가린다: 따옴표로 시작하면 같은 꼴의 닫는 따옴표까지(공백·`;` 포함), `[`·`{`·`(` 로 시작하면 닫는
 # 괄호까지, 그 밖에는 한 낱말. `authorization` 은 스킴 낱말 뒤의 값까지(`Bearer`·`Token`·`KakaoAK` …), `cookie` 는 `;` 로 이은 쌍까지
 # 가린다 (2026-11-24 확인: 따옴표 친 키·`\"` 로 감싼 키의 값, 공백 든 따옴표 값의 뒤 토막, 스킴 뒤 값, cookie 의 두 번째 쌍이 에러
-# message 에 그대로 나갔다. 값을 따옴표 앞에서 끊으면 `token=["…"]` 처럼 괄호로 시작하는 값이 다시 나갔다)
+# message 에 그대로 나갔다. 값을 따옴표 앞에서 끊으면 `token=["…"]` 처럼 괄호로 시작하는 값이 다시 나갔다).
+# 머리를 낱말 시작 + 앞보기 + 소유 수량자로 둔 것은, 앞이 열린 `[\w-]*키워드[\w-]*` 가 긴 낱말(base64url 덩어리, 키워드가
+# 되풀이되는 글자)에서 제곱 시간이 걸려서다 (2026-12-08 공통 코드 리뷰: 4만 자 본문을 가리는 데 33초, 시작 경계만 붙이면
+# `cookie` 되풀이에서 여전히 제곱)
 SENSITIVE_TEXT_PATTERN: re.Pattern[str] = re.compile(
-    r'(?P<head>(?:(?P<auth>[\w-]*authorization[\w-]*)|(?P<cookie>[\w-]*cookie[\w-]*)'
-    r'|[\w-]*(?:token|secret|password|passwd|api[-_]?key|access[-_]?key|'
-    r'private[-_]?key|service[-_]?key|credential)[\w-]*)'
+    r'(?<![\w-])(?P<head>(?:(?P<auth>(?=[\w-]*?authorization)[\w-]++)|(?P<cookie>(?=[\w-]*?cookie)[\w-]++)'
+    r'|(?=[\w-]*?(?:token|secret|password|passwd|api[-_]?key|access[-_]?key|'
+    r'private[-_]?key|service[-_]?key|credential))[\w-]++)'
     r'(?:\\*["\'])?\s*[=:]\s*)'
     r'(?:'
     r'(?P<quote>\\*["\']).*?(?P=quote)'
