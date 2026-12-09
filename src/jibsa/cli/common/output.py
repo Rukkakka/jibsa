@@ -66,6 +66,9 @@ _command_source: str | None = None
 COORDINATE_DECIMALS: int = 7
 # 1억 (만원). 이만큼 이상 금액이 있으면 notes 에 억 환산 예시를 붙인다 (`manwon_note`)
 MANWON_PER_EOK: int = 10000
+# 사이트 API 가 이 상태로 답하면 사이트 장애로 안내한다. 게이트웨이·점검·시간 초과라 요청 모양이 틀려 나는 일이 드물다.
+# 500 은 다방 학교 단계 코드가 틀릴 때도 나서 스펙 변경 hint 그대로 둔다 (2026-12-08 공통 코드 리뷰·사용자 결정)
+GATEWAY_ERROR_STATUSES: tuple[int, ...] = (502, 503, 504)
 # `--fields` 로 고르지 않아도 늘 내는 묶음 필드 (묶음 설명 → 필드). 묶음 필드는 묶음 매물에만 있어 다른 매물에는 키가 없다.
 # 도움말(`options.FieldsOption`)도 이 표에서 만든다.
 # - 네이버 중복 묶음: notes 가 가리키는 중개사 수·호가 범위. 2026-10-31 재검증: --fields price_manwon,…
@@ -399,6 +402,9 @@ def handle_errors(source: str) -> Generator[None, None, None]:
                     wait_hint(retry_after) if status == 429
                     else f'사이트가 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {wait_hint(retry_after)}'
                 )
+        if status in GATEWAY_ERROR_STATUSES and retry_after is None and not isinstance(exc, EntryStatusError):
+            # 502·503·504 는 요청 모양이 틀려 나는 일이 드물다. 스펙 변경으로 안내하면 에이전트가 업데이트를 권한다
+            hint = f'사이트 API 가 서버 오류(HTTP {status})를 줬습니다. 사이트 장애일 수 있으니 잠시 뒤 한 번만 다시 부르고, 같으면 다른 소스를 쓰세요'
         if isinstance(exc, EntryStatusError) and status >= 500 and retry_after is None:
             # 사이트 첫 화면 문서의 5xx 는 API 스펙 변경이 아니라 사이트 장애다 (재시도한 뒤에도 같았다). 스펙 변경으로 안내하면
             # 에이전트가 업데이트를 권했다 (2026-11-10 리뷰: 다방 홈 500 을 재현하니 '스펙이 바뀌었을 수 있다')

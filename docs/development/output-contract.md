@@ -66,7 +66,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 | `JibsaError` | 예외의 `code` | 1 (`INVALID_ARGUMENT` 는 2) |
 | pydantic `ValidationError` — 요청 모델(`RequestModel`) | `INVALID_ARGUMENT` | 2 |
 | pydantic `ValidationError` — 응답 모델·`Listing` (응답 형식 변경) | `PARSE_ERROR` | 1 |
-| `HTTPStatusError` 404 / 429 / 그 밖 | `NOT_FOUND` / `RATE_LIMITED` / `UPSTREAM_ERROR` | 1 |
+| `HTTPStatusError` 404 / 429 / 그 밖 | `NOT_FOUND` / `RATE_LIMITED` / `UPSTREAM_ERROR` (첫 화면이 아닌 API 가 긴 `Retry-After` 없이 502·503·504 면 사이트 장애 hint, 500 은 요청 모양이 틀려도 나서 스펙 변경 hint, `GATEWAY_ERROR_STATUSES`) | 1 |
 | `CorsBlockedError` (브라우저가 CORS 로 응답을 막음, `core/browser/errors.py`) | `UPSTREAM_ERROR` (다른 소스를 가리키는 hint) | 1 |
 | httpx `ProxyError` (프록시 주소를 해석하지 못함·브라우저가 쓸 수 없는 프록시·프록시에 닿지 못함·프록시가 이 사이트를 거절함) | `NETWORK_ERROR` (프록시 설정을 가리키는 hint) | 1 |
 | `CertificateError` (브라우저가 우리 요청의 사이트 인증서를 믿지 못함, `core/browser/errors.py`) | `NETWORK_ERROR` (인증서를 OS 에 설치하라는 hint) | 1 |
