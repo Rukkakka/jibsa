@@ -75,8 +75,11 @@
    본다. 예: `cli/daangn/search/locations.py` 의 `region_command` (실패한 칸을 `[]` 로), `providers/naver/service/listing/detail.py:153` ('-', 2026-11-16), 같은 파일 `get_listing` 의 `bool(article and article.is_direct_trade)` (직거래 여부를 모를 때를 '직거래 아님' 으로 보고 중개보수를 냈다, 2026-11-17),
    `providers/zigbang/service/stay/detail.py` 의 `stay_detail_to_listing` (입·퇴실 방식·주차 방식 빈 글자, 2026-11-17),
    `providers/zigbang/service/complex/trend.py` `_compare_candidates` (비교 후보 목록 null 을 `or []` 로 읽어 '후보를 주지 않는 단지'
-   `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22).
-   언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·값을 돌려주는 `except` 가 있을 때, 출력 필드를 더하거나 바꾼 diff.
+   `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22),
+   `providers/zigbang/api/models/response/real_price.py` `drop_null_pyeongs` (단지 평형 정보 null·키 없음을 `{}` 로 읽어 서비스가
+   '평형 없는 단지' 로 보고 `--pyeong-id` 확인을 건너뛰었다. 다른 단지의 평형 거래가 에러 없이 나갔다, 2026-12-09).
+   언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·`{}`·값을 돌려주는 `except` 가 있을 때, 응답 모델 검증기가 null 을 빈 값으로
+   바꾸는 줄, 출력 필드를 더하거나 바꾼 diff.
 6. **서버 값 한 칸이 결과 전체를 깨뜨림.** 서버 글자·목록·헤더를 `int()`·`[0]`·`del`·`.encode` 로 바로 다루지 않는가 (그 칸만
    `null`·건너뛰기여야 한다). 확인: diff 의 그 호출과 Optional 아닌 list 필드에 빈 글자·'-'·null·소수를 넣어 본다.
    예: `providers/daangn/service/compare/complexes.py:254` (`is_year_month`. 연월 `int()` 로 비교 전체가 PARSE_ERROR).
@@ -198,6 +201,10 @@
     확인: 공백·구두점 없는 수만 자 글자와 키워드를 되풀이한 글자로 시간을 잰다.
     예: `core/http/errors.py` 의 `SENSITIVE_TEXT_PATTERN` (4만 자 본문에 33초, 2026-12-08).
     언제: 서버 본문·사용자 글자에 도는 정규식을 더하거나 바꾼 diff.
+30. **공통 빈 항목 빼기가 닿지 않는 모양의 칸이 있는가.** `drop_null_items` 는 바로 아래 `list[모델]` 칸만 다뤄 `dict[str, list[모델]]` 같은 칸의 null 원소는 명령 전체를 `PARSE_ERROR` 로 깬다.
+    확인: 응답 모델에 dict 안 목록 칸이 있으면 그 칸에 null 원소를 넣어 검증한다.
+    예: 직방 `ZigbangDanjisRtPricesResponseModel.pyeongs` (2026-12-08, 칸 검증기로 빼고 합에 더한다).
+    언제: 객체 목록을 dict 값이나 중첩 모양으로 담는 응답 모델 칸을 더한 diff.
 
 ## `contract` 출력 계약
 

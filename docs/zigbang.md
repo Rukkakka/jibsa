@@ -454,7 +454,7 @@ jibsa zigbang real-price apt-68579 --trade 전체 --limit 20
 
 **오류와 대응**
 
-오피스텔 ID·범위·거래 유형 위반, 그 단지에 없는 `--pyeong-id` 는 `INVALID_ARGUMENT`. 없는 단지는 `NOT_FOUND` (거래가 아직 없는 단지는 오류 없이 0건이다).
+오피스텔 ID·범위·거래 유형 위반, 그 단지에 없는 `--pyeong-id` 는 `INVALID_ARGUMENT`. 없는 단지는 `NOT_FOUND` (거래가 아직 없는 단지는 오류 없이 0건이다). `--pyeong-id` 를 줬는데 직방이 단지 평형 정보를 주지 않으면 평형을 확인할 수 없어 `UPSTREAM_ERROR` 다 (`hint` 끝에 'jibsa 업데이트가 필요할 수 있습니다'. 평형을 주지 않은 조회는 그대로 결과를 낸다).
 
 **주의사항**
 

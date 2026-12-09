@@ -1,13 +1,20 @@
 """응답 모델: 아파트 실거래가 (real-price)."""
 
-from pydantic import Field
+from pydantic import (
+    Field,
+    field_validator,
+)
 
+from jibsa.core.schema import add_null_item_tally
 from jibsa.providers.zigbang.api.models.response.common import (
     ZigbangBaseResponseModel,
     ZigbangRoomTypeTitleModel,
 )
 
-from typing import Annotated
+from typing import (
+    Annotated,
+    Any,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -107,9 +114,38 @@ class ZigbangDanjisRtPricesResponseModel(ZigbangBaseResponseModel):
         Field(description='다음 쪽이 있는지. 직방이 주지 않으면 모름(None). 2026-11-28 실측: 첫 쪽(true)·끝을 넘긴 쪽(false) 모두 준다', alias='hasNext')
     ] = None
     pyeongs: Annotated[
-        dict[str, list[ZigbangRoomTypeTitleModel]],
-        Field(description='단지의 평형 ID → 평형 이름. 평형을 지정해도 단지 전체가 오고, 없는 단지면 비어 있다', alias='areaInfos')
-    ] = {}
+        dict[str, list[ZigbangRoomTypeTitleModel]] | None,
+        Field(
+            description='단지의 평형 ID → 평형 이름. 평형을 지정해도 단지 전체가 오고, 없는 단지면 비어 있다 (2026-12-09 실측: 없는 단지도 키는 오고 `{}`). '
+            '키가 없거나 null 이면 모름(None)이다',
+            alias='areaInfos',
+        )
+    ] = None
+
+    @field_validator('pyeongs', mode='before')
+    @classmethod
+    def drop_null_pyeongs(cls, value: Any) -> Any:
+        """평형 정보의 null 을 읽는다. 공통 `drop_null_items` 는 dict 안 목록을 보지 않고, 서비스는 키만 쓴다 (2026-12-08 공통 코드 리뷰).
+
+        `areaInfos: null` 은 모름(None) 그대로 둔다 (`{}` 로 읽으면 평형이 없는 단지로 보고 평형 ID 확인을 건너뛴다, 2026-12-09 리뷰).
+        키의 값이 null 이면 `[]` (이름만 모르고 키는 남겨 그 평형 ID 를 막지 않는다).
+        목록 안 null 원소는 빼고 그 수를 명령 전체 합에 더한다 (null 값을 `[]` 로 읽은 것은 세지 않는다).
+        """
+        if not isinstance(value, dict):
+            return value
+        result: dict[Any, Any] = {}
+        dropped = 0
+        for key, names in value.items():
+            if names is None:
+                names = []
+            elif isinstance(names, list):
+                kept = [name for name in names if name is not None]
+                dropped += len(names) - len(kept)
+                names = kept
+            result[key] = names
+        if dropped:
+            add_null_item_tally(dropped)
+        return result
 
 
 class ZigbangDanjisRoomTypesRtPricesResponseModel(ZigbangDanjisRtPricesResponseModel):

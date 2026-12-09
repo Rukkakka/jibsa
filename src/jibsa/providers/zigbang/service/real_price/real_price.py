@@ -23,7 +23,10 @@ from jibsa.providers.zigbang.api.models.response.real_price import (
     ZigbangDanjisRtPricesResponseModel,
     ZigbangRtPriceModel,
 )
-from jibsa.providers.zigbang.service.common.constants import APT_DANJI_URL
+from jibsa.providers.zigbang.service.common.constants import (
+    APT_DANJI_URL,
+    UPSTREAM_RETRY_HINT,
+)
 from jibsa.providers.zigbang.service.common.danji import (
     fetch_danji,
 )
@@ -125,7 +128,8 @@ def get_real_prices(
     (후보에서 뺐으면 후보 수를 몰라 `pyeong_name` 은 null).
 
     Raises:
-        JibsaError: 단지 ID 형식이 맞지 않거나 오피스텔 건물·없는 평형일 때 (INVALID_ARGUMENT), 없는 단지일 때 (NOT_FOUND).
+        JibsaError: 단지 ID 형식이 맞지 않거나 오피스텔 건물·없는 평형일 때 (INVALID_ARGUMENT), 없는 단지일 때 (NOT_FOUND),
+            평형을 지정했는데 직방이 단지 평형 정보를 주지 않았을 때 (UPSTREAM_ERROR).
     """
     kind, number = parse_complex_id(complex_id)
     if kind != 'apt':
@@ -162,6 +166,14 @@ def get_real_prices(
             # 없는 단지는 평형 정보가 비어 오고, 거래가 없는 단지도 평형 정보는 온다 (2026-10-10 실측: 없는 단지 2곳
             # 0개, 실제 단지 3곳 8~30개, 2028년 입주 예정 단지 8개). 평형을 지정해도 단지 전체 평형이 온다.
             # 평형이 아직 없는 새 단지일 수도 있어, 비었을 때만 단지 정보로 있는지 확인한다 (요청 1회, 없으면 NOT_FOUND)
+            # 평형 정보가 키 없음·null(모름)이면 평형을 지정했을 때만 에러다. 확인을 건너뛰면 다른 단지의 평형 ID 를 막지 못한다
+            # (`price-trend` 의 `_check_pyeong` 과 같다). 지정하지 않았으면 평형 정보는 단지가 있는지 보는 데만 써서 비었을 때처럼 확인한다
+            if response.pyeongs is None and pyeong_id is not None:
+                raise JibsaError(
+                    code='UPSTREAM_ERROR',
+                    message=f'직방이 {complex_id} 단지의 평형 정보를 주지 않아 평형을 확인할 수 없습니다',
+                    hint=UPSTREAM_RETRY_HINT,
+                )
             if not response.pyeongs:
                 fetch_danji(client, complex_id, number)
             elif pyeong_id is not None and str(pyeong_id) not in response.pyeongs:
