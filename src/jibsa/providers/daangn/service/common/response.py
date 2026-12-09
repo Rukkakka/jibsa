@@ -2,8 +2,17 @@
 
 from collections.abc import Mapping
 
-from httpx import HTTPStatusError
+from httpx import (
+    HTTPStatusError,
+    ProxyError,
+)
 
+from jibsa.core.browser.errors import (
+    CERT_NOTE_HINT,
+    PROXY_NOTE_HINT,
+    CertificateError,
+    CorsBlockedError,
+)
 from jibsa.core.errors import JibsaError
 from jibsa.core.notes import (
     UPDATE_MAYBE_NEEDED,
@@ -117,6 +126,12 @@ def partial_failure_note(exc: Exception, what: str, missing: str) -> str:
         return f'{missing} 받지 못했습니다: {exc.message}. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'
     if isinstance(exc, JibsaError):
         return f'{missing} 받지 못했습니다: {exc.message}'
+    if isinstance(exc, CorsBlockedError):
+        return f'당근이 {what} 요청의 응답을 막아(CORS) {missing} 받지 못했습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'
+    if isinstance(exc, ProxyError):
+        return f'당근 {what} 요청이 프록시 오류로 실패해 {missing} 받지 못했습니다. {PROXY_NOTE_HINT}'
+    if isinstance(exc, CertificateError):
+        return f'당근 {what} 요청이 인증서 확인에 실패해 {missing} 받지 못했습니다. {CERT_NOTE_HINT}'
     if isinstance(exc, ValueError):
         return (
             f'당근 {what} 응답이 예상한 형식이 아니라 {missing} 받지 못했습니다. '

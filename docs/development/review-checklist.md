@@ -163,7 +163,10 @@
     멈추지 않고 안내 이유도 첫 실패의 것이 된다. 멈춤(요청 제한이면 남은 요청을 보내지 않음)은 실패마다 정하고, 안내는 무엇으로
     정하는지 적는다. 확인: 실패 순서를 바꿔(5xx 다음 요청 제한) 넣어 남은 요청이 나가는지 본다.
     예: `providers/dabang/service/listing/detail.py` `attach_details` (매물 6건 모두 상세를 불렀다, 2026-11-20).
-    언제: 반복 안에서 예외를 잡아 건너뛰거나 모으는 `+` 줄.
+    모으는 쪽(`core/notes.py` `LookupFailures`)이 고르는 순서에 새 실패 종류의 자리가 있는지도 본다. 예: 덤 조회 안내에 프록시·인증서
+    설정 갈래를 더했는데 `LookupFailures` 는 그것을 5xx 와 같은 '그 밖' 에 넣어 먼저 온 5xx 의 '잠시 뒤 다시' 만 나갔다 (2026-12-09).
+    언제: 반복 안에서 예외를 잡아 건너뛰거나 모으는 `+` 줄, 덤 조회 실패 안내(`lookup_failure_reason`·`is_rejected`·당근
+    `partial_failure_note`·`needs_update`)에 실패 종류를 더한 diff.
 24. **상태 파일에서 읽은 큰 정수.** 상태 파일(`<state_dir>` 아래 JSON)에서 읽은 정수를 실수와 빼거나 `float()`·`isfinite` 에
     넘기면, 약 1.8×10³⁰⁸ 이상인 정수에서 OverflowError 가 나 그 소스의 모든 명령이 `INTERNAL_ERROR` 다. 한 번 비교에만 쓰면 빼지
     않고 비교로 쓰고(비교는 크기와 상관없이 터지지 않는다), 뒤에서 실수로 바꿔 쓰면 읽는 자리에서 버린다. 같은 종류 값을 읽는
@@ -327,6 +330,10 @@
     다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
     예: `core/notes.py` `server_wait_text` (2026-11-30).
     언제: 요청 제한·대기 종류(`RateLimitedError` 하위, 상태 파일 칸)를 더하거나 덤 조회 실패 안내를 바꾼 diff.
+26. **덤 조회 실패 분류가 httpx 전송 오류(CORS 차단·프록시·인증서)도 가르는가.** 이들은 덤 조회가 삼키게 httpx `TransportError` 로 두어 분류 함수(`is_rejected`·당근 `needs_update`·`partial_failure_note`)에서 빠지기 쉽다. CORS 차단은 업데이트 안내, 프록시·인증서는 설정 안내다 (주된 조회의 `handle_errors` hint 를 줄인 `PROXY_NOTE_HINT`·`CERT_NOTE_HINT`).
+    확인: 덤 요청이 `CorsBlockedError`·`ProxyError`·`CertificateError` 로 실패하게 해 안내 문구를 본다.
+    예: 2026-12-08 공통 코드 리뷰 (다방 학교 상세 CORS 차단이 '잠시 뒤 다시' 로 나갔다).
+    언제: 덤 조회 실패 분류·안내 함수를 더하거나 바꾼 diff.
 27. **자리별 빈 항목 안내가 명령 전체의 공통 안내를 덮지 않는가.** 자리별 안내가 있다고 공통 안내를 빼면 다른 목록에서 뺀 수가 사라진다. 자리별 수와 전체 합은 세는 기준이 달라 빼서 나머지를 구하지 않는다.
     확인: 한 목록에만 자리별 안내가 있고 다른 목록에도 빈 항목을 섞은 응답으로 notes 에 합을 알리는 공통 안내가 함께 나오는지 본다.
     예: `core/result.py` 의 `collected_notes` (2026-12-08). `correctness` 20 이 기대는 동작이다.

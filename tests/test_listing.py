@@ -2,6 +2,12 @@
 import httpx
 import pytest
 
+from jibsa.core.browser.errors import (
+    CERT_NOTE_HINT,
+    PROXY_NOTE_HINT,
+    CertificateError,
+    CorsBlockedError,
+)
 from jibsa.core.dates import (
     add_unread_date,
     holding_unread_dates,
@@ -166,6 +172,9 @@ def test_read_date_collects_unreadable_dates_per_field() -> None:
         (ValueError('x'), '[실패] 다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
         (None, '[실패] 다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
         (httpx.HTTPStatusError('서버 오류', request=httpx.Request('GET', 'https://x'), response=httpx.Response(503)), '[실패] 다방 매물 상세 요청이 실패했습니다 (HTTPStatusError). 잠시 뒤 다시 시도하세요. 모름 칸'),
+        (CorsBlockedError('blocked', request=httpx.Request('GET', 'https://x')), '[실패] 다방이 매물 상세 요청의 응답을 막았습니다 (CORS). jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
+        (httpx.ProxyError('proxy'), '[실패] 다방 매물 상세 요청이 프록시 오류로 실패했습니다. ' + PROXY_NOTE_HINT + '. 모름 칸'),
+        (CertificateError('cert'), '[실패] 다방 매물 상세 요청이 인증서 확인에 실패했습니다. ' + CERT_NOTE_HINT + '. 모름 칸'),
     ],
 )
 def test_lookup_failure_note_branches(exc: Exception | None, expected: str) -> None:
