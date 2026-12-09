@@ -20,10 +20,12 @@ from jibsa.core.listing import (
 from jibsa.core.notes import (
     NULL_ITEMS_PHRASE,
     lookup_failure_note,
+    null_items_note,
 )
 from jibsa.core.ratelimit import RateLimitedError
 from jibsa.core.result import (
     Result,
+    collected_notes,
     with_notes,
 )
 from jibsa.core.schema import (
@@ -250,4 +252,21 @@ def test_with_notes_puts_collected_notes_in_result_once() -> None:
             assert sum(NULL_ITEMS_PHRASE in text for text in notes) == 1
     finally:
         reset_unread_dates()
+        reset_null_item_tally()
+
+
+def test_total_null_items_note_is_added_beside_place_notes() -> None:
+    # 자리별 안내가 있어도 다른 목록에서 뺀 수가 묻히지 않게 합을 따로 붙인다
+    reset_null_item_tally()
+    try:
+        assert collected_notes('직방', []) == []
+        add_null_item_tally(3)
+        assert collected_notes('직방', []) == [
+            '[제외] 직방 응답의 목록에 빈 항목 3개가 와서 빼고 읽었습니다. jibsa 업데이트가 필요할 수 있습니다',
+        ]
+        add_null_item_tally(1)
+        assert collected_notes('직방', [null_items_note('직방 단기임대 지도 핀', 1, ('total',))]) == [
+            '[제외] 직방 응답 전체에서 뺀 빈 항목은 모두 4개입니다 (위 안내의 것과 겹칠 수 있습니다). jibsa 업데이트가 필요할 수 있습니다',
+        ]
+    finally:
         reset_null_item_tally()

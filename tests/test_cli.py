@@ -342,10 +342,13 @@ def test_dropped_null_items_get_a_note_even_in_display_lists(
     # 같은 프로세스의 다음 명령은 앞 명령이 뺀 수를 물려받지 않는다
     schools[:] = [school]
     assert notes_of_one_command() == []
-    # 소스가 이미 빈 항목 안내를 붙인 결과에는 공통 안내를 겹쳐 붙이지 않는다
+    # 소스가 이미 빈 항목 안내를 붙인 결과에는 공통 안내가 합을 알리는 문구로 그 뒤에 붙는다 (다른 목록에서 뺀 수가 묻히지 않게)
     schools[:] = [None, school]
     source_notes[:] = [null_items_note('직방 관리비 항목', 1, ('manage_cost_includes',))]
-    assert notes_of_one_command() == source_notes
+    assert notes_of_one_command() == [
+        *source_notes,
+        '[제외] 직방 응답 전체에서 뺀 빈 항목은 모두 1개입니다 (위 안내의 것과 겹칠 수 있습니다). jibsa 업데이트가 필요할 수 있습니다',
+    ]
 
 
 @pytest.mark.parametrize('value,text', [

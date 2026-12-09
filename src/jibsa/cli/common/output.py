@@ -284,7 +284,8 @@ def emit(
     결과를 dict 로 풀지 말고 `head` 로 준다 (dict 로 풀면 결과의 `notes` 와 매물 모델을 알 수 없다).
     출력에 연세(`yearly_rent_manwon`)나 1억 이상 금액이 있으면 그 값으로 만든 읽는 법(`yearly_rent_note`·`manwon_note`)을
     `notes` 끝에 붙인다. 출력 날짜 칸에서 읽지 못한 날짜가 있으면 칸마다 `[참고]` 한 줄을 붙인다 (`unread_date_notes`).
-    명령이 응답에서 빈 항목을 뺐는데 `notes` 에 빈 항목 안내가 없으면 공통 안내도 붙인다.
+    명령이 응답에서 빈 항목을 뺐으면(합 > 0) 공통 `[제외]` 안내를 늘 붙인다. `notes` 에 자리별 빈 항목 안내가 이미 있으면
+    응답 전체 수가 위 안내와 겹칠 수 있다는 문구로 붙인다.
     """
     # 결과의 안내는 명령이 넘긴 안내 뒤에 붙인다 (명령마다 `notes=… + result.notes` 로 넘기던 순서)
     if isinstance(data, Result):

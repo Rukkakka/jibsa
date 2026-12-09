@@ -32,7 +32,9 @@ NOTE_KINDS: tuple[str, ...] = get_args(NoteKind)
 # 단정하지 못하면 MAYBE 를 쓰고, 감시는 주된 조회의 PARSE_ERROR·상태 없는 UPSTREAM_ERROR 처럼 둘 다 고장으로 센다
 UPDATE_NEEDED: str = 'jibsa 업데이트가 필요합니다'
 UPDATE_MAYBE_NEEDED: str = 'jibsa 업데이트가 필요할 수 있습니다'
-# 빈 항목 안내(`null_items_note`·`null_items_total_note`)가 같이 쓰는 문구. 결과 notes 에 이미 빈 항목 안내가 있는지 이 말로 가른다
+# 빈 항목 안내(`null_items_note`·`null_items_total_note`)가 같이 쓰는 문구. 결과 notes 에 이미 자리별 빈 항목 안내가 있는지 이 말로 가른다
+# (공통 안내를 그 옆에 붙일 때 문구를 바꾸려고). `alongside` 문구에는 이 말이 없다 (공통 안내는 명령마다 한 번 끝에 붙어,
+# 그 문구를 자리별 안내로 다시 가를 일이 없다)
 NULL_ITEMS_PHRASE: str = '개가 와서 빼고 읽었습니다'
 # 이어 받을 수 있는 결과의 [일부] 안내 끝말. 예전 '결과의 next 를 --next 로 주세요' 는 --next 만 붙이라는 말로 읽혀,
 # 값 없이 붙인 호출이 "Option '--next' requires an argument." 로 막혔다 (2026-11-10)
@@ -72,16 +74,23 @@ def null_items_note(what: str, count: int, unknown: Sequence[str] = ()) -> str:
     return note('제외', f'{what} 목록에 빈 항목 {count}{NULL_ITEMS_PHRASE}.{unknown_text} {UPDATE_MAYBE_NEEDED}')
 
 
-def null_items_total_note(site: str, count: int) -> str:
+def null_items_total_note(site: str, count: int, *, alongside: bool = False) -> str:
     """응답 어디에서든 빈 항목(null) `count` 개를 빼고 읽었다는 공통 안내. 어느 목록인지는 말하지 않는다.
 
-    계산에 쓰지 않고 보여 주기만 하는 목록도 조용히 빼지 않게, 명령이 뺀 수의 합이 0 보다 크고 결과 notes 에 `null_items_note` 가
-    없을 때 `collected_notes` 를 거쳐 `cli.common.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
+    계산에 쓰지 않고 보여 주기만 하는 목록도 조용히 빼지 않게, 명령이 뺀 수의 합이 0 보다 크면 `collected_notes` 를 거쳐
+    `cli.common.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
+
+    자리별 안내(`null_items_note`)가 이미 있으면 그 목록 말고 다른 목록에서 뺀 수가 묻히므로 `alongside` 로 합을 따로 알린다.
+    자리별 수와 합은 세는 기준이 달라 서로 빼지 않고, 겹칠 수 있다고만 말한다.
 
     Args:
         site: 사이트 이름 ('직방', '네이버', '당근', '다방').
         count: 응답에서 빼고 읽은 빈 항목 수.
+        alongside: 결과 notes 에 자리별 빈 항목 안내가 이미 있으면 True. False 면 `null_items_note` 꼴의 문구
+            ('직방 응답의 목록에 빈 항목 3개가 와서 빼고 읽었습니다'), True 면 응답 전체 합을 알리는 문구를 쓴다.
     """
+    if alongside:
+        return note('제외', f'{site} 응답 전체에서 뺀 빈 항목은 모두 {count}개입니다 (위 안내의 것과 겹칠 수 있습니다). {UPDATE_MAYBE_NEEDED}')
     return null_items_note(f'{site} 응답의', count)
 
 

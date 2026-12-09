@@ -327,6 +327,10 @@
     다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
     예: `core/notes.py` `server_wait_text` (2026-11-30).
     언제: 요청 제한·대기 종류(`RateLimitedError` 하위, 상태 파일 칸)를 더하거나 덤 조회 실패 안내를 바꾼 diff.
+27. **자리별 빈 항목 안내가 명령 전체의 공통 안내를 덮지 않는가.** 자리별 안내가 있다고 공통 안내를 빼면 다른 목록에서 뺀 수가 사라진다. 자리별 수와 전체 합은 세는 기준이 달라 빼서 나머지를 구하지 않는다.
+    확인: 한 목록에만 자리별 안내가 있고 다른 목록에도 빈 항목을 섞은 응답으로 notes 에 합을 알리는 공통 안내가 함께 나오는지 본다.
+    예: `core/result.py` 의 `collected_notes` (2026-12-08). `correctness` 20 이 기대는 동작이다.
+    언제: `collected_notes`·`null_items_total_note`·`null_items_note` 를 바꾼 diff.
 
 ## `web` 웹 대응
 
