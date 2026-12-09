@@ -432,16 +432,24 @@ def parking_label(available: bool | None, detail: str | None = None) -> str | No
     return status or detail
 
 
+def listing_model_field_names(model: type[BaseModel]) -> list[str]:
+    """그 모델이 출력에 내는 필드 이름을 선언 순서대로. `floor` 가 있으면 바로 뒤에 `floor_number` (`with_floor_number` 와 같은 규칙)."""
+    names = [name for name, field in model.model_fields.items() if not field.exclude]
+    if 'floor' in names:
+        names.insert(names.index('floor') + 1, 'floor_number')
+    return names
+
+
 def listing_field_names() -> frozenset[str]:
-    """출력에 나올 수 있는 매물 필드 이름 (`Listing` 과 소스별 하위 모델·상세, `floor_number`). `--fields` 를 검증한다.
+    """출력에 나올 수 있는 매물 필드 이름 (`Listing` 과 소스별 하위 모델·상세, `floor` 가 있는 모델은 `floor_number` 도). `--fields` 를 검증한다.
 
     하위 모델은 소스 모듈을 불러온 뒤에야 보이므로 명령을 모두 등록한 뒤(옵션을 읽을 때) 부른다.
     """
-    names = {'floor_number'}
+    names: set[str] = set()
     models: list[type[Listing]] = [Listing]
     while models:
         model = models.pop()
-        names.update(name for name, field in model.model_fields.items() if not field.exclude)
+        names.update(listing_model_field_names(model))
         models.extend(model.__subclasses__())
     return frozenset(names)
 

@@ -2,6 +2,12 @@
 import httpx
 import pytest
 
+from jibsa.core.browser.errors import (
+    CERT_NOTE_HINT,
+    PROXY_NOTE_HINT,
+    CertificateError,
+    CorsBlockedError,
+)
 from jibsa.core.dates import (
     add_unread_date,
     holding_unread_dates,
@@ -20,10 +26,12 @@ from jibsa.core.listing import (
 from jibsa.core.notes import (
     NULL_ITEMS_PHRASE,
     lookup_failure_note,
+    null_items_note,
 )
 from jibsa.core.ratelimit import RateLimitedError
 from jibsa.core.result import (
     Result,
+    collected_notes,
     with_notes,
 )
 from jibsa.core.schema import (
@@ -164,6 +172,9 @@ def test_read_date_collects_unreadable_dates_per_field() -> None:
         (ValueError('x'), '[실패] 다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
         (None, '[실패] 다방이 매물 상세 요청을 거절했거나 응답 형식이 바뀌었습니다. jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
         (httpx.HTTPStatusError('서버 오류', request=httpx.Request('GET', 'https://x'), response=httpx.Response(503)), '[실패] 다방 매물 상세 요청이 실패했습니다 (HTTPStatusError). 잠시 뒤 다시 시도하세요. 모름 칸'),
+        (CorsBlockedError('blocked', request=httpx.Request('GET', 'https://x')), '[실패] 다방이 매물 상세 요청의 응답을 막았습니다 (CORS). jibsa 업데이트가 필요할 수 있습니다. 모름 칸'),
+        (httpx.ProxyError('proxy'), '[실패] 다방 매물 상세 요청이 프록시 오류로 실패했습니다. ' + PROXY_NOTE_HINT + '. 모름 칸'),
+        (CertificateError('cert'), '[실패] 다방 매물 상세 요청이 인증서 확인에 실패했습니다. ' + CERT_NOTE_HINT + '. 모름 칸'),
     ],
 )
 def test_lookup_failure_note_branches(exc: Exception | None, expected: str) -> None:
@@ -250,4 +261,21 @@ def test_with_notes_puts_collected_notes_in_result_once() -> None:
             assert sum(NULL_ITEMS_PHRASE in text for text in notes) == 1
     finally:
         reset_unread_dates()
+        reset_null_item_tally()
+
+
+def test_total_null_items_note_is_added_beside_place_notes() -> None:
+    # 자리별 안내가 있어도 다른 목록에서 뺀 수가 묻히지 않게 합을 따로 붙인다
+    reset_null_item_tally()
+    try:
+        assert collected_notes('직방', []) == []
+        add_null_item_tally(3)
+        assert collected_notes('직방', []) == [
+            '[제외] 직방 응답의 목록에 빈 항목 3개가 와서 빼고 읽었습니다. jibsa 업데이트가 필요할 수 있습니다',
+        ]
+        add_null_item_tally(1)
+        assert collected_notes('직방', [null_items_note('직방 단기임대 지도 핀', 1, ('total',))]) == [
+            '[제외] 직방 응답 전체에서 뺀 빈 항목은 모두 4개입니다 (위 안내의 것과 겹칠 수 있습니다). jibsa 업데이트가 필요할 수 있습니다',
+        ]
+    finally:
         reset_null_item_tally()

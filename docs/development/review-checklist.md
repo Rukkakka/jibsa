@@ -75,8 +75,11 @@
    본다. 예: `cli/daangn/search/locations.py` 의 `region_command` (실패한 칸을 `[]` 로), `providers/naver/service/listing/detail.py:153` ('-', 2026-11-16), 같은 파일 `get_listing` 의 `bool(article and article.is_direct_trade)` (직거래 여부를 모를 때를 '직거래 아님' 으로 보고 중개보수를 냈다, 2026-11-17),
    `providers/zigbang/service/stay/detail.py` 의 `stay_detail_to_listing` (입·퇴실 방식·주차 방식 빈 글자, 2026-11-17),
    `providers/zigbang/service/complex/trend.py` `_compare_candidates` (비교 후보 목록 null 을 `or []` 로 읽어 '후보를 주지 않는 단지'
-   `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22).
-   언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·값을 돌려주는 `except` 가 있을 때, 출력 필드를 더하거나 바꾼 diff.
+   `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22),
+   `providers/zigbang/api/models/response/real_price.py` `drop_null_pyeongs` (단지 평형 정보 null·키 없음을 `{}` 로 읽어 서비스가
+   '평형 없는 단지' 로 보고 `--pyeong-id` 확인을 건너뛰었다. 다른 단지의 평형 거래가 에러 없이 나갔다, 2026-12-09).
+   언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·`{}`·값을 돌려주는 `except` 가 있을 때, 응답 모델 검증기가 null 을 빈 값으로
+   바꾸는 줄, 출력 필드를 더하거나 바꾼 diff.
 6. **서버 값 한 칸이 결과 전체를 깨뜨림.** 서버 글자·목록·헤더를 `int()`·`[0]`·`del`·`.encode` 로 바로 다루지 않는가 (그 칸만
    `null`·건너뛰기여야 한다). 확인: diff 의 그 호출과 Optional 아닌 list 필드에 빈 글자·'-'·null·소수를 넣어 본다.
    예: `providers/daangn/service/compare/complexes.py:254` (`is_year_month`. 연월 `int()` 로 비교 전체가 PARSE_ERROR).
@@ -163,7 +166,10 @@
     멈추지 않고 안내 이유도 첫 실패의 것이 된다. 멈춤(요청 제한이면 남은 요청을 보내지 않음)은 실패마다 정하고, 안내는 무엇으로
     정하는지 적는다. 확인: 실패 순서를 바꿔(5xx 다음 요청 제한) 넣어 남은 요청이 나가는지 본다.
     예: `providers/dabang/service/listing/detail.py` `attach_details` (매물 6건 모두 상세를 불렀다, 2026-11-20).
-    언제: 반복 안에서 예외를 잡아 건너뛰거나 모으는 `+` 줄.
+    모으는 쪽(`core/notes.py` `LookupFailures`)이 고르는 순서에 새 실패 종류의 자리가 있는지도 본다. 예: 덤 조회 안내에 프록시·인증서
+    설정 갈래를 더했는데 `LookupFailures` 는 그것을 5xx 와 같은 '그 밖' 에 넣어 먼저 온 5xx 의 '잠시 뒤 다시' 만 나갔다 (2026-12-09).
+    언제: 반복 안에서 예외를 잡아 건너뛰거나 모으는 `+` 줄, 덤 조회 실패 안내(`lookup_failure_reason`·`is_rejected`·당근
+    `partial_failure_note`·`needs_update`)에 실패 종류를 더한 diff.
 24. **상태 파일에서 읽은 큰 정수.** 상태 파일(`<state_dir>` 아래 JSON)에서 읽은 정수를 실수와 빼거나 `float()`·`isfinite` 에
     넘기면, 약 1.8×10³⁰⁸ 이상인 정수에서 OverflowError 가 나 그 소스의 모든 명령이 `INTERNAL_ERROR` 다. 한 번 비교에만 쓰면 빼지
     않고 비교로 쓰고(비교는 크기와 상관없이 터지지 않는다), 뒤에서 실수로 바꿔 쓰면 읽는 자리에서 버린다. 같은 종류 값을 읽는
@@ -191,6 +197,14 @@
     확인: `if x else` 로 사용자 값을 고르는 자리를 grep 해 `''` 를 넣어 본다 (`is not None` 으로 가른다).
     예: `cli/daangn/search/complexes.py:115` `search complexes --trade ''` 가 기본 매매로 조회했다 (2026-11-30).
     언제: 빈 값·공백 값을 막는 검사를 더하거나, 옵션 값을 검사 함수에 넘기는 꼴을 바꾼 diff.
+29. **가리기·찾기 정규식의 머리에 낱말 시작 경계가 있는가.** `[\w-]*키워드[\w-]*` 처럼 앞이 열린 머리는 `[\w-]` 가 길게 이어진 글자에서 시작 자리마다 되돌아가 제곱 시간이 걸린다. 시작 경계(`(?<![\w-])`)만 붙이면 키워드가 되풀이되는 낱말(`cookiecookie…`)에서 뒤 `[\w-]*` 가 키워드 자리마다 되돌아가 여전히 제곱이라, 앞보기로 키워드를 보고 소유 수량자(`[\w-]++`)로 낱말을 한 번에 먹는다. 본문을 먼저 자르는 방법은 따옴표 값이 잘려 새어 나가 쓰지 않는다.
+    확인: 공백·구두점 없는 수만 자 글자와 키워드를 되풀이한 글자로 시간을 잰다.
+    예: `core/http/errors.py` 의 `SENSITIVE_TEXT_PATTERN` (4만 자 본문에 33초, 2026-12-08).
+    언제: 서버 본문·사용자 글자에 도는 정규식을 더하거나 바꾼 diff.
+30. **공통 빈 항목 빼기가 닿지 않는 모양의 칸이 있는가.** `drop_null_items` 는 바로 아래 `list[모델]` 칸만 다뤄 `dict[str, list[모델]]` 같은 칸의 null 원소는 명령 전체를 `PARSE_ERROR` 로 깬다.
+    확인: 응답 모델에 dict 안 목록 칸이 있으면 그 칸에 null 원소를 넣어 검증한다.
+    예: 직방 `ZigbangDanjisRtPricesResponseModel.pyeongs` (2026-12-08, 칸 검증기로 빼고 합에 더한다).
+    언제: 객체 목록을 dict 값이나 중첩 모양으로 담는 응답 모델 칸을 더한 diff.
 
 ## `contract` 출력 계약
 
@@ -323,6 +337,14 @@
     다음 명령은 대기 동안 막힌다. 확인: 덤 안내 함수(`lookup_failure_reason`, 당근 `partial_failure_note`)에 503·`Retry-After: 600` 인 `HTTPStatusError` 를 넣어 본다.
     예: `core/notes.py` `server_wait_text` (2026-11-30).
     언제: 요청 제한·대기 종류(`RateLimitedError` 하위, 상태 파일 칸)를 더하거나 덤 조회 실패 안내를 바꾼 diff.
+26. **덤 조회 실패 분류가 httpx 전송 오류(CORS 차단·프록시·인증서)도 가르는가.** 이들은 덤 조회가 삼키게 httpx `TransportError` 로 두어 분류 함수(`is_rejected`·당근 `needs_update`·`partial_failure_note`)에서 빠지기 쉽다. CORS 차단은 업데이트 안내, 프록시·인증서는 설정 안내다 (주된 조회의 `handle_errors` hint 를 줄인 `PROXY_NOTE_HINT`·`CERT_NOTE_HINT`).
+    확인: 덤 요청이 `CorsBlockedError`·`ProxyError`·`CertificateError` 로 실패하게 해 안내 문구를 본다.
+    예: 2026-12-08 공통 코드 리뷰 (다방 학교 상세 CORS 차단이 '잠시 뒤 다시' 로 나갔다).
+    언제: 덤 조회 실패 분류·안내 함수를 더하거나 바꾼 diff.
+27. **자리별 빈 항목 안내가 명령 전체의 공통 안내를 덮지 않는가.** 자리별 안내가 있다고 공통 안내를 빼면 다른 목록에서 뺀 수가 사라진다. 자리별 수와 전체 합은 세는 기준이 달라 빼서 나머지를 구하지 않는다.
+    확인: 한 목록에만 자리별 안내가 있고 다른 목록에도 빈 항목을 섞은 응답으로 notes 에 합을 알리는 공통 안내가 함께 나오는지 본다.
+    예: `core/result.py` 의 `collected_notes` (2026-12-08). `correctness` 20 이 기대는 동작이다.
+    언제: `collected_notes`·`null_items_total_note`·`null_items_note` 를 바꾼 diff.
 
 ## `web` 웹 대응
 

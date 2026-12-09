@@ -154,18 +154,19 @@ class OptionalPage(PageFields, Generic[ItemT]):
 
 
 def collected_notes(site: str, notes: Sequence[str], fields: Container[str] | None = None) -> list[str]:
-    """명령(또는 정문 함수 한 번) 동안 모은 안내: 못 읽은 날짜 `[참고]`(`unread_date_notes`)와, 응답에서 빈 항목을 뺐는데
-    `notes` 에 빈 항목 안내가 없으면 공통 `[제외]` 안내(`null_items_total_note`). `cli.common.output.emit` 과 정문 함수를 감싸는 `with_notes` 가 쓴다.
+    """명령(또는 정문 함수 한 번) 동안 모은 안내: 못 읽은 날짜 `[참고]`(`unread_date_notes`)와, 응답에서 빈 항목을 뺐으면 공통 `[제외]` 안내
+    (`null_items_total_note`). `notes` 에 자리별 빈 항목 안내가 이미 있으면 그 옆에 합을 알리는 문구(`alongside`)로 붙인다. `cli.common.output.emit` 과 정문 함수를 감싸는 `with_notes` 가 쓴다.
 
     Args:
         site: 사이트 이름 ('직방', '네이버', '당근', '다방').
-        notes: 이 안내 앞에 이미 있는 안내. 빈 항목 안내가 이미 있는지 본다.
+        notes: 이 안내 앞에 이미 있는 안내. 자리별 빈 항목 안내가 이미 있는지 본다.
         fields: `--fields` 로 고른 칸. 고르지 않은 날짜 칸의 안내는 뺀다.
     """
     collected = unread_date_notes(site, fields)
     count = null_item_tally()
-    if count > 0 and not any(NULL_ITEMS_PHRASE in text for text in [*notes, *collected]):
-        collected.append(null_items_total_note(site, count))
+    if count > 0:
+        alongside = any(NULL_ITEMS_PHRASE in text for text in [*notes, *collected])
+        collected.append(null_items_total_note(site, count, alongside=alongside))
     return collected
 
 

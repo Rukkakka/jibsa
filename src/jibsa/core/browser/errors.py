@@ -33,6 +33,10 @@ CERT_HINT: str = (
     '회사망이나 보안 프로그램이 HTTPS 를 검사하면 그 인증서를 OS 에 설치해야 브라우저가 믿습니다 (Windows 인증서 저장소, '
     'macOS 키체인, Linux 는 ~/.pki/nssdb). SSL_CERT_FILE 은 쓰지 않습니다. 다시 불러도 같으니 사용자에게 알리세요'
 )
+# 덤 조회 `[실패]` 안내에 붙이는 짧은 hint. 주된 조회가 같은 오류로 끝나면 위 긴 hint 가 자세한 방법을 알리므로, 한 줄 안내에는
+# 다시 불러도 같다는 것과 볼 곳만 적는다
+PROXY_NOTE_HINT: str = '다시 불러도 같으니 프록시 설정(HTTPS_PROXY·ALL_PROXY 환경 변수, OS 프록시)을 확인하세요'
+CERT_NOTE_HINT: str = '다시 불러도 같으니 사용자에게 알리세요 (회사망·보안 프로그램의 인증서를 OS 에 설치해야 합니다)'
 # 브라우저가 인증서를 믿지 못한 Chromium 네트워크 오류(앞부분). 첫 화면(`_entry_error`)과 우리 요청(`to_response`)에 같이 쓴다
 CERT_NET_ERROR: str = 'net::ERR_CERT_'
 

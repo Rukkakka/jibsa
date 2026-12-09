@@ -4,6 +4,7 @@ from datetime import datetime
 
 from httpx import HTTPStatusError
 
+from jibsa.core.browser.errors import CorsBlockedError
 from jibsa.core.dates import (
     KST,
     holding_unread_dates,
@@ -67,14 +68,16 @@ from jibsa.providers.daangn.service.listing.models import (
 def needs_update(exc: Exception) -> bool:
     """덤 조회 실패에 업데이트 안내를 붙이는지. `partial_failure_note` 가 `UPDATE_NEEDED`·`UPDATE_MAYBE_NEEDED` 를 붙이는 갈래와 같다.
 
-    참: 해시 거절(`FeedQueryRejectedError`)·GraphQL 에러(`UPSTREAM_ERROR`)·응답 형식 변경(`ValueError`)·4xx. 거짓: 요청 제한,
-    그 밖의 `JibsaError`, 서버 오류(5xx)·연결 실패. `LookupFailures` 가 안내 이유를 고르는 데 쓴다.
+    참: 해시 거절(`FeedQueryRejectedError`)·GraphQL 에러(`UPSTREAM_ERROR`)·응답 형식 변경(`ValueError`)·4xx·CORS 차단. 거짓: 요청 제한,
+    그 밖의 `JibsaError`, 서버 오류(5xx)·연결 실패·프록시·인증서 오류. `LookupFailures` 가 안내 이유를 고르는 데 쓴다.
     한쪽을 바꾸면 `partial_failure_note` 도 바꾼다.
     """
     if isinstance(exc, FeedQueryRejectedError):
         return True
     if isinstance(exc, RateLimitedError):
         return False
+    if isinstance(exc, CorsBlockedError):
+        return True
     if isinstance(exc, JibsaError):
         return exc.code == 'UPSTREAM_ERROR'
     if isinstance(exc, ValueError):

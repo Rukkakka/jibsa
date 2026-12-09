@@ -48,7 +48,7 @@ providers/<source>/
   대표 고르기를 하거나 쪽 넘김·`--limit` 자리를 세는 코드는 `null_items` 를 본다**: 계산한 값은 `null`(모름)로 두어 빼고 센 적은 값이 완전한
   값처럼 나가지 않게 하고, 자리를 세는 값은 `len(목록)` 에 뺀 수를 더해 (빈 항목도 서버가 센 한 자리다) 같은 항목을 다시 받거나 덜 받지
   않게 하며, 뺀 것은 `null_items_note`(`core/notes.py`)로 `[제외]` 안내를 붙인다. 이 안내의 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API
-  감시가 그런 응답을 고장으로 알린다. 목록을 그대로 보여 주기만 하면 뺀 것만으로 값이 틀리지 않아 `null_items` 를 보지 않아도 되고 자리별 안내도 만들지 않아도 된다: 명령 하나 동안 뺀 수는 `core.schema` 가 합으로 모으고(`reset_null_item_tally`·`add_null_item_tally`·`null_item_tally`, 기반 모델의 검증기와 루트 목록 모델 `DabangRootListModel` 이 더한다. 집계는 `handle_errors` 가 명령 시작에, 정문 함수는 `with_notes` 가 부를 때마다 0 으로 돌린다), `emit`(정문 함수는 `with_notes` 가 결과 `notes` 에)이 그 합이 0 보다 큰데 결과 `notes` 에 빈 항목 안내가 없으면 어느 목록인지 말하지 않는 공통 안내(`null_items_total_note`) 한 줄을 붙인다. 소스가 `null_items_note` 로 자리별 안내를 이미 붙였으면 공통 안내는 붙지 않는다.
+  감시가 그런 응답을 고장으로 알린다. 목록을 그대로 보여 주기만 하면 뺀 것만으로 값이 틀리지 않아 `null_items` 를 보지 않아도 되고 자리별 안내도 만들지 않아도 된다: 명령 하나 동안 뺀 수는 `core.schema` 가 합으로 모으고(`reset_null_item_tally`·`add_null_item_tally`·`null_item_tally`, 기반 모델의 검증기와 루트 목록 모델 `DabangRootListModel` 이 더한다. 집계는 `handle_errors` 가 명령 시작에, 정문 함수는 `with_notes` 가 부를 때마다 0 으로 돌린다), `emit`(정문 함수는 `with_notes` 가 결과 `notes` 에)이 그 합이 0 보다 크면 어느 목록인지 말하지 않는 공통 안내(`null_items_total_note`) 한 줄을 붙인다. 소스가 `null_items_note` 로 자리별 안내를 이미 붙였어도 합을 알리는 공통 안내(`alongside`, 자리별 안내의 수와 겹칠 수 있다)가 뒤에 붙는다.
 - service 결과 모델(`ZigbangSearchResult`, `NaverComplexSummary`, `<Source>ListingDetail` 등)은
   CLI 출력용이므로 그 기능의 service 모듈에 두고 `extra='forbid'` 로 만든다. 명령이 돌려주는 결과 모델은 `BaseModel` 이 아니라
   `core.result.Result`(목록 결과는 그 자식 `Page`·`OptionalPage`)를 물려받는다 ([Service 함수](#service-함수)). `Result` 에는 `extra='forbid'` 가 없어 모델마다 `model_config` 에 둔다.

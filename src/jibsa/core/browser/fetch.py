@@ -49,12 +49,6 @@ BODY_CHUNK_BYTES: int = 1 << 20
 # 0초에 ReadTimeout, 2,147,483초는 정상). `BaseHTTPClient.timeout` 은 상한이 없어 `fetch_arguments` 가 여기서 자르고, 에러
 # 메시지의 초도 자른 값으로 적는다
 MAX_TIMER_MS: int = 2**31 - 1
-# credentials 는 fetch 기본값(same-origin)이다. 같은 출처면 쿠키가 실리고 다른 출처(다방 동 경계 CDN 등)에는 안 실린다.
-# 'include' 로 두면 `Access-Control-Allow-Origin: *` 인 다른 출처 응답을 브라우저가 거절한다 (2026-11-09 다방 CDN 실측).
-# redirect 는 모든 소스가 브라우저 안에서 따라간다. 'manual' 이면 fetch 가 상태 0 인 opaqueredirect 를 줘 상태·Location 을 볼
-# 수 없어서, httpx 클라이언트의 follow_redirects 대로 httpx 가 따라가게 둘 수 없다. 같은 출처 redirect 는 사이트 웹처럼 따라가고
-# (끝이 JSON 이 아니면 PARSE_ERROR), CORS 를 허용하지 않는 다른 출처(로그인·보안 확인 화면)로 넘기면 fetch 가 실패해
-# 첫 응답(3xx)을 `BlockedResponses` 로 돌려준다. 그래서 따라가지 않던 예전 httpx 처럼 UPSTREAM_ERROR 가 된다.
 # blob 을 base64 로 바꾸는 JS 함수 (FileReader 가 만든 data URL 의 쉼표 뒤). `FETCH_SCRIPT`·`BODY_SLICE_SCRIPT` 가 함께 쓴다.
 # 빈 blob 도 `data:application/octet-stream;base64,` 라 빈 문자열이 된다 (2026-11-12 로컬 실측)
 BLOB_BASE64_SCRIPT: str = """(blob) => new Promise((resolve, reject) => {
@@ -63,6 +57,12 @@ BLOB_BASE64_SCRIPT: str = """(blob) => new Promise((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(blob);
 })"""
+# credentials 는 fetch 기본값(same-origin)이다. 같은 출처면 쿠키가 실리고 다른 출처(다방 동 경계 CDN 등)에는 안 실린다.
+# 'include' 로 두면 `Access-Control-Allow-Origin: *` 인 다른 출처 응답을 브라우저가 거절한다 (2026-11-09 다방 CDN 실측).
+# redirect 는 모든 소스가 브라우저 안에서 따라간다. 'manual' 이면 fetch 가 상태 0 인 opaqueredirect 를 줘 상태·Location 을 볼
+# 수 없어서, httpx 클라이언트의 follow_redirects 대로 httpx 가 따라가게 둘 수 없다. 같은 출처 redirect 는 사이트 웹처럼 따라가고
+# (끝이 JSON 이 아니면 PARSE_ERROR), CORS 를 허용하지 않는 다른 출처(로그인·보안 확인 화면)로 넘기면 fetch 가 실패해
+# 첫 응답(3xx)을 `BlockedResponses` 로 돌려준다. 그래서 따라가지 않던 예전 httpx 처럼 UPSTREAM_ERROR 가 된다.
 # requestUrl 은 브라우저가 정리한 요청 주소로, CDP 이벤트의 요청 주소와 맞춰 보는 데 쓴다.
 # timeoutMs 는 응답 헤더가 올 때까지와 본문 조각 사이 간격의 제한이다 (`fetch_arguments`). 본문을 조각마다 읽어 그 사이를 잰다.
 # 헤더가 늦으면 fetch 를 끊어 AbortError 다. 본문이 멈추면 이미 받은 상태·헤더에 error 'BodyTimeout' 을 붙여 돌려준다
@@ -164,7 +164,7 @@ class BlockedResponses:
 
     def __init__(self) -> None:
         self._id_by_url: dict[str, str] = {}
-        self._url_by_id: dict[str, str] = {}
+        self._fetch_ids: set[str] = set()
         # 사전 요청 ID → 본 요청 ID
         self._preflight_for: dict[str, str] = {}
         self._first_response: dict[str, tuple[int, dict[str, str]]] = {}
@@ -182,8 +182,8 @@ class BlockedResponses:
         initiator = event.get('initiator') or {}
         if initiator.get('type') == 'preflight' and initiator.get('requestId'):
             self._preflight_for[request_id] = initiator['requestId']
-        if event.get('type') == 'Fetch' and request_id not in self._url_by_id:
-            self._url_by_id[request_id] = event['request']['url']
+        if event.get('type') == 'Fetch' and request_id not in self._fetch_ids:
+            self._fetch_ids.add(request_id)
             self._id_by_url[event['request']['url']] = request_id
 
     def _on_response(self, event: Mapping[str, Any]) -> None:
@@ -240,7 +240,7 @@ class BlockedResponses:
                 preflight = response is not None
             result = _FailedFetch(*failed, response=response, preflight=preflight)
         self._id_by_url.clear()
-        self._url_by_id.clear()
+        self._fetch_ids.clear()
         self._preflight_for.clear()
         self._first_response.clear()
         self._failed.clear()

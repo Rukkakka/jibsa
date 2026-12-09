@@ -340,7 +340,7 @@ class RateLimiter:
             state['blocked_until'] = blocked_until
             return blocked_until
 
-    def wait_for_server(self, retry_after: float, status: int) -> float:
+    def wait_for_server(self, retry_after: float, status: int) -> None:
         """사이트가 5xx 와 함께 오래 기다리라고 했을 때 그 시간 동안 요청을 막는다. 이미 더 긴 대기가 있으면 유지한다.
 
         429 쿨다운(`block`)과 따로 둔다. 정책의 `cooldown` 을 섞지 않고 사이트가 준 시간만 쓴다.
@@ -348,18 +348,14 @@ class RateLimiter:
         Args:
             retry_after: 사이트가 정한 대기 (초).
             status: 그 응답의 HTTP 상태. 대기를 건 응답이 서버 오류였다는 것을 에러에 싣는다 (`ServerWaitError`).
-
-        Returns:
-            float: 대기 종료 시각 (epoch 초). 정책이 꺼져 있으면 0.0.
         """
         if not self.policy.enabled:
-            return 0.0
+            return
         with self._locked_state() as state:
             until = time.time() + retry_after
             if until > float(state.get('server_wait_until', 0.0)):
                 state['server_wait_until'] = until
                 state['server_wait_status'] = status
-            return float(state['server_wait_until'])
 
     def record(self, count: int) -> None:
         """요청 제한 훅을 거치지 않고 이미 나간 요청 `count` 건을 최근 요청으로 남긴다.

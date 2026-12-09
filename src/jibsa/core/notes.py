@@ -5,8 +5,17 @@ from collections.abc import (
     Sequence,
 )
 
-from httpx import HTTPStatusError
+from httpx import (
+    HTTPStatusError,
+    ProxyError,
+)
 
+from jibsa.core.browser.errors import (
+    CERT_NOTE_HINT,
+    PROXY_NOTE_HINT,
+    CertificateError,
+    CorsBlockedError,
+)
 from jibsa.core.http.retry import long_retry_after
 from jibsa.core.korean import particle
 from jibsa.core.ratelimit import (
@@ -32,7 +41,9 @@ NOTE_KINDS: tuple[str, ...] = get_args(NoteKind)
 # 단정하지 못하면 MAYBE 를 쓰고, 감시는 주된 조회의 PARSE_ERROR·상태 없는 UPSTREAM_ERROR 처럼 둘 다 고장으로 센다
 UPDATE_NEEDED: str = 'jibsa 업데이트가 필요합니다'
 UPDATE_MAYBE_NEEDED: str = 'jibsa 업데이트가 필요할 수 있습니다'
-# 빈 항목 안내(`null_items_note`·`null_items_total_note`)가 같이 쓰는 문구. 결과 notes 에 이미 빈 항목 안내가 있는지 이 말로 가른다
+# 빈 항목 안내(`null_items_note`·`null_items_total_note`)가 같이 쓰는 문구. 결과 notes 에 이미 자리별 빈 항목 안내가 있는지 이 말로 가른다
+# (공통 안내를 그 옆에 붙일 때 문구를 바꾸려고). `alongside` 문구에는 이 말이 없다 (공통 안내는 명령마다 한 번 끝에 붙어,
+# 그 문구를 자리별 안내로 다시 가를 일이 없다)
 NULL_ITEMS_PHRASE: str = '개가 와서 빼고 읽었습니다'
 # 이어 받을 수 있는 결과의 [일부] 안내 끝말. 예전 '결과의 next 를 --next 로 주세요' 는 --next 만 붙이라는 말로 읽혀,
 # 값 없이 붙인 호출이 "Option '--next' requires an argument." 로 막혔다 (2026-11-10)
@@ -72,26 +83,38 @@ def null_items_note(what: str, count: int, unknown: Sequence[str] = ()) -> str:
     return note('제외', f'{what} 목록에 빈 항목 {count}{NULL_ITEMS_PHRASE}.{unknown_text} {UPDATE_MAYBE_NEEDED}')
 
 
-def null_items_total_note(site: str, count: int) -> str:
+def null_items_total_note(site: str, count: int, *, alongside: bool = False) -> str:
     """응답 어디에서든 빈 항목(null) `count` 개를 빼고 읽었다는 공통 안내. 어느 목록인지는 말하지 않는다.
 
-    계산에 쓰지 않고 보여 주기만 하는 목록도 조용히 빼지 않게, 명령이 뺀 수의 합이 0 보다 크고 결과 notes 에 `null_items_note` 가
-    없을 때 `collected_notes` 를 거쳐 `cli.common.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
+    계산에 쓰지 않고 보여 주기만 하는 목록도 조용히 빼지 않게, 명령이 뺀 수의 합이 0 보다 크면 `collected_notes` 를 거쳐
+    `cli.common.output.emit`·`with_notes` 가 붙인다 (`core.schema.null_item_tally`). 끝말이 `UPDATE_MAYBE_NEEDED` 라 매일 API 감시가 알린다.
+
+    자리별 안내(`null_items_note`)가 이미 있으면 그 목록 말고 다른 목록에서 뺀 수가 묻히므로 `alongside` 로 합을 따로 알린다.
+    자리별 수와 합은 세는 기준이 달라 서로 빼지 않고, 겹칠 수 있다고만 말한다.
 
     Args:
         site: 사이트 이름 ('직방', '네이버', '당근', '다방').
         count: 응답에서 빼고 읽은 빈 항목 수.
+        alongside: 결과 notes 에 자리별 빈 항목 안내가 이미 있으면 True. False 면 `null_items_note` 꼴의 문구
+            ('직방 응답의 목록에 빈 항목 3개가 와서 빼고 읽었습니다'), True 면 응답 전체 합을 알리는 문구를 쓴다.
     """
+    if alongside:
+        return note('제외', f'{site} 응답 전체에서 뺀 빈 항목은 모두 {count}개입니다 (위 안내의 것과 겹칠 수 있습니다). {UPDATE_MAYBE_NEEDED}')
     return null_items_note(f'{site} 응답의', count)
 
 
 def is_rejected(exc: Exception | None) -> bool:
-    """덤 조회 실패가 거절·형식 변경인지: ValueError, 4xx, `exc` 가 None(`isSuccess` false). 서버 오류(5xx)·연결 실패는 아니다.
+    """덤 조회 실패가 거절·형식 변경인지: ValueError, 4xx, `exc` 가 None(`isSuccess` false), CORS 차단(사이트 설정 변경, 다시 보내도 같다).
+    서버 오류(5xx)·연결 실패·프록시·인증서 오류(업데이트로 풀리지 않는다)는 아니다.
 
     참이면 업데이트 안내를 붙여 매일 API 감시가 고장으로 잡는다. 네 소스가 같은 기준을 쓴다 (네이버·다방·직방은 `lookup_failure_note`·
     `lookup_failure_reason`, 당근 `needs_update` 는 이 기준에 당근만의 실패를 더한다).
     """
-    return exc is None or isinstance(exc, ValueError) or (isinstance(exc, HTTPStatusError) and exc.response.status_code < 500)
+    return (
+        exc is None
+        or isinstance(exc, ValueError | CorsBlockedError)
+        or (isinstance(exc, HTTPStatusError) and exc.response.status_code < 500)
+    )
 
 
 def server_wait_text(exc: Exception | None) -> str | None:
@@ -116,7 +139,8 @@ def server_wait_text(exc: Exception | None) -> str | None:
 class LookupFailures:
     """덤 조회를 여러 번 하는 반복(`--details` 등)의 실패를 모아 안내 이유를 고른다.
 
-    이유는 실패 순서가 아니라 다음 할 일로 고른다 (업데이트 필요 > 요청 제한(사이트가 정한 대기 포함) > 서버 오류·연결 실패). 예전에는 첫 실패만
+    이유는 실패 순서가 아니라 다음 할 일로 고른다 (업데이트 필요 > 요청 제한(사이트가 정한 대기 포함) > 프록시·인증서 설정 > 서버 오류·연결 실패).
+    설정 실패는 다시 불러도 같아 '잠시 뒤 다시' 에 묻히면 할 일을 잘못 알린다 (2026-12-09 리뷰). 예전에는 첫 실패만
     알려 5xx 다음 403 이면 '잠시 뒤' 만 나가 매일 감시가 거절을 놓쳤다 (2026-11-20 리뷰·사용자 결정). 종류마다 첫 예외만
     남긴다. `needs_update` 는 소스가 업데이트 안내를 붙이는 갈래와 같게 넘긴다 (기본은 `lookup_failure_reason` 의 갈래, 당근은
     `needs_update`).
@@ -133,7 +157,10 @@ class LookupFailures:
         self._other: Exception | None = None
 
     def add(self, exc: Exception) -> None:
-        """실패 하나를 센다. 종류(요청 제한(사이트가 정한 대기 포함)·업데이트 필요·그 밖)마다 첫 예외만 남긴다."""
+        """실패 하나를 센다. 종류(요청 제한(사이트가 정한 대기 포함)·업데이트 필요·그 밖)마다 첫 예외만 남긴다.
+
+        그 밖에서는 프록시·인증서 설정 실패가 서버 오류·연결 실패보다 앞선다 (먼저 온 것이 서버 오류여도 설정 실패로 바꾼다).
+        """
         self.count += 1
         if isinstance(exc, RateLimitedError):
             if self._rate_limited is None:
@@ -141,7 +168,9 @@ class LookupFailures:
         elif self._needs_update(exc):
             if self._update_needed is None:
                 self._update_needed = exc
-        elif self._other is None:
+        elif self._other is None or (
+            isinstance(exc, ProxyError | CertificateError) and not isinstance(self._other, ProxyError | CertificateError)
+        ):
             self._other = exc
 
     def skip(self) -> None:
@@ -156,7 +185,8 @@ class LookupFailures:
     def reason(self, describe: Callable[[Exception], str]) -> str | None:
         """안내 이유 (`describe` 로 만든 문장). 실패가 없으면 None.
 
-        업데이트 필요가 있으면 그 이유 (요청 제한(사이트가 정한 대기 포함)도 왔으면 덧붙임), 없으면 요청 제한, 없으면 그 밖의 첫 실패 이유다.
+        업데이트 필요가 있으면 그 이유 (요청 제한(사이트가 정한 대기 포함)도 왔으면 덧붙임), 없으면 요청 제한, 없으면 그 밖의 첫 실패 이유다
+        (그 밖 중 프록시·인증서 설정 실패가 있으면 그 첫 실패).
         업데이트가 필요하면 그 밖의 실패(5xx 등)는 말하지 않는다.
         """
         if self._update_needed is not None:
@@ -178,7 +208,8 @@ def lookup_failure_reason(exc: Exception | None, site: str, what: str) -> str:
     """덤 조회 실패의 이유 한 구절 (`note('실패', ...)` 문장 뒤에 이어 쓴다). 실패 이유마다 다음 행동이 달라 이유를 넣는다.
 
     사이트가 요청을 거절했거나(4xx) 응답 형식이 바뀌면 업데이트 안내를 붙인다 (매일 감시가 고장으로 본다). 요청 제한·서버
-    오류(5xx)·연결 실패는 사이트가 바뀐 것이 아니라 붙이지 않는다 (감시는 확인 못 함으로 본다). 요청 제한에는 사이트가 정한 대기
+    오류(5xx)·연결 실패는 사이트가 바뀐 것이 아니라 붙이지 않는다 (감시는 확인 못 함으로 본다). CORS 차단은 사이트 설정이 바뀐 것이라
+    붙이고, 프록시·인증서 오류는 업데이트가 아니라 설정 hint 를 붙인다. 요청 제한에는 사이트가 정한 대기
     (`ServerWaitError`)도 들지만 문구는 '요청 제한' 이 아니라 사이트가 기다려 달라고 했다고 쓴다.
 
     Args:
@@ -190,6 +221,12 @@ def lookup_failure_reason(exc: Exception | None, site: str, what: str) -> str:
         return exc.message
     if isinstance(exc, RateLimitedError):
         return f'요청 제한에 걸렸습니다. {exc.message}'
+    if isinstance(exc, CorsBlockedError):
+        return f"{site}{particle(site, '이/가')} {what} 요청의 응답을 막았습니다 (CORS). {UPDATE_MAYBE_NEEDED}"
+    if isinstance(exc, ProxyError):
+        return f'{site} {what} 요청이 프록시 오류로 실패했습니다. {PROXY_NOTE_HINT}'
+    if isinstance(exc, CertificateError):
+        return f'{site} {what} 요청이 인증서 확인에 실패했습니다. {CERT_NOTE_HINT}'
     if is_rejected(exc):
         return f"{site}{particle(site, '이/가')} {what} 요청을 거절했거나 응답 형식이 바뀌었습니다. {UPDATE_MAYBE_NEEDED}"
     if (wait_text := server_wait_text(exc)) is not None:

@@ -34,11 +34,13 @@ from jibsa.core.errors import JibsaError
 from jibsa.core.http.retry import long_retry_after
 from jibsa.core.listing import (
     Listing,
+    listing_model_field_names,
 )
 from jibsa.core.notes import (
     note,
     tagged_notes,
 )
+from jibsa.core.numbers import format_manwon
 from jibsa.core.ratelimit import (
     wait_hint,
     whole_seconds,
@@ -66,6 +68,9 @@ _command_source: str | None = None
 COORDINATE_DECIMALS: int = 7
 # 1억 (만원). 이만큼 이상 금액이 있으면 notes 에 억 환산 예시를 붙인다 (`manwon_note`)
 MANWON_PER_EOK: int = 10000
+# 사이트 API 가 이 상태로 답하면 사이트 장애로 안내한다. 게이트웨이·점검·시간 초과라 요청 모양이 틀려 나는 일이 드물다.
+# 500 은 다방 학교 단계 코드가 틀릴 때도 나서 스펙 변경 hint 그대로 둔다 (2026-12-08 공통 코드 리뷰·사용자 결정)
+GATEWAY_ERROR_STATUSES: tuple[int, ...] = (502, 503, 504)
 # `--fields` 로 고르지 않아도 늘 내는 묶음 필드 (묶음 설명 → 필드). 묶음 필드는 묶음 매물에만 있어 다른 매물에는 키가 없다.
 # 도움말(`options.FieldsOption`)도 이 표에서 만든다.
 # - 네이버 중복 묶음: notes 가 가리키는 중개사 수·호가 범위. 2026-10-31 재검증: --fields price_manwon,…
@@ -137,11 +142,8 @@ def missing_fields_note(data: Any, fields: list[str]) -> str | None:
     names = list(dict.fromkeys(
         name
         for model in sorted(models, key=lambda model: model.__name__)
-        for name, field in model.model_fields.items()
-        if not field.exclude
+        for name in listing_model_field_names(model)
     ))
-    if 'floor' in names:
-        names.insert(names.index('floor') + 1, 'floor_number')
     missing = [field for field in fields if field not in names]
     if not missing:
         return None
@@ -156,23 +158,29 @@ def missing_fields_note(data: Any, fields: list[str]) -> str | None:
     )
 
 
-def manwon_text(value: int) -> str:
-    """만원 정수를 읽는 금액으로 쓴다 (`440000` → '44억 원', `119700` → '11억 9,700만 원', `1000` → '1,000만 원')."""
-    eok, man = divmod(value, MANWON_PER_EOK)
-    parts = ([f'{eok:,}억'] if eok else []) + ([f'{man:,}만'] if man else [])
+def manwon_text(value: int | float) -> str:
+    """만원 금액을 읽는 금액으로 쓴다 (`440000` → '44억 원', `119700` → '11억 9,700만 원', `1000` → '1,000만 원').
+
+    소수점 아래가 있으면 원까지 쓴다 (`123456.78` → '12억 3,456만 7,800 원', `10000.5` → '1억 5,000 원').
+    """
+    won = 0
+    if not float(value).is_integer():
+        value, won = divmod(round(value * MANWON_PER_EOK), MANWON_PER_EOK)
+    eok, man = divmod(int(value), MANWON_PER_EOK)
+    parts = ([f'{eok:,}억'] if eok else []) + ([f'{man:,}만'] if man else []) + ([f'{won:,}'] if won else [])
     return ' '.join(parts or ['0']) + ' 원'
 
 
-def _manwon_values(value: Any, key: str = '') -> Generator[int, None, None]:
-    """출력의 만원 금액 (키가 `_manwon` 으로 끝나는 값과 그 범위 목록). 소수점 아래가 있는 값은 예시로 쓰지 않아 뺀다."""
+def _manwon_values(value: Any, key: str = '') -> Generator[int | float, None, None]:
+    """출력의 만원 금액 (키가 `_manwon` 으로 끝나는 값과 그 범위 목록). 정수로 읽히는 값은 `int`, 소수점 아래가 있는 값은 `float` 그대로 낸다."""
     if isinstance(value, Mapping):
         for name, item in value.items():
             yield from _manwon_values(item, name)
     elif isinstance(value, list):
         for item in value:
             yield from _manwon_values(item, key)
-    elif key.endswith('_manwon') and isinstance(value, int | float) and not isinstance(value, bool) and float(value).is_integer():
-        yield int(value)
+    elif key.endswith('_manwon') and isinstance(value, int | float) and not isinstance(value, bool):
+        yield int(value) if float(value).is_integer() else value
 
 
 def manwon_note(payload: Any) -> str | None:
@@ -181,11 +189,15 @@ def manwon_note(payload: Any) -> str | None:
     가이드의 환산 규칙만으로는 큰 금액의 자리를 틀린다 (2026-10-24 에이전트 검증: sonnet 이 당근 실거래 440000 을
     '4억 4,000만 원' 으로 28번 중 8번 옮겼다. 가이드 예시와 같은 숫자 119700 도 '1억 1,970만' 으로 적었고, 규칙 문구를
     바꿔도 줄지 않았다). 숫자 바로 옆 notes 에 정답을 둔다 (같은 때 나란히 돌려 이 안내가 있으면 8번 중 0번, 끄면 8번 중
-    2번). 가장 큰 값과, 끝자리가 있는지가 다른 값(있으면) 하나를 든다.
+    2번). 가장 큰 값과, 끝자리가 있는지가 다른 값(있으면) 하나를 든다. 1억 이상 정수가 없고 소수(원 단위 평균 등)만 있으면
+    가장 큰 소수 하나로 만들고, 원까지 쓴다 (`123456.78 = 12억 3,456만 7,800 원`).
     """
-    values = sorted({value for value in _manwon_values(payload) if value >= MANWON_PER_EOK}, reverse=True)
+    big = [value for value in _manwon_values(payload) if value >= MANWON_PER_EOK]
+    values = sorted({value for value in big if isinstance(value, int)}, reverse=True)
     if not values:
-        return None
+        if not big:
+            return None
+        return note('참고', f'금액은 만원 단위입니다: {format_manwon(max(big))} = {manwon_text(max(big))}')
     round_eok = values[0] % MANWON_PER_EOK == 0
     examples = [values[0], *[value for value in values[1:] if (value % MANWON_PER_EOK == 0) != round_eok][:1]]
     return note('참고', '금액은 만원 단위입니다: ' + ', '.join(f'{value} = {manwon_text(value)}' for value in examples))
@@ -281,7 +293,8 @@ def emit(
     결과를 dict 로 풀지 말고 `head` 로 준다 (dict 로 풀면 결과의 `notes` 와 매물 모델을 알 수 없다).
     출력에 연세(`yearly_rent_manwon`)나 1억 이상 금액이 있으면 그 값으로 만든 읽는 법(`yearly_rent_note`·`manwon_note`)을
     `notes` 끝에 붙인다. 출력 날짜 칸에서 읽지 못한 날짜가 있으면 칸마다 `[참고]` 한 줄을 붙인다 (`unread_date_notes`).
-    명령이 응답에서 빈 항목을 뺐는데 `notes` 에 빈 항목 안내가 없으면 공통 안내도 붙인다.
+    명령이 응답에서 빈 항목을 뺐으면(합 > 0) 공통 `[제외]` 안내를 늘 붙인다. `notes` 에 자리별 빈 항목 안내가 이미 있으면
+    응답 전체 수가 위 안내와 겹칠 수 있다는 문구로 붙인다.
     """
     # 결과의 안내는 명령이 넘긴 안내 뒤에 붙인다 (명령마다 `notes=… + result.notes` 로 넘기던 순서)
     if isinstance(data, Result):
@@ -399,6 +412,9 @@ def handle_errors(source: str) -> Generator[None, None, None]:
                     wait_hint(retry_after) if status == 429
                     else f'사이트가 서버 오류를 줬습니다. 사이트 장애일 수 있으니 {wait_hint(retry_after)}'
                 )
+        if status in GATEWAY_ERROR_STATUSES and retry_after is None and not isinstance(exc, EntryStatusError):
+            # 502·503·504 는 요청 모양이 틀려 나는 일이 드물다. 스펙 변경으로 안내하면 에이전트가 업데이트를 권한다
+            hint = f'사이트 API 가 서버 오류(HTTP {status})를 줬습니다. 사이트 장애일 수 있으니 잠시 뒤 한 번만 다시 부르고, 같으면 다른 소스를 쓰세요'
         if isinstance(exc, EntryStatusError) and status >= 500 and retry_after is None:
             # 사이트 첫 화면 문서의 5xx 는 API 스펙 변경이 아니라 사이트 장애다 (재시도한 뒤에도 같았다). 스펙 변경으로 안내하면
             # 에이전트가 업데이트를 권했다 (2026-11-10 리뷰: 다방 홈 500 을 재현하니 '스펙이 바뀌었을 수 있다')
