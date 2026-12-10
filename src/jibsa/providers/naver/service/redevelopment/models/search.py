@@ -46,8 +46,8 @@ class NaverRedevelopmentArea(BaseModel):
         Field(description='검색 중심에서 구역 대표 위치까지 거리 (km). 동·시·군·구 경계로 찾으면 좌표를 받지 않아 null')
     ] = None
     listing_counts: Annotated[
-        dict[str, int] | None,
-        Field(description='거래 유형별 매물 수 (매매·전세·월세·단기임대). 서버가 매물 수를 주지 않으면 null (모름)')
+        dict[str, int | None] | None,
+        Field(description='거래 유형별 매물 수 (매매·전세·월세·단기임대). 네이버가 매물 수를 주지 않으면 null, 한 거래의 수만 주지 않으면 그 키 값이 null')
     ]
     asking_ranges: Annotated[
         dict[str, AmountRange] | None,

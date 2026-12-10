@@ -27,12 +27,12 @@ class NaverRegion(BaseModel):
         Field(description='전체 주소 (역은 null)')
     ] = None
     lat: Annotated[
-        float,
-        Field(description='중심 위도')
+        float | None,
+        Field(description='중심 위도. 법정동 코드만 쓰는 region-trend 에서는 좌표가 없는 동·단지 후보가 null 일 수 있다')
     ]
     lng: Annotated[
-        float,
-        Field(description='중심 경도')
+        float | None,
+        Field(description='중심 경도. 법정동 코드만 쓰는 region-trend 에서는 좌표가 없는 동·단지 후보가 null 일 수 있다')
     ]
     legal_division_code: Annotated[
         str | None,

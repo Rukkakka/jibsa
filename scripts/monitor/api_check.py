@@ -251,13 +251,18 @@ GROUPS: dict[str, tuple[Step, ...]] = {
     ),
     'naver': (
         Step('하위 지역 강남구', ('naver', 'regions'), ('강남구',), 'items'),
-        Step('동네 추이 역삼동', ('naver', 'region-trend'), ('역삼동',), 'listing_count_trend.weeks'),
+        # 추이 셋(매물 수·평당가·거래 수)은 엔드포인트가 따로라 하나만 고장 나도 그 칸만 null 이다. 셋 다 본다
+        Step(
+            '동네 추이 역삼동', ('naver', 'region-trend'), ('역삼동',), 'listing_count_trend.weeks',
+            also_expect=('asking_price_per_pyeong.weeks', 'trade_count_trend.weeks'),
+        ),
         # 전국은 지역 해석 없이 법정동 코드 0000000000 으로 부른다
         Step('전국 추이', ('naver', 'region-trend'), ('전국',), 'listing_count_trend.weeks'),
         # 구·군 이름은 경계 전체(legalDivisionType GUN)로 찾는다
         Step('매물 구 전체 성동구', NAVER_LISTINGS, ('성동구', '--limit', '2'), 'items'),
         # 구 없는 시는 하위 지역 목록 1회로 구가 없는지 본 뒤 시 경계 전체(GUN)로 찾는다
-        Step('매물 시 전체 구리시', NAVER_LISTINGS, ('구리시', '--limit', '2'), 'items'),
+        # 경계를 못 정해 반경 검색으로 떨어지면 boundary 가 빠진다 (items 만 보면 반경 결과도 통과한다)
+        Step('매물 시 전체 구리시', NAVER_LISTINGS, ('구리시', '--limit', '2'), 'items', also_expect=('boundary',)),
         # 시·군·구가 하나뿐인 시·도(세종)는 하위 지역 목록 1회로 확인한 뒤 그 시·군·구 경계(GUN)로 찾는다
         Step('매물 시·도 전체 세종', NAVER_LISTINGS, ('세종시', '--limit', '2'), 'items'),
         Step('단지 목록 구 전체 성동구', ('naver', 'search', 'complexes'), ('성동구', '--limit', '1'), 'items'),
@@ -293,12 +298,23 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         Step(
             '단지', ('naver', 'complex'), ('{complex}',), 'pyeongs',
             (Capture('pyeong', 'pyeongs', 'pyeong_id', largest='household_count'), Capture('school', 'schools', 'school_code')),
+            # 평형 묶음(complex/pyeongGroups)은 덤 조회라 실패해도 null 로 남고 명령은 성공한다
+            also_expect=('pyeong_groups',),
         ),
+        # 재건축 단지는 재건축 정보(사업 단계)를 더 부른다. 은마 236 은 단계 6개 (2026-12-09)
+        Step('재건축 단지 은마', ('naver', 'complex'), ('236',), 'reconstruction.steps'),
         # 평형 하나를 주면 평형 관리비·시세·실거래 요약·평당가(complex/pyeongPrice/pyeongType)를 더 부른다. 그 경로의 고장을 잡는다
         # (사용자 결정 2026-11-18). 기대 칸은 세대수가 가장 많은 평형의 매매 평당가다. `price_per_pyeong` 만 보면 조회 실패
         # (`{sale: null, jeonse: null}`)도 비지 않은 dict 라 통과한다 (review-checklist convention-8)
-        Step('평형 요약', ('naver', 'complex'), ('{complex}', '--pyeong-id', '{pyeong}'), 'asking_price_per_pyeong.sale'),
+        # 실거래 요약·시세·평형 관리비도 덤 조회라 실패하면 그 칸만 null 이다. 세대수가 가장 많은 평형이라 늘 값이 있다
+        # (역삼래미안 13814 평형 1: 셋 다 있음, 2026-12-09)
+        Step(
+            '평형 요약', ('naver', 'complex'), ('{complex}', '--pyeong-id', '{pyeong}'), 'asking_price_per_pyeong.sale',
+            also_expect=('trade_summary.sale', 'estimated_prices', 'pyeong_manage_cost'),
+        ),
         Step('평형 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong-id', '{pyeong}'), 'items'),
+        # 아파트 기간 조회는 쪽 목록과 다른 요청이다 (역삼래미안 평형 1 3년 50건, 2026-12-09)
+        Step('평형 실거래가 기간', ('naver', 'real-price'), ('{complex}', '--pyeong-id', '{pyeong}', '--period', '3년'), 'items'),
         # 평형 묶음(complex/pyeongGroups)으로 같은 묶음 평형의 실거래를 함께 받는다 (complex/pyeong/realPrice/group)
         Step('평형 묶음 실거래가', ('naver', 'real-price'), ('{complex}', '--pyeong-id', '{pyeong}', '--group'), 'items'),
         # 빌라 단지 실거래는 평당 실거래가(complex/villa/realPricePyeongPrice)·단지 좌표(complex/villa)·주변 실거래
@@ -311,7 +327,16 @@ GROUPS: dict[str, tuple[Step, ...]] = {
             'nearby_trades.trades', also_expect=('price_per_pyeong_trades',),
         ),
         Step('평형 시세', ('naver', 'market-price'), ('{complex}', '--pyeong-id', '{pyeong}'), 'providers'),
-        Step('학교', ('naver', 'school'), ('{school}',), 'school_code'),
+        # 단지형 빌라(연립·다세대·도시형) 매물 상세는 개발 예정을 단지 번호로 빌라 엔드포인트(development/villa)에 묻는다.
+        # 네오스빌 572549 는 매물이 적어 없는 날이 있다 (2026-12-09 4건)
+        Step(
+            '단지형 빌라 매물 네오스빌', NAVER_LISTINGS, ('--complex', '572549', '--limit', '1'), 'items',
+            (Capture('villa_article', 'items', 'id'),), may_be_empty=True,
+        ),
+        Step('단지형 빌라 매물 상세', ('naver', 'listing'), ('{villa_article}',), 'id', also_expect=('nearby_development',)),
+        # 그 단지가 배정된 학교라 배정 동(education/complexSchoolAllocationDongs)이 비면 고장이다. 배정 동은 덤 조회라 실패해도
+        # school_code 는 있다
+        Step('학교', ('naver', 'school'), ('{school}', '--complex', '{complex}'), 'school_code', also_expect=('assigned_dongs',)),
         # 학교는 그 단지가 배정된 학교라 목록이 비면 고장이다 (dict 만 보면 키 이름이 바뀌어 빈 목록이 돼도 못 잡는다)
         Step('학교 배정 단지', ('naver', 'school'), ('{school}', '--assigned-complexes', '--limit', '1'), 'assigned_complexes.items'),
         Step('단지 매물', NAVER_LISTINGS, ('--complex', '{complex}', '--limit', '2'), 'items'),

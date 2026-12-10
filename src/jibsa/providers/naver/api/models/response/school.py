@@ -147,6 +147,7 @@ class NaverSchoolComplexPageModel(NaverBaseResponseModel):
 
     끝 쪽을 넘긴 페이지(예: page=9)는 `list: []`·`hasNextPage: false`·`totalCount: 0` 으로 온다 (2026-11-18 실측).
     총수는 첫 쪽에서만 믿는다. 세 칸은 서버가 null 로 줄 수 있어 모두 모름(None)을 받는다 (null 이라고 명령 전체가 깨지지 않게).
+    `list` 가 null 이면 그 쪽 목록을 받지 못한 것이라 service 가 덤 조회 실패처럼 `[실패]` 로 알린다 (0곳으로 읽지 않는다).
     """
 
     total_count: Annotated[
@@ -159,7 +160,7 @@ class NaverSchoolComplexPageModel(NaverBaseResponseModel):
     ] = None
     items: Annotated[
         list[NaverSchoolComplexItemModel] | None,
-        Field(description='단지. null 이면 이 쪽은 0곳으로 본다', alias='list')
+        Field(description='단지. null 이면 그 쪽 목록을 받지 못한 것(모름)', alias='list')
     ] = None
 
 

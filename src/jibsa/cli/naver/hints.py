@@ -80,30 +80,49 @@ LISTING_HINTS: UsageHints = UsageHints(
         '--contract-area-pyeong-max': AREA_IN_M2,
     },
 )
+# 같은 이름이지만 다른 소스에서는 뜻이 다른 옵션의 안내. 한 뜻만 알리면 옮겨 쓴 사람에게 틀린 옵션을 권한다
+PARKING_HINT: str = (
+    '옵션 이름이 바뀌었습니다: 단지 주차 조건(세대당1대·세대당1.5대·전기차충전)은 --complex-parking 입니다. '
+    '주차 가능한 매물만 찾으려면(직방 --parking) --facility 주차 를 쓰세요'
+)
+PYEONG_ID_HINT: str = (
+    '옵션 이름이 바뀌었습니다: --pyeong → --pyeong-id. 값은 평수가 아니라 네이버 평형 번호입니다 '
+    '(jibsa naver complex <단지> 결과의 pyeongs[].pyeong_id. 당근 --pyeong 32 같은 평수는 받지 않습니다)'
+)
 # 사용법 오류가 난 명령(command_path)으로 힌트 표를 찾는다 (jibsa.cli.app.run)
 USAGE_HINTS: dict[str, UsageHints] = {'jibsa naver search listings': LISTING_HINTS}
 # 옛 이름으로 부른 사용법 오류에 바뀐 사용법을 알린다 (jibsa.cli.usage.changed_usage_hint). 없앤 명령은 그룹 경로 뒤에 그 이름을 붙여 찾는다
 CHANGED_USAGE: dict[str, ChangedUsage] = {
+    'jibsa naver complexes': ChangedUsage(
+        '이 명령은 search complexes 로 바뀌었습니다 (예: jibsa naver search complexes 역삼동). 단지 하나의 정보는 jibsa naver complex <단지>',
+    ),
+    'jibsa naver items': ChangedUsage(
+        '이 명령은 search listings --complex 로 바뀌었습니다 (예: jibsa naver search listings --complex 헬리오시티)',
+    ),
+    'jibsa naver item': ChangedUsage('이 명령은 listing 으로 이름이 바뀌었습니다 (예: jibsa naver listing 2512345678)'),
     'jibsa naver trend': ChangedUsage('이 명령은 region-trend 로 이름이 바뀌었습니다 (예: jibsa naver region-trend 역삼동)'),
     'jibsa naver search redevelopment': ChangedUsage(
         '이 명령은 redevelopments 로 이름이 바뀌었습니다 (예: jibsa naver search redevelopments 한남동)',
     ),
     'jibsa naver complex': ChangedUsage(
-        by_option=renamed_options({'--pyeong': '--pyeong-id', '--dong': '--building-dong'}),
+        by_option={**renamed_options({'--dong': '--building-dong'}), '--pyeong': PYEONG_ID_HINT},
     ),
     'jibsa naver real-price': ChangedUsage(
         by_option={
-            **renamed_options({'--pyeong': '--pyeong-id', '--around-km': '--radius'}),
-            '--pages': '옵션 이름이 바뀌었습니다: --pages → --limit (쪽 수가 아니라 거래 수입니다. 쪽당 10건이라 --pages 2 는 --limit 20)',
+            **renamed_options({'--around-km': '--radius'}),
+            '--pyeong': PYEONG_ID_HINT,
+            '--pages': '옵션 이름이 바뀌었습니다: --pages → --limit (쪽 수가 아니라 거래 수입니다. --pages 는 쪽당 10건이었으니 --pages 2 는 --limit 20)',
         },
     ),
-    'jibsa naver market-price': ChangedUsage(by_option=renamed_options({'--pyeong': '--pyeong-id'})),
+    'jibsa naver market-price': ChangedUsage(by_option={'--pyeong': PYEONG_ID_HINT}),
     'jibsa naver school': ChangedUsage(by_option=renamed_options({'--complexes': '--assigned-complexes'})),
-    'jibsa naver search listings': ChangedUsage(by_option=renamed_options({
-        '--one-room-shape': '--structure',
-        '--subway-minutes': '--walk-minutes-max',
-        '--parking': '--complex-parking',
-        '--dong': '--building-dong',
-        '--pyeong': '--pyeong-id',
-    })),
+    'jibsa naver search listings': ChangedUsage(by_option={
+        **renamed_options({
+            '--one-room-shape': '--structure',
+            '--subway-minutes': '--walk-minutes-max',
+            '--dong': '--building-dong',
+        }),
+        '--parking': PARKING_HINT,
+        '--pyeong': PYEONG_ID_HINT,
+    }),
 }

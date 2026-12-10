@@ -70,6 +70,9 @@ def _trend_district(
                 f"(예: jibsa naver region-trend '{districts[0]}')"
             ),
         )
+    # 리뷰 오탐 (2026-12-09): 구를 확인하지 못한 까닭(서버 오류·거절·빈 항목·구 이름 모름)이 무엇이든 할 일이 같아(값이 모두 0 이면
+    # regions 로 구 이름을 보고 다시 부르기) 까닭을 가리지 않는다. 요청 제한은 덤 조회가 삼키지 않고, 하위 지역 목록(legalDivision/
+    # subInfoList)이 고장 나면 매일 감시의 '하위 지역 강남구' 단계가 같은 엔드포인트로 잡는다
     if districts is None:
         notes.append(note(
             '실패',
@@ -90,6 +93,9 @@ def _trend_district(
     at_spot = code is None or kind == '단지'
     if code is None:
         # 역·행정동·좌표는 법정동 코드가 없어 그 자리의 법정동으로 본다
+        # 좌표가 없는 후보는 코드를 버리는 갈래(코드 없음·리·주소)에서 서비스가 먼저 멈춰 여기까지 오지 않지만, 오지 않는다고 단정하지 않는다
+        if region.lat is None or region.lng is None:
+            raise RegionNotFoundError(region.name, hint="동·구 이름(예: '역삼동')으로 다시 주세요")
         found = legal_division_code_at(client, region.lat, region.lng)
         if found is None:
             # 입력이 틀린 게 아니라 그 자리에 법정동이 없는 것이다 (바다 좌표 35.5,125.8 → searchByCoordinate 빈 결과, 2026-10-10)
@@ -126,7 +132,7 @@ def trend_command(
     ] = None,
     pretty: PrettyOption = None,
 ) -> None:
-    """동네 아파트 주간 추이: 매물 수·평균 평당 호가(만원)·실거래 건수. 오피스텔·빌라 추이는 네이버가 주지 않는다 (요청 3회).
+    """동네 아파트 주간 추이: 매물 수·평균 평당 호가(만원)·실거래 건수. 오피스텔·빌라 추이는 네이버가 주지 않는다 (추이 요청 3회 + 지역 이름을 찾는 요청).
 
     전국은 지역을 찾지 않고 네이버 홈의 전국(시·도 전체) 추이를 그대로 준다.
 

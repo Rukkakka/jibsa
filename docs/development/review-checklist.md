@@ -20,7 +20,10 @@
    pageInfo null)에 멈추고 알리는가. 되풀이된 쪽은 세기 전에 멈추고, `hasNext=false` 인 마지막 쪽을 되풀이로 보지 않는가.
    확인: 루프의 break 조건을 다섯 입력으로 따라가 `has_more`·`notes`·센 수를 본다. 예: `providers/daangn/service/common/response.py:152`
    (`stalled_page`, pageInfo null 에 조용히 끝나 일부를 전부처럼 냄), `providers/daangn/service/real_price/common.py:161` (마지막 쪽을 되풀이로 봄).
-   언제: 쪽을 넘기는 루프(커서·offset·`has_next`·`hasMore`)나 그 `break` 를 바꾼 diff.
+   네이버 `scan_pages` 가 `hasNextPage` true·`lastInfo` null 인 쪽의 커서를 `next` 로 내 이어 받기가 첫 쪽을 다시 받았다 (`providers/naver/service/search/listings.py` `cursor_position`, 2026-12-09).
+   네이버 `scan_pages` 는 커서가 없는 쪽에서 `next` 만 지우고 `[일부]` 가 `--limit` 을 늘리라고 남아, 따라 하면 같은 실행에서 첫 쪽을 다시 받아 멈췄다 (`providers/naver/service/common/paging.py` `scan_pages`, 2026-12-10).
+   확인(추가): 안내가 권하는 행동(`--limit` 늘리기)을 그대로 해 보면 더 받는가.
+   언제: 쪽을 넘기는 루프(커서·offset·`has_next`·`hasMore`)나 그 `break` 를 바꾼 diff, 이어 받기 위치(`next`)를 만드는 줄.
 2. **"더 있음" 을 무엇으로 정하나.** `has_more`·`[일부]` 는 받은(확인한) 수 `inspected`·`received` 로 정한다. 뺀 뒤 돌려준 수나
    뺀 것까지 센 `total` 과 견주지 않는다. 서버가 준 총수(`total`·`count`)가 받은 수보다 커도 서버가 더 줄 것이 없으면(마지막 쪽이
    모자람, 요청한 수보다 적게 옴) 더 있음이 아니다 (총수와 목록이 어긋난 것을 `[참고]` 로 알린다). 확인: "다 받고 1건 뺌" 과
@@ -40,11 +43,12 @@
    (순위 `result` 가 없는데 `total: 0`·`has_more: false` 로 냈다), `providers/zigbang/service/stay/search.py` (빈 항목을 빼 `total` 이 `null` 인데
    센 핀 수를 `limit_notes` 에 넘겨 '조건에 맞는 매물이 N건' 으로 단정했다), 2026-11-27 diff 리뷰. 같은 응답 꼴(첫 쪽 `pageInfo` null)인데 경로마다 `total` 규칙이 달랐다: 역·대학 주변·통근·실거래는 null 로 두고 지역 단지·단지 매물·단지 후보·학교 칸은 받은 수를 전체 수로 냈다. 예: `providers/daangn/service/school/school.py:83` `search_school_candidates` 와 `cli/daangn/search/locations.py` 의 `_school_candidates` (2026-11-28 리뷰).
    확인(추가): 끝까지 받았나 판정하는 조건을 바꾼 diff 면 같은 응답 꼴을 받는 다른 경로도 같은 조건인지 grep 한다 (`page_info is None`·`unpaged`).
+   쪽마다 오는 값(전체 수)을 모을 때 값을 주지 않은 쪽이 섞이면 값 칸과 '주지 않음' 안내가 같은 규칙인가 (앞 쪽 값을 `total` 에 남기고 '주지 않아 total 은 null' 안내를 냈다. `providers/naver/service/common/paging.py` `scan_pages`, 2026-12-10). 언제: 여러 쪽의 `totalCount`·`hasNextPage` 를 모으는 루프나 그 값을 담는 칸·안내를 바꾼 diff.
    사이트가 다음 쪽 표시(pageInfo·hasNext)를 주지 않았으면 `total` 뿐 아니라 `has_more` 도 `null` 이다 (`core/result.py` `PageFields`). '전부' 안내는
    `has_more` 가 `false` 이고 빈 항목을 빼지 않았을 때만 낸다. 예: 당근 `listing_budget_notes`·네이버 `pagination_notes` 가 빈 항목을 빼 `total` 을 모르거나
-   `has_more: true` 인데 '이 N건이 전부입니다' 를 냈고, 직방 `real-price` 는 `hasNext` 가 없으면 false 로 읽어 '끝까지 받았습니다' 라고 했다 (2026-11-28 diff 리뷰). 직방 `apt_pagination_notes` 는 당근·네이버만 빈 항목을 제외 사유에서 빼고 직방 아파트가 남아, 빈 항목만 빠졌는데 `[제외] … 중복·거래 불가·조건 불일치를 빼고` 나 '이 N건이 전부입니다' 를 냈다 (2026-11-29). `has_more` 를 `null` 로 낼 때는 업데이트 문구가 든 `[참고]` 도 함께 내야 매일 감시가 잡는다. 예: 네이버 `real-price` 가 `hasNextPage` 없음을 안내 없이 `null` 로 냈다 (`providers/naver/service/real_price/real_price.py:403` `_unknown_more_note`, 2026-11-29 diff 리뷰).
+   `has_more: true` 인데 '이 N건이 전부입니다' 를 냈고, 직방 `real-price` 는 `hasNext` 가 없으면 false 로 읽어 '끝까지 받았습니다' 라고 했다 (2026-11-28 diff 리뷰). 직방 `apt_pagination_notes` 는 당근·네이버만 빈 항목을 제외 사유에서 빼고 직방 아파트가 남아, 빈 항목만 빠졌는데 `[제외] … 중복·거래 불가·조건 불일치를 빼고` 나 '이 N건이 전부입니다' 를 냈다 (2026-11-29). `has_more` 를 `null` 로 낼 때는 업데이트 문구가 든 `[참고]` 도 함께 내야 매일 감시가 잡는다. 예: 네이버 `real-price` 가 `hasNextPage` 없음을 안내 없이 `null` 로 냈다 (`providers/naver/service/common/paging.py` 의 `unknown_more_note`, 2026-11-29 diff 리뷰). 네이버 세 페이지 모델(`NaverArticlePageModel`·`NaverComplexListPageModel`·`NaverRedevelopmentAreaPageModel`)이 `totalCount`·`hasNextPage` 를 `0`·`False` 기본값으로 받아 빠지면 '0건 중'·'끝' 으로 읽었고, `school --assigned-complexes` 가 `has_more: null` 을 안내 없이 냈다 (2026-12-09 리뷰).
    모름 판정은 `has_more` 를 true 로 만드는 다른 짐작(쪽이 꽉 참·거품 수)보다 먼저 본다. 뒤에 두면 짐작이 모름 갈래를 건너뛰어, 다음 커서가 없어 false 로 끝난다. 같은 응답을 받는 이름 고르기(`resolve_school`·`resolve_area`)와 당근 주소 해석(`search_addresses`·`find_address`)도 같은 규칙이다. 예: 당근 역삼동 첫 쪽 pageInfo 를 null 로 바꾸니 6151건 동에 '이 20건이 전부' 였다 (2026-11-29 리뷰·재현. search locations 만 고치고 고르기 경로가 남았다). 당근 주소 검색만 pageInfo null 을 끝으로 읽어 첫 쪽 20곳을 '20곳입니다' 로 냈다 (2026-11-29 diff 리뷰·재현).
-   언제: 수를 담은 안내('곳'·'건'·'없'·'전부')나 `total` 을 쓰는 `+` 줄, `result` 가 없을 수 있는 응답에서 `total`·`has_more` 를 `len(...)`·`False` 로 정하는 줄, `limit_notes` 에 `total` 을 넘기는 줄.
+   언제: 수를 담은 안내('곳'·'건'·'없'·'전부')나 `total` 을 쓰는 `+` 줄, `result` 가 없을 수 있는 응답에서 `total`·`has_more` 를 `len(...)`·`False` 로 정하는 줄, `limit_notes` 에 `total` 을 넘기는 줄, 응답 모델의 페이지 칸 기본값.
 4. **후보를 다 모은 뒤 판정하나.** "하나뿐"·"없음"·"이름이 같은 것이 여럿" 을 판정하는 목록이 그 시점에 완전한가.
    - 좌표 없음 같은 이유로 **거른 뒤** 개수를 세지 않는가 (웹에는 후보가 둘인데 남은 하나를 고름).
    - 전체 수는 거르기 전 목록으로 셌어도, 그 안의 하위 판정(정확히 같은 이름 하나 고르기 등)을 거른 목록에서 세지 않는가 (거른 목록에서
@@ -62,6 +66,9 @@
    - 거른 후보(쓸 수 없는 후보)를 같은 이름 수에 세는 처리가, 남은 후보가 0일 때도 닿는가. 남은 후보가 있는 갈래 안에서만 세면, 0일 때
      다음 갈래가 "이름이 같은 곳이 없다" 고 한다. 예: `providers/daangn/service/region/area.py` `resolve_area` (쓸 수 없는 같은 이름 동뿐이면
      '비슷한 지역' 으로 내려갔다, 2026-11-22).
+   - 빈 항목(null)을 빼고 읽었거나 다음 쪽 표시를 주지 않은 목록에서 '하나뿐' 을 고르지 않는가. 빠진 자리가 같은 이름일 수 있다.
+     예: `providers/naver/service/region/common.py` `pick_complex` (2026-12-09). 이름이 정확히 맞는 갈래(같은 이름 수만 세는 갈래)도, 그 까닭으로 멈출 때 `message` 끝의 이유도 모든 갈래에 닿는가.
+     예: `providers/naver/service/region/search.py` `_find_subway_station` (역만 빈 항목에도 골랐다)·`_find_legal_division` (하나뿐인지 확인 못 한 갈래만 이유가 없었다)·`_check_ga_dongs` (`○가` 동 한 곳을 고르지 않는 갈래도 이유가 없었다), 2026-12-10.
 
    확인: 후보 목록에 걸린 `len(...) == 1`·`break`·`next(...)`·`[0]` 자리마다 그 목록이 어디서 왔는지 거슬러 본다.
    예: `providers/naver/service/region/search.py:141`·`:145`·`:170` (2026-11-16), `providers/daangn/service/school/school.py:206`.
@@ -78,13 +85,15 @@
    `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22),
    `providers/zigbang/api/models/response/real_price.py` `drop_null_pyeongs` (단지 평형 정보 null·키 없음을 `{}` 로 읽어 서비스가
    '평형 없는 단지' 로 보고 `--pyeong-id` 확인을 건너뛰었다. 다른 단지의 평형 거래가 에러 없이 나갔다, 2026-12-09).
+   네이버: 빈 글자 법정동 코드(`providers/naver/service/region/search.py` `_find_complex`), `business_step`·`construction_company` 빈 글자, 시세 `provider` 를 '알 수 없음' 글자로 채움 (2026-12-09).
+   한 자리의 빈 글자를 `null` 로 바꿨으면 같은 출력 칸을 내는 다른 명령도 칸 이름으로 grep 한다. 예: 상세 `redevelopment` 의 `business_step` 만 고치고 `search redevelopments` 는 빈 글자를 냈다 (`providers/naver/service/redevelopment/search.py`, 2026-12-10 diff 리뷰).
    언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·`{}`·값을 돌려주는 `except` 가 있을 때, 응답 모델 검증기가 null 을 빈 값으로
    바꾸는 줄, 출력 필드를 더하거나 바꾼 diff.
 6. **서버 값 한 칸이 결과 전체를 깨뜨림.** 서버 글자·목록·헤더를 `int()`·`[0]`·`del`·`.encode` 로 바로 다루지 않는가 (그 칸만
    `null`·건너뛰기여야 한다). 확인: diff 의 그 호출과 Optional 아닌 list 필드에 빈 글자·'-'·null·소수를 넣어 본다.
    예: `providers/daangn/service/compare/complexes.py:254` (`is_year_month`. 연월 `int()` 로 비교 전체가 PARSE_ERROR).
    언제: 서버 값에 `int(`·`float(`·`[0]`·`del `·`.split(`·`.encode` 를 바로 쓰는 `+` 줄, `api/models/response/` 의 필드 자료형을 바꾸거나
-   응답 모델을 새로 더한 diff (나눗셈·평균으로 나오는 값(원/평 등)을 `int` 로 받으면 소수 한 행에 ValidationError 가 나고, 덤
+   응답 모델을 새로 더한 diff, 출력하지 않는 칸(좌표)의 하위 모델 필수 칸이 null 로 와도 명령 전체가 깨진다 (`providers/naver/api/models/response/common.py` `NaverCoordinatesModel`, 2026-12-09) (나눗셈·평균으로 나오는 값(원/평 등)을 `int` 로 받으면 소수 한 행에 ValidationError 가 나고, 덤
    조회면 `result_or_empty` 가 삼켜 목록 전체가 `null` 이 된다: `providers/naver/api/models/response/real_price.py`
    `NaverVillaPyeongPriceModel.pyeong_price`, 2026-11-19). 한 필드를 이 이유로 `float` 로 바꿨으면 같은 응답 모델 파일들의 다른 평균·나눗셈 필드(`average*`·`avg*`·`*AverageFee`)도 함께 본다 (2026-11-19 네이버 빌라 real-price 리뷰: 평당 호가 둘만 바꾸고 평균 관리비·시세 평균·실거래 평균·주간 평균 매물 수를 `int` 로 남김). 개수 평균은 출력 모델도 `int | float` 로 바꿔야 하고, `float` 만 쓰면 정수가 `1006.0` 으로 나가 출력이 바뀐다.
 7. **지운 줄이 받던 입력.** `git diff` 의 `-` 줄이 받던 꼴(더 짧은 날짜, 다른 구분자, 빈 값)을 `+` 줄도 받는가. 고친 코드가
@@ -138,7 +147,8 @@
 17. **키가 없으면 `[]` 로 채우는 목록에서 계산한 값.** 응답 모델이 키가 없을 때 `[]` 를 채우는 목록(`default_factory=list`)에 `any`·`in`·개수를 계산하면, 목록을 받지 못한 모름이 '없음·불가(`false`·`0`)' 로 바뀐다. 같은 출력의 그 목록 필드를 `sent_or_none` 으로 `null` 로 낸다면 거기서 계산한 값도 `null` 인가. 확인: `any(`·`len(` 이 도는 응답 목록이 보냈는지(`model_fields_set`)를 먼저 가르는지 본다.
     바깥 연결 자체가 `null` 로 오는 경우도 같다: 안쪽 목록(`edges`)만 `null` 일 때는 모름으로 내면서 바깥 연결이 `null` 일 때
     `[]`·`false` 로 내지 않는가. 예: `providers/zigbang/service/stay/detail.py` `stay_detail_to_listing` 의 `pet_allowed` 계산 줄 (2026-11-17),
-    `providers/daangn/service/common/complex.py` 단지 카드의 `recent_trades`·`has_reviews` (`transactions`·`lived_reviews` 가 `null` 이면 '없음' 이었다, 2026-11-20).
+    `providers/daangn/service/common/complex.py` 단지 카드의 `recent_trades`·`has_reviews` (`transactions`·`lived_reviews` 가 `null` 이면 '없음' 이었다, 2026-11-20),
+    네이버 교통 `subwayList`·`busList`, 재건축 `businessSteps` (`= []` 라 null 이 '없음' 이었다, 2026-12-09).
     언제: 응답 목록 필드에 `any(`·`in`·`len(` 을 걸어 출력 필드(bool·수)를 정하는 `+` 줄, 응답의 연결·목록 칸을 `| None` 으로 바꾼 diff.
 18. **모델 전체에 거는 검증기가 `| None` 칸까지 바꾸지 않는가.** 기반 응답 모델의 검증기(`validate_dropping_nulls` 가 부르는 `drop_null_lists`)가 기본값이 목록인 칸의 null 을 지우면, `list | None = []` 처럼 null 을 모름으로 읽는 칸의 모름이 없음(`[]`)으로 바뀐다. 확인: 검증기가 고르는 칸의 조건에 `| None` 을 받는 칸이 빠지는지, 그 칸을 읽는 서비스가 `None` 과 `[]` 를 가르는지 본다.
     예: `core/schema.py` `drop_null_lists` (다방 단지 학교·어린이집, 네이버 재개발 역·지구의 모름이 `[]` 가 되었다, 2026-11-20).
@@ -149,13 +159,14 @@
 20. **응답 객체 목록의 길이·합으로 계산하거나 자리를 세는 코드가 뺀 빈 항목을 보는가.** 기반 모델이 목록 안 null 원소를 빼고 칸마다 센다 (`null_items`). 그 목록으로 합계·평균·개수·순위·대표 고르기를 하는 코드는 계산한 값을 `null`(모름)로 두고, 쪽 넘김·`--limit` 자리를 세는 코드는 `len(목록)` 에 뺀 수를 더하며, 둘 다 `null_items_note` 로 `[제외]` 안내를 붙인다. 안 보면 적은 합계가 완전한 값처럼 나가거나 다음 쪽에서 같은 항목을 다시 받는다. 확인: 목록 길이를 쓰는 `len(`·`sum(`·`enumerate(`·`[0]`·`== 1`·빈 쪽 판정마다 빈 항목 하나를 섞은 응답을 넣어 본다. 목록을 그대로 보여 주기만 하면 보지 않아도 되고, 자리별 안내가 없어도 `emit` 의 공통 안내(`null_items_total_note`)가 뺀 수를 알리니 자리별 안내를 요구하지 않는다.
     예: `providers/dabang/service/neighborhood/info.py` `_type_counts` (유형 목록에서 빈 항목을 뺀 합계는 모름이다, 2026-11-21).
     파서가 HTML·스토어에서 목록을 직접 만들어 모델에 넘기면, 파서가 null 원소를 미리 버려 모델이 세지 못한다 (null 도 넘겨 `null_items` 로 세게 한다).
+    네이버 평당가 `base_date`(지역 목록에서 뺐으면 가장 늦은 날을 알 수 없다)와 `group_pyeong_numbers`(평형 목록에서 뺐으면 묶음 번호를 알 수 없다)도 같다 (2026-12-09).
     같은 함수 안에서 다른 이유(연월 없음·평균 없음)로 뺀 항목도 빈 항목과 같은 모름이다. 예: `providers/daangn/api/parser.py`
     `parse_map_reviews_html` (null 단지를 버려 상한 20곳 판정이 19곳으로 빗나갔다), `providers/daangn/service/real_price/trend.py`
     `get_price_trend` (연월 없는 점은 빼기만 하고 총 거래 수·변화율을 확정값으로 냈다, 2026-11-22).
     언제: 응답 모델의 객체 목록 칸(`list[Model]`)을 읽는 `+` 줄에 `len(`·`sum(`·`enumerate(`·`[0]`·`== 1` 이 든 diff, 쪽 넘김 루프,
     목록을 만드는 파서의 `if edge`·`if node` 거르기, 같은 루프에서 `continue` 로 항목을 빼는 다른 갈래.
 21. **쪽 넘김 중간 실패를 같게 다루는가.** 2쪽 이후를 받지 못한 갈래가 요청 예외와 응답 형식 오류(목록 칸 null)를 같게 다루는가. 예외만 받은 쪽까지 내고 목록 null 은 에러로 올리면 앞 쪽 결과를 버리고, 문서가 약속한 "받은 데까지 `[실패]`" 와 어긋난다. 확인: 쪽 반복에서 `first`(1쪽)가 있을 때 응답 목록이 None 인 갈래를 따라간다.
-    예: `providers/zigbang/service/local/ranking.py` `_collect_pages` (2026-11-22).
+    예: `providers/zigbang/service/local/ranking.py` `_collect_pages` (2026-11-22). 네이버 `real-price` 가 목록 null 을 빈 쪽('0건, 끝')으로 읽었다 (같은 반복의 `result` null 은 에러였다, 2026-12-09).
     언제: 쪽을 차례로 받으며 중간 실패를 `[실패]` 로 넘기는 diff.
 22. **서버가 정렬해 준 목록을 걸러 쓸 때 '더 있음'.** 서버가 거르는 값으로 정렬해 주는 목록(후기 수 내림차순 등)에서 그 값이 있는
     것만 남기면, 받은 수가 상한에 닿았어도 꼬리가 걸러지는 값이면 걸러 남을 것이 더 없다. 받은 수(`len(page)`)만으로 "더 있을 수
@@ -205,6 +216,13 @@
     확인: 응답 모델에 dict 안 목록 칸이 있으면 그 칸에 null 원소를 넣어 검증한다.
     예: 직방 `ZigbangDanjisRtPricesResponseModel.pyeongs` (2026-12-08, 칸 검증기로 빼고 합에 더한다).
     언제: 객체 목록을 dict 값이나 중첩 모양으로 담는 응답 모델 칸을 더한 diff.
+31. **유형 코드 하나로 칸 뜻을 가를 때 짝 유형도 보는가.** 예: 오피스텔 A02 만 계약면적으로 읽어 오피스텔분양권 B02 의 계약면적이 `supply_area_m2` 로 나갔다 (`providers/naver/service/listing/detail.py`, 2026-12-09).
+    확인: `== 코드` 로 칸 뜻을 가르는 줄마다 분양권·단지형 같은 짝 유형을 실제 매물로 본다.
+    언제: 유형 코드(`real_estate_type`)로 칸의 뜻이나 키를 가르는 `+` 줄.
+32. **모르는 값끼리 같다고 확정하지 않는가.** 두 응답의 코드·번호를 `==` 로 대조해 같은 곳인지 확정할 때, 둘 다 빈 글자·`None` 이면 참이 되어 확인하지 못한 것을 확인한 것으로 본다.
+    확인: 대조하는 두 값에 모두 빈 글자를 넣어 본다 (한쪽만 비우는 경우만 보면 놓친다).
+    예: `providers/naver/service/region/search.py` `_find_legal_division` 의 `confirmed` (자동완성 코드와 주소 검색 bcode 가 모두 빈 글자면 다른 동을 하나뿐이라 골랐다, 2026-12-10 diff 리뷰).
+    언제: 응답 칸을 빈 글자·`None` 일 수 있다고 본 diff 에서, 그 칸을 다른 값과 `==` 로 대조하는 줄.
 
 ## `contract` 출력 계약
 
@@ -225,7 +243,7 @@
    `good-neighborhoods` 의 '추천 동네를 주지 않았습니다'(`[참고]`)와 통근의 '역 매물 목록을 주지 않았습니다'(`[실패]`) (2026-11-20), 실거래·시세 그래프·학교 배정 단지의 같은 안내(`[참고]`)와 통근의 `[실패]` (2026-11-20 두 번째 사례).
    언제: `notes` 에 문자열을 더하는 `+` 줄. 짝 안내는 같은 문구의 앞부분이나 '주지 않았습니다'·'기준입니다' 로 grep 해 찾는다.
 4. **한 결과 안 안내끼리.** "전부입니다" 와 `[일부]`, 같은 안내 여러 번, '곳'·'건' 섞임이 함께 나오지 않는가. 같은 목록을 안내마다 다른 이름으로 부르지도 않는가 (학교의 순서 안내는 '배정단지', `[일부]` 안내는 '주변 단지'). 확인: 여러 갈래가
-   함께 참이 되는 입력을 찾는다. 예: `providers/zigbang/service/common/apt.py` `apt_pagination_notes`.
+   함께 참이 되는 입력을 찾는다. 예: `providers/zigbang/service/common/apt.py` `apt_pagination_notes`, 네이버 `pagination_notes` ('전부' 와 '센 수는 N 이지만'), 상한 안내와 `--next` 안내의 `[일부]` 둘 (2026-12-09).
    언제: 한 결과에 안내를 붙이는 갈래가 둘 이상인 함수를 바꾼 diff, 같은 목록을 가리키는 안내 문구(순서 안내·`[일부]` 안내)를 따로 쓰거나 고친 diff (`providers/zigbang/service/complex/constants.py` `SCOPE_NAME_BY_PLACE_TYPE`, 2026-11-21).
 5. **에러 code·hint 가 원인과 맞는가.** 첫 화면 5xx 를 "스펙 변경" 으로, 형식 오류 400 을 "없는 ID" 로, 정상 0건을 에러로 알리지
    않는가. 감시·에이전트가 hint 문구가 아니라 `code`·`blocked` 같은 필드로 가르는가. 예: `cli/common/output.py:348`·`core/browser/transport.py:445`.
@@ -242,21 +260,22 @@
    한 소스의 힌트 표에 다른 소스 이름의 안내를 더했으면, 그 다른 소스의 표에도 반대 방향 안내가 있는가 (같은 뜻의 옵션이
    있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang/hints.py` `LISTING_HINTS`
    (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰).
-   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
+   옛 옵션 이름 바꿈 안내가 다른 소스의 같은 이름 옵션(다른 뜻)을 옮겨 쓴 사람에게 틀린 옵션을 권하지 않는가. 예: 네이버 `--parking`(직방은 주차 가능 매물)·`--pyeong`(당근은 평수) (`cli/naver/hints.py`, 2026-12-09).
+   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`·`renamed_options`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
 7. **help·Field description·`docs/<source>.md` 가 동작과 같은가.** 기본값·거르기를 바꾼 diff 면 셋을 함께 grep 한다. 동작 문장은
    명령 입구(CLI 옵션 검사)부터 따라가 확인한다. 서비스 함수만 보면 CLI 가 그 앞에서 막는 조합까지 된다고 적게 된다 (당근 `search complexes --trade`
    도움말이 보증금·월세 조건만 있어도 매매를 보낸다고 적었는데 CLI 는 그 조합을 `INVALID_ARGUMENT` 로 막았다, 2026-11-20).
    예: `cli/daangn/search/` 의 `--trade` 도움말, `docs/llm.md` 의 네이버 경계 검색 줄 (`search listings`·`complexes`·`redevelopments` 를 묶어
    `has_more`·`next` 로 나눠 본다고 적었는데 그 키는 `search listings` 에만 있었다, 2026-11-18).
    언제: 기본값·거르기·옵션·출력 필드를 바꾼 diff (help·`Field(description=`·`docs/<source>.md` 중 일부만 바뀌었으면 특히),
-   여러 명령을 한 문장에 묶어 설명한 diff.
+   여러 명령을 한 문장에 묶어 설명한 diff. 예: `providers/naver/api/client.py` 의 `naver_retry` docstring 이 '1초 간격' 이라고 적었다 (실제는 `Retry-After` 를 60초까지 따르고 헤더가 없으면 1초, 2026-12-09).
 8. **가격·값을 읽는 데 필요한 새 필드는 `--fields` 로 골라도 나오나.** 빠지면 다른 필드를 잘못 읽게 되는 필드(가격이 분양가인지,
    묶음 최저가인지)는 `cli/common/output.py` 의 `ALWAYS_FIELD_GROUPS` 에 넣는다. 확인: `--fields id,price_manwon` 으로 불러 그 필드가
    남는지 본다. 예: `cli/common/output.py:70` (`listing_kind` 가 빠져 분양가를 호가로 읽었다, 2026-11-17).
    언제: 묶음·매물 목록에 가격 해석을 바꾸는 필드를 더하는 diff.
 9. **코드를 말로 바꾸는 표에서 모르는 코드.** `.get(코드)` 로 모르는 코드를 `None` 으로 버리면 '서버가 주지 않음(null)' 으로
    읽힌다. 다른 표처럼 `.get(코드, 코드)` 로 원본을 남기거나, 버린다면 설명에 적었는가. 확인: 새 이름표 dict 를 쓰는 `.get(`
-   의 두 번째 인자와 Field 설명의 null 뜻을 대 본다. 예: `providers/zigbang/service/common/apt.py` `apt_listing_kind` (2026-11-17).
+   의 두 번째 인자와 Field 설명의 null 뜻을 대 본다. 예: `providers/zigbang/service/common/apt.py` `apt_listing_kind` (2026-11-17), 네이버 `ONE_ROOM_TYPE_BY_SHAPE.get(shape or '')`, 빈 코드를 `unknown_code_label` 에 넣어 '알 수 없는 시설 ()' (2026-12-09).
    언제: 서버 코드 → 한국어 이름표 dict 를 새로 두거나 값을 더하는 diff.
 10. **같은 매물을 내는 목록·상세가 해당 없음과 모름을 같게 내는가.** 상세에서 키를 빼는(해당 없음) 필드를 목록 모델도 같은 표로
     빼는지, 목록이 `null` 로 내지 않는지 본다. 확인: 같은 매물 하나를 목록과 상세로 불러 같은 필드가 키 없음·`null` 로 갈리는지 비교한다.
@@ -426,6 +445,9 @@
    429 에 쿠키를 버려 첫 화면 요청을 다시 쏟지 않는가. 예: `core/browser/transport.py:435`·`:397`.
    서버가 정한 시간은 다음 명령(새 프로세스)도 지키는가: 5xx 의 60초 넘는 `Retry-After` 는 상태 파일의 `server_wait_until` 에 남아 `reserve` 가 막는다.
    언제: `core/browser/`·`core/http/`·`core/ratelimit.py`·`core/state.py` 를 바꾼 diff.
+6. **쪽 크기를 웹 전체 목록 크기(서버 상한)로 받는가.** 옛 옵션 뜻에 맞춘 작은 쪽을 남겨 두면 같은 결과에 요청만 는다. 예: 네이버 `real-price` 10건 쪽이 `--limit 100` 에 10회였다 (2026-12-09).
+   확인: 쪽을 넘기는 명령의 쪽 크기 상수를 웹 전체 보기(더보기) 요청의 크기와 견준다.
+   언제: 쪽 크기(`size`·`*_PAGE_SIZE`)를 정하거나 쪽 넘김 루프를 바꾼 diff.
 
 ## `design` 구조·중복·단순화
 
@@ -482,6 +504,10 @@
    확인: 새로 더한 반환 값이 이미 있는 값으로 정해지는지 본다.
    예: `providers/daangn/service/region/area.py:154` `search_areas` (2026-11-29).
    언제: 함수 반환 튜플에 값을 더한 diff.
+7. **같은 응답 값을 여러 명령이 같게 읽는가.** 한 함수가 돌려준 값을 명령마다 다르게 해석하면(빈 목록을 한쪽은 '없음', 한쪽은 '모름') 같은 응답에 두 명령이 어긋난다.
+   확인: 모름·없음을 가르는 공용 함수의 부르는 곳마다 빈 값의 해석을 대 본다.
+   예: `providers/naver/service/common/pyeong.py` `group_pyeong_numbers` 의 `pyeongTypes: []` 를 `complex` 는 `pyeong_ids: []`, `real-price --group` 은 번호 모름으로 읽었다 (2026-12-10).
+   언제: 공용 읽기 함수의 반환값 해석을 한 호출부에서 바꾼 diff.
 
 ## `convention` 규약 위반
 
@@ -493,7 +519,7 @@
 3. **바뀐 동작 근처의 주석·docstring.** 동작을 바꾼 diff 면 그 함수 docstring·주변 주석(요청 수, 예시, `리뷰 오탐` 주석)이 새
    동작과 맞는가. 예: `providers/naver/service/region/search.py:83` `_wide_region_note` 위 주석 (단지 모드에도 붙는 hint 를 지역 검색에만 붙인다고 적었다, 2026-11-16),
    `providers/naver/service/complex/complex.py` `_reconstruction` 의 `리뷰 오탐` 주석 (근거는 '날짜 없는 단계' 인데 코드는 날짜를 읽지 못한
-   단계까지 뺐다, 2026-11-24).
+   단계까지 뺐다, 2026-11-24), 빌라 통계 docstring "월세 호가는 다른 키(읽지 않는다)" 와 매물 상세 사용승인일 주석이 코드와 반대였다 (2026-12-09).
    description·주석을 다른 자리로 옮긴 diff 면, 옮긴 글에 이미 없어진 칸·동작 이름이 남았는지도 본다. 예: 결과 모델 `notes` 의
    description 을 docstring 으로 옮기며 없어진 `notice` 칸을 가리키는 "CLI 가 notice 아래에 붙인다" 를 14곳에 그대로 옮겼다 (2026-11-26).
    모듈을 옮기거나 나눈 diff, 함수를 상수로 바꾼 diff 면 docstring·규칙 문서에 적은 파일 이름·역할·`모듈.함수` 이름이 새 자리와 맞는지 본다.
@@ -529,7 +555,7 @@
    응답 키가 바뀌면 빈 값(`[]`·`{}`·null)이 되는지 본다. 예: `scripts/monitor/api_check.py:214` (네이버 `school --assigned-complexes`
    단계가 바깥 dict 만 봤다, 2026-11-18). 명령 하나가 덤 엔드포인트를 여럿 부르면 덤마다 그 값을 기대 칸으로 보는 `Step` 이
    있는가도 본다. 덤 조회는 실패하면 `null` 로만 남아, 다른 덤을 보는 단계로는 못 잡는다 (네이버 빌라 `real-price` 가
-   `nearby_trades.trades` 만 보고 평당 실거래가 `price_per_pyeong_trades` 를 보지 않았다, 2026-11-19). 반대로 사이트가
+   `nearby_trades.trades` 만 보고 평당 실거래가 `price_per_pyeong_trades` 를 보지 않았다, 2026-11-19). 네이버 '평형 요약' 단계가 평당가만 보고 실거래 요약·시세·관리비를 보지 않았고, `school --complex`·`real-price --period` 단계가 없었다 (2026-12-09). 반대로 사이트가
    정상이어도 빌 수 있는 값을 기대 칸으로 걸면 고장 알림이 거짓으로 난다: 조건으로 고른 목록(최근입주), 시세 0 을 `null` 로
    내는 값, 신규분양처럼 값이 없는 대상을 고를 수 있는 `Capture` 는 `may_be_empty` 로 두거나 그 대상을 피해 고른다
    (`scripts/monitor/api_check.py` 의 직방 가락동 최근입주·`catalog` 직방시세·`{apt}` Capture, 2026-11-20). 안내 없이 `null` 이 되는 조건이 있는 값(단기임대 `host_other_listing_count` 는 임대인 ID 가 없으면 안내 없이 `null`)이나 정상 단지에도 `null` 일 수 있는 값(직방 `complex` 단지 직방시세, 2026-11-21)도 `also_expect` 에 걸지 않는다. 기간 기본값으로 부르는 단계도 감시 시각에 빌 수 있다: 등록 기준 '이번달' 집계(한국 날짜 기준)는 매달 1일 새벽(감시 04:17)에 비어 거짓 고장을 낼 수 있어 지난 기간(지난달·30일)으로 부른다 (`scripts/monitor/api_check.py` 의 직방 `region-ranking`, 2026-11-22).
@@ -553,9 +579,9 @@
 
 ## 지적하지 말 것
 
-일부러 다르게 둔 이유가 코드·주석·소스 가이드에 있으면 지적하지 않는다. 다만 `# 리뷰 오탐` 주석이라도 근거가 "실측에 없었다"·
+일부러 다르게 둔 이유가 코드·주석·소스 가이드에 있으면 지적하지 않는다. 다만 `# 리뷰 오탐` 주석이라도 근거가 "실측에 없었다"·"본 적이 없다"·
 "문서에 그렇게 적었다" 뿐이면 이유가 아니다 ([코드 리뷰](agents.md#코드-리뷰) 2단계·3단계. 문서는 코드를 보고 쓴 것이라 제자리를 돈다).
-주석이 설명하는 동작이 실제 코드 동작과 다르면 그 주석도 이유가 아니다 (당근 주차 주석이 코드와 반대였다, 2026-11-20). 그런
+주석이 설명하는 동작이 실제 코드 동작과 다르면 그 주석도 이유가 아니다 (당근 주차 주석이 코드와 반대였다, 2026-11-20. 네이버 주소 목록 null 주석 `providers/naver/api/models/response/region.py` 는 근거가 '본 적이 없다' 뿐이었고 진짜 문제였다, 2026-12-10). 그런
 자리는 서버가 보낼 수 있는 값으로 다시 따져 지적해도 된다.
 
 1. **"비슷한 두 함수·검사를 합쳐라".** 입력 형식, 실패 시 계약(키 하나 null 이냐 둘 이냐), 예산 세는 법, 층의 책임, 검사 시점,
@@ -587,3 +613,4 @@
 11. **웹이 만원 정수로만 보여 주는 금액을 원 단위로 반올림하는 식을 웹 `Math.round` 와 견주지 않는다.** 금액은 원 단위까지 내는
     것이 규약이고(`convention` 4), 견줄 웹 값이 없다. 예: `providers/daangn/service/compare/complexes.py:272` 관리비 (2026-11-19 리뷰 오탐).
 12. **파이썬 정문의 한 줄 포장.** `providers/<source>/__init__.py` 가 `with_notes` 로 내보내는 함수의 한 줄 포장은 부르는 곳이 하나뿐이어도 반환형을 지키려는 것이라 지적하지 않는다. 정문은 `Result` 하위 모델을 돌려주는 `<함수>_result` 포장을 감싸고(`with_notes` 는 `Result` 만 받는다), CLI 가 쓰는 원래 함수는 그대로 둔다. 예: 당근 `search_complexes_result` (`providers/daangn/service/complex/common.py:53`, 2026-11-30).
+13. **반경 안인지를 반올림한 거리로 판정하는 것.** 출력 `distance_km` 와 같은 기준으로 세려는 결정이다 (`core/geo.py` `within_radius`). 소스가 손으로 `round(...) <= r` 을 쓰면 그 함수로 바꾸라고만 지적한다 (2026-12-09).

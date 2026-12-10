@@ -5,8 +5,8 @@ from pydantic import Field
 from jibsa.providers.naver.api.models.response.common import (
     NaverArticlePageModel,
     NaverBaseResponseModel,
-    NaverCoordinatesModel,
     NaverResponseModel,
+    OptionalCoordinates,
 )
 
 from typing import Annotated
@@ -20,9 +20,9 @@ class NaverClusterModel(NaverBaseResponseModel):
         Field(description='클러스터 ID ({zoom}/{x}/{y})', alias='clusterId')
     ]
     coordinates: Annotated[
-        NaverCoordinatesModel,
+        OptionalCoordinates,
         Field(description='클러스터 중심')
-    ]
+    ] = None
     article_count: Annotated[
         int,
         Field(description='클러스터 안 매물 수', alias='articleCount')
@@ -36,6 +36,7 @@ class NaverClustersModel(NaverBaseResponseModel):
         int,
         Field(description='뷰포트 안 전체 매물 수', alias='totalCount')
     ] = 0
+    # 리뷰 오탐 (2026-12-10): 읽는 코드가 없다
     clusters: Annotated[
         list[NaverClusterModel],
         Field(description='클러스터')

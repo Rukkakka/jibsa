@@ -5,7 +5,7 @@ from jibsa.providers.naver.service.listing.constants import UNDISCLOSED_HEATING_
 
 
 def coded_label(labels: dict[str, str], code: str | None) -> str | None:
-    """값 하나짜리 코드(방향·난방·현관·건물 세부 유형)의 글자. 코드가 없으면 모름(None), 표에 없으면 '알 수 없는 값 (코드)'.
+    """값 하나짜리 코드(방향·난방·현관·건물 세부 유형·원룸 구조)의 글자. 코드가 없으면 모름(None), 표에 없으면 '알 수 없는 값 (코드)'.
 
     '미노출'(`UNDISCLOSED_HEATING_CODES`)은 중개사가 알리지 않은 것이라 모름(None)이다.
     """

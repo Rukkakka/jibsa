@@ -8,7 +8,10 @@ from jibsa.core.dates import (
     holding_unread_dates,
     keep_unread_dates,
 )
-from jibsa.core.geo import haversine_km
+from jibsa.core.geo import (
+    haversine_km,
+    within_radius,
+)
 from jibsa.core.notes import note
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.common import (
@@ -165,13 +168,13 @@ def list_area_complexes(
             return None
         # 사각형 모서리(반경 밖) 단지는 뺀다. 좌표를 모르면 반경 안인지 알 수 없어 뺀다
         if complex_.complex_id not in complexes and (
-            legal_division_code is not None or (complex_.distance_km is not None and complex_.distance_km <= radius_km)
+            legal_division_code is not None or (complex_.distance_km is not None and within_radius(complex_.distance_km, radius_km))
         ):
             complexes[complex_.complex_id] = complex_
             held_complexes[complex_.complex_id] = dates
         return complex_.complex_id
 
-    scan_pages(scan, fetch, keep, page_size=COMPLEX_LIST_PAGE_SIZE)
+    scan_pages(scan, fetch, keep, page_size=COMPLEX_LIST_PAGE_SIZE, what='네이버 지역 단지')
     total, inspected, truncated = scan.total, scan.received, scan.truncated
 
     result = list(complexes.values())[:limit]
@@ -186,12 +189,14 @@ def list_area_complexes(
         ))
     stalled = scan.stopped_short(resumed=False)
     # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
-    has_more = has_more_results(total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted)
+    has_more = has_more_results(
+        total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted, unpaged=scan.unpaged,
+    )
     notes += pagination_notes(
         total, len(result), limit, inspected, subject='단지', truncated=truncated,
         excluded_reason=COMPLEX_EXCLUDED_REASON if legal_division_code is not None else COMPLEX_RADIUS_EXCLUDED_REASON,
         scope=area.scope, total_basis=area.total_basis, null_items=scan.null_items,
-        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, narrow=area.narrow,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, total_missing=scan.total_missing, cursor_missing=scan.cursor_missing, narrow=area.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 지역 단지')
     return NaverAreaComplexesResult(

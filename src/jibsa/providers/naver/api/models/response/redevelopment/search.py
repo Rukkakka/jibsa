@@ -4,9 +4,9 @@ from pydantic import Field
 
 from jibsa.providers.naver.api.models.response.common import (
     NaverBaseResponseModel,
-    NaverCoordinatesModel,
     NaverRedevelopmentAreaPageModel,
     NaverResponseModel,
+    OptionalCoordinates,
 )
 
 from typing import Annotated
@@ -20,7 +20,7 @@ class NaverRedevelopmentAreaPinModel(NaverBaseResponseModel):
         Field(description='구역 번호', alias='redevelopmentAreaNumber')
     ]
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='구역 대표 좌표')
     ] = None
     legal_division_name: Annotated[
@@ -37,9 +37,9 @@ class NaverRedevelopmentAreaMarkersModel(NaverBaseResponseModel):
         Field(description='마커 수', alias='totalCount')
     ] = 0
     pins: Annotated[
-        list[NaverRedevelopmentAreaPinModel],
-        Field(description='마커')
-    ] = []
+        list[NaverRedevelopmentAreaPinModel] | None,
+        Field(description='마커. 주지 않으면 null')
+    ] = None
 
 
 class NaverComplexRedevelopmentAreaListV1ResponseModel(NaverResponseModel[NaverRedevelopmentAreaPageModel]):

@@ -12,7 +12,6 @@ from jibsa.core.errors import (
     RegionNotFoundError,
 )
 from jibsa.core.korean import (
-    is_district_code,
     particle,
     quoted,
 )
@@ -27,10 +26,14 @@ from jibsa.providers.naver.api.models.response.region import (
     NaverAutocompletePageModel,
     NaverLegalDivisionInfoModel,
 )
+from jibsa.providers.naver.service.common.labels import unknown_code_label
 from jibsa.providers.naver.service.common.response import unwrap
 from jibsa.providers.naver.service.region.common import (
+    ambiguity_reason,
     city_districts,
     collect_matching,
+    is_district_level,
+    null_only_error,
     only_district,
     sub_regions_response,
 )
@@ -48,9 +51,11 @@ from jibsa.providers.naver.service.region.models.regions import (
 
 def _region_entry(item: NaverLegalDivisionInfoModel, name: str | None = None) -> NaverRegionEntry:
     coordinates = item.coordinates
+    code = item.legal_division_level_type
     return NaverRegionEntry(
         name=name or item.legal_division_name or item.legal_division_number,
-        level=REGION_LEVEL_LABELS.get(item.legal_division_level_type or ''),
+        # 빈 코드는 모름이고, 표에 없는 코드는 값은 있는데 못 읽은 것이다
+        level=(REGION_LEVEL_LABELS.get(code) or unknown_code_label('값', code)) if code else None,
         legal_division_code=item.legal_division_number,
         lat=coordinates.y_coordinate if coordinates else None,
         lng=coordinates.x_coordinate if coordinates else None,
@@ -68,14 +73,6 @@ def _find_province(provinces: list[NaverLegalDivisionInfoModel], name: str) -> N
         (item for item in provinces if official == item.city_full_name or name == item.legal_division_name),
         None,
     )
-
-
-def _is_district_level(item: NaverAutocompleteLegalDivisionModel) -> bool:
-    """자동완성 항목이 시·군·구인지. 단위(`legal_division_level_type`)가 있으면 그것, null 이면 법정동 코드가 시·군·구인지로 본다."""
-    if item.legal_division_level_type is not None:
-        return item.legal_division_level_type == 'GUN'
-    code = item.legal_division_number
-    return is_district_code(code)
 
 
 def _region_list(
@@ -149,7 +146,10 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
             # 'regions 세종시' 가 다시 같은 목록을 준다 (2026-10-11 실측). 하나뿐이면 그 아래 읍·면·동을 준다 (요청 1회 더)
             eup_response = sub_regions_response(client, 'EUP', only.legal_division_number)
             eup_items, sub_dropped = unwrap(eup_response, '하위 지역', hint=None), eup_response.null_items('result')
-            notes.append(f"{name}{particle(name, '은/는')} 시·군·구가 {only.legal_division_name} 하나뿐이라 그 아래 읍·면·동입니다")
+            notes.append(
+                f"{name}{particle(name, '은/는')} 시·군·구가 {only.legal_division_name or only.legal_division_number} 하나뿐이라 "
+                '그 아래 읍·면·동입니다'
+            )
             if sub_dropped:
                 notes.append(null_items_note('네이버 읍·면·동 목록', sub_dropped, ('total',)))
             return _region_list(
@@ -188,8 +188,13 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
 
     # 자동완성은 한 쪽에 다섯 곳만 줘서 첫 쪽이 모두 이름이 맞으면 같은 이름이 다음 쪽에 더 있을 수 있다 ('중구' 는 첫 쪽
     # 5곳이 모두 중구, 2026-11-17). 첫 쪽 수를 전체로 말하지 않게 이름이 맞는 곳이 끝날 때까지 다음 쪽을 받는다
-    items, incomplete, dropped = collect_matching(fetch, fetch(0), is_exact)
+    items, more, dropped = collect_matching(fetch, fetch(0), is_exact, '법정동 자동완성')
+    if not items and dropped:
+        # 빠진 자리가 이 이름일 수 있어 이름이 없다고 하지 않는다
+        raise null_only_error(query, '법정동 자동완성', dropped)
     null_notes = [null_items_note('네이버 법정동 자동완성', dropped)] if dropped else []
+    # 다 받지 못했거나(쪽 상한·다음 쪽 모름) 빈 항목을 빼고 읽었으면 이름이 맞는 곳이 더 있을 수 있어 하나뿐이라고 단정하지 않는다
+    unsure = more is not False or dropped > 0
     exact = [item for item in items if is_exact(item)]
     if not exact:
         # 구가 있는 시는 시 자신 대신 그 아래 구가 온다 ('성남시' → 경기도 성남시 수정구 …). 시·도 목록에서
@@ -204,7 +209,7 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
         under = next(
             (
                 item for item in items
-                if _is_district_level(item) and city_words(item)[-len(query_words):] == query_words
+                if is_district_level(item) and city_words(item)[-len(query_words):] == query_words
             ),
             None,
         )
@@ -225,10 +230,10 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
         return _region_list(entries, parent=' '.join(parent), notes=null_notes, total_known=not sub_dropped)
 
     # 시·군·구를 먼저 본다 (하위 지역이 있는 쪽)
-    exact.sort(key=lambda item: not _is_district_level(item))
+    exact.sort(key=lambda item: not is_district_level(item))
     best = exact[0]
     notes = null_notes
-    if not _is_district_level(best) and not incomplete:
+    if not is_district_level(best) and not unsure:
         # 읍·면·동은 같은 이름이 여럿이어도 하위 지역이 없어 후보를 묻지 않고 알린다 (신사동: 은평구·강남구, 2026-11-24).
         # 여럿이면 그중 한 곳을 고른 것처럼 보이지 않게 받은 이름으로 말한다
         name = best.legal_division_name if len(exact) == 1 else query
@@ -239,18 +244,20 @@ def list_regions(client: NaverClient, query: str | None = None) -> NaverRegionLi
         )
     same = [
         item.legal_division_name or item.legal_division_number for item in exact
-        if _is_district_level(item) == _is_district_level(best)
+        if is_district_level(item) == is_district_level(best)
     ]
-    if len(same) > 1 or incomplete:
+    if len(same) > 1 or unsure:
         # 첫 곳으로 고르면 다른 곳의 동 목록이 나온다. search listings 처럼 후보를 알리고 멈춘다 (2026-10-15).
-        # 쪽 상한에 닿아 다 받지 못했으면 하나뿐이어도 고르지 않고 수는 모름이다
+        # 쪽 상한에 닿아 다 받지 못했거나 빈 항목을 뺐으면 하나뿐이어도 고르지 않고 수는 모름이다
         candidates = [normalize_address(name) or name for name in same[:MAX_CANDIDATE_NOTES]]
-        # 고른 곳이 읍·면·동이면(다 받지 못해 `incomplete` 일 때만 온다) 시·도를 붙여도 바로 NOT_FOUND 라 예시를 주지 않는다
-        raise RegionAmbiguousError(
-            query, candidates, None if incomplete else len(same),
-            hint=f"시·도 이름을 붙여 다시 주세요 (예: '{candidates[0]}')" if _is_district_level(best)
+        # 고른 곳이 읍·면·동이면(`unsure` 일 때만 온다) 시·도를 붙여도 바로 NOT_FOUND 라 예시를 주지 않는다
+        error = RegionAmbiguousError(
+            query, candidates, None if unsure else len(same),
+            hint=f"시·도 이름을 붙여 다시 주세요 (예: '{candidates[0]}')" if is_district_level(best)
             else '읍·면·동은 하위 지역이 없습니다. 시·도(서울, 경기도)나 시·군·구(강남구) 이름을 주세요. 동은 search listings 등에 바로 넣으면 됩니다',
         )
+        error.message += ambiguity_reason('법정동 자동완성', dropped, more is None)
+        raise error
     eup_response = sub_regions_response(client, 'EUP', best.legal_division_number)
     eup_items, sub_dropped = unwrap(eup_response, '하위 지역', hint=None), eup_response.null_items('result')
     if sub_dropped:

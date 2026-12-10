@@ -4,6 +4,7 @@ from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.listing.detail import (
     NaverDataServiceTransportV1RequestParameterModel,
     NaverDevelopmentArticleV1RequestParameterModel,
+    NaverDevelopmentVillaV1RequestParameterModel,
     NaverEducationBuildingSchoolV1RequestParameterModel,
 )
 from jibsa.providers.naver.api.models.response.listing.detail import (
@@ -54,15 +55,18 @@ def surroundings(client: NaverClient, article_number: str, key: NaverArticleKeyM
     # 역도 버스도 없으면 네이버에 교통 정보가 없는 매물이다 (역삼동 단지형 빌라에서 둘 다 빈 목록,
     # 2026-10-09 확인). 주변에 정말 아무것도 없다는 뜻이 아니라 모름(None)으로 둔다
     if transport is not None and (transport.subway_list or transport.bus_list):
-        result['nearby_stations'] = [label for label in map(_subway_label, transport.subway_list) if label]
+        # 네이버가 한쪽 목록만 주지 않으면(null) 그 칸만 모름(None)으로 둔다
+        if transport.subway_list is not None:
+            result['nearby_stations'] = [label for label in map(_subway_label, transport.subway_list) if label]
         # 버스 종류(간선·지선 등)는 네이버가 보내는 이름표 그대로 키로 쓴다. 거래 키(sale 등)와 달리 어떤 종류가 올지 미리 다 알 수
         # 없어, 영어로 바꾸려면 네이버에 없는 대응 표를 jibsa 가 지어야 한다 (출력 규약 '칸 이름 규칙' 의 예외)
-        routes: dict[str, list[str]] = {}
-        for bus in transport.bus_list:
-            if bus.type_name and bus.routes:
-                bucket = routes.setdefault(bus.type_name, [])
-                bucket += [route for route in bus.routes if route not in bucket]
-        result['bus_routes'] = routes
+        if transport.bus_list is not None:
+            routes: dict[str, list[str]] = {}
+            for bus in transport.bus_list:
+                if bus.type_name and bus.routes:
+                    bucket = routes.setdefault(bus.type_name, [])
+                    bucket += [route for route in bus.routes if route not in bucket]
+            result['bus_routes'] = routes
 
     ids = key.key
     if ids is None or not ids.complex_number or not ids.building_number:
@@ -85,16 +89,42 @@ def surroundings(client: NaverClient, article_number: str, key: NaverArticleKeyM
     return result
 
 
-def nearby_development(client: NaverClient, article_number: str, notes: list[str]) -> NaverNearbyDevelopment | None:
-    """매물 근처의 예정 지하철역·개발 지구 (1회 호출). 웹은 매물 유형과 상관없이 늘 부른다. 조회가 실패하면 모름(None)이고 `notes` 에 `[실패]` 안내를 붙인다."""
-    development: NaverDevelopmentArticleModel | None = result_or_none(
-        lambda: client.run_request_development_article_v1(
-            NaverDevelopmentArticleV1RequestParameterModel(article_number=article_number)
-        ),
-        notes=notes,
-        what='주변 개발 예정',
-        unknown='모름(null)으로 낸 칸: nearby_development',
-    )
+def nearby_development(
+    client: NaverClient,
+    article_number: str,
+    notes: list[str],
+    *,
+    real_estate_type: str | None,
+    complex_number: int | None,
+) -> NaverNearbyDevelopment | None:
+    """매물 근처의 예정 지하철역·개발 지구 (0~1회 호출). 조회가 실패하면 모름(None)이고 `notes` 에 `[실패]` 안내를 붙인다.
+
+    웹은 매물 유형이 단지형 빌라(`VILLA_COMPLEX_CODES`)이면 단지 번호로 `development/villa` 를 부르고(거리는 단지에서 잰다),
+    단지 번호가 없으면 개발 칸을 그리지 않는다 (요청 없이 None. 출력에서는 키를 뺀다, `NaverListingDetail.not_applicable_fields`).
+    그 밖의 유형은 `development/article` 을 매물 번호로 부른다.
+    """
+    development: NaverDevelopmentArticleModel | None
+    unknown = '모름(null)으로 낸 칸: nearby_development'
+    if real_estate_type in VILLA_COMPLEX_CODES:
+        if complex_number is None:
+            return None
+        development = result_or_none(
+            lambda: client.run_request_development_villa_v1(
+                NaverDevelopmentVillaV1RequestParameterModel(complex_number=complex_number)
+            ),
+            notes=notes,
+            what='주변 개발 예정',
+            unknown=unknown,
+        )
+    else:
+        development = result_or_none(
+            lambda: client.run_request_development_article_v1(
+                NaverDevelopmentArticleV1RequestParameterModel(article_number=article_number)
+            ),
+            notes=notes,
+            what='주변 개발 예정',
+            unknown=unknown,
+        )
     if development is None:
         return None
     return NaverNearbyDevelopment(

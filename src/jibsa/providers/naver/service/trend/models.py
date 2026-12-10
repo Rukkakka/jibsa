@@ -70,9 +70,9 @@ class NaverListingCountTrend(BaseModel):
         Field(description='기간 첫 주 대비 최근 주 증감률 (%)')
     ] = None
     weeks: Annotated[
-        list[NaverWeeklyCount],
-        Field(description='주별 평균 매물 수 (오래된 주부터)')
-    ] = []
+        list[NaverWeeklyCount] | None,
+        Field(description='주별 평균 매물 수 (오래된 주부터). 네이버가 주별 값을 주지 않으면 null')
+    ] = None
 
 
 class NaverPriceTrend(BaseModel):
@@ -108,9 +108,9 @@ class NaverTradeCountTrend(BaseModel):
         Field(description='최근 주 거래 건수')
     ] = None
     weeks: Annotated[
-        list[NaverWeeklyCount],
-        Field(description='주별 거래 건수 (오래된 주부터)')
-    ] = []
+        list[NaverWeeklyCount] | None,
+        Field(description='주별 거래 건수 (오래된 주부터). 네이버가 주별 값을 주지 않으면 null')
+    ] = None
 
 
 class NaverDistrictTrend(Result):

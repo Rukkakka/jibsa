@@ -122,6 +122,8 @@ def manage_cost(fee: NaverArticleMaintenanceFeeModel | None, notes: list[str]) -
     모름이다. 그래서 금액은 typeCode 를 따로 보지 않고 값이 온 키로 정한다. 세 키(etcDetail·fixNonDetailList·fixDetailList)
     중 하나만 오고 나머지는 null 이라(신림동 월세 29건: '04' 18·'02' 10·'01' 1, 2026-10-11) 객체가 있는지만 본다.
     금액 없는 빈 etcDetail 이 다른 키와 함께 오는 응답은 없었다.
+    항목별형('01')은 목록이 비어도(`[]`) 웹이 '관리비 0원' 을 그려 0만원·[] 이다. 옛 형식으로 넘어가지 않는다 (번들 확인 2026-12-09).
+    typeCode 가 '01' 이 아니면 `[]` 은 이 갈래가 아니다.
     항목별형 목록에서 빈 항목(null)을 빼고 읽었으면 합계도 포함 항목도 모자랄 수 있어 둘 다 모름(None)이고 `notes` 에 `[제외]` 안내를 붙인다.
     """
     if fee is None:
@@ -131,16 +133,17 @@ def manage_cost(fee: NaverArticleMaintenanceFeeModel | None, notes: list[str]) -
     # 포함 항목만 내지 않는다 (2026-11-24 리뷰: 금액 null·항목 목록이 온 응답에서 항목만 나가고 [실패] 안내와 어긋났다)
     if summary is not None and summary.amount is not None:
         codes = summary.category_list
-        includes = None if codes is None else [_manage_cost_item_label(code) for code in codes]
+        includes = None if codes is None else [_manage_cost_item_label(code) for code in codes if code]
         return won_to_manwon(summary.amount), includes
     dropped = fee.null_items('fix_detail_list')
     if dropped:
         notes.append(null_items_note('네이버 관리비 항목', dropped, ('manage_cost_manwon', 'manage_cost_includes')))
         return None, None
-    if fee.fix_detail_list:
-        fixed = [item for item in fee.fix_detail_list if item.unit_type == '01' and item.amount is not None]
+    if fee.fix_detail_list or (fee.fix_detail_list is not None and fee.type_code == '01'):
+        items = fee.fix_detail_list or []
+        fixed = [item for item in items if item.unit_type == '01' and item.amount is not None]
         includes = [_manage_cost_item_label(item.type) for item in fixed if item.amount and item.type]
-        return won_to_manwon(sum(item.amount or 0 for item in fee.fix_detail_list)), includes
+        return won_to_manwon(sum(item.amount or 0 for item in items)), includes
     if fee.type_code == '03' and fee.uncheck_detail is not None and fee.uncheck_detail.type == MANAGE_COST_NONE_REASON:
         return 0.0, []
     return None, None
@@ -150,7 +153,8 @@ def has_fee_cell(fee: NaverArticleMaintenanceFeeModel | None) -> bool:
     """웹이 maintenanceFee 만으로 '관리비' 칸을 그리는 응답인가 (`manage_cost` 의 갈래와 같다).
 
     미확인('03')이면서 사유(uncheckDetail.type)가 있으면 사유 글자, 항목별형은 fixDetailList(빈 항목을 뺐으면 그 자리)가 있으면 합계,
-    합계형('02')·정액 합계형('04')은 금액이 수일 때다. 못 만들면 웹은 옛 형식 관리비(`oldMaintenanceFee`)로 넘어간다.
+    합계형('02')·정액 합계형('04')은 금액이 수일 때다. 항목별형('01')은 목록이 비어도(`[]`) 웹이 '관리비 0원' 을 그려 칸이 있다 (번들 확인
+    2026-12-09. 옛 형식으로 넘어가지 않는다). 못 만들면 웹은 옛 형식 관리비(`oldMaintenanceFee`)로 넘어간다.
     """
     if fee is None:
         return False
@@ -159,4 +163,8 @@ def has_fee_cell(fee: NaverArticleMaintenanceFeeModel | None) -> bool:
     summary = fee.etc_detail or fee.fix_non_detail_list
     if summary is not None and summary.amount is not None:
         return True
-    return bool(fee.fix_detail_list) or bool(fee.null_items('fix_detail_list'))
+    return (
+        bool(fee.fix_detail_list)
+        or (fee.fix_detail_list is not None and fee.type_code == '01')
+        or bool(fee.null_items('fix_detail_list'))
+    )

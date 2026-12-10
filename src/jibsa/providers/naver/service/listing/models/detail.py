@@ -10,7 +10,9 @@ from jibsa.core.listing import (
 from jibsa.providers.naver.service.common.constants import (
     BADGES_DESCRIPTION,
     CONFIRMED_AT_DESCRIPTION,
+    CONTRACT_AREA_TYPES,
     NOT_APPLICABLE_FIELDS_BY_TYPE,
+    VILLA_COMPLEX_CODES,
 )
 from jibsa.providers.naver.service.common.models import NaverAssignedSchool
 from jibsa.providers.naver.service.listing.constants import (
@@ -59,11 +61,11 @@ class NaverListingDetail(ListingDetail):
     ] = None
     supply_area_m2: Annotated[
         float | None,
-        Field(description='공급면적 (㎡). 오피스텔은 네이버가 계약면적만 줘서 null')
+        Field(description='공급면적 (㎡). 오피스텔·오피스텔분양권은 네이버가 계약면적만 줘서 null')
     ] = None
     contract_area_m2: Annotated[
         float | None,
-        Field(description='계약면적 (㎡, 공급 + 주차장 등 기타 공용). 오피스텔만')
+        Field(description='계약면적 (㎡, 공급 + 주차장 등 기타 공용). 오피스텔·오피스텔분양권만')
     ] = None
     heating: Annotated[
         str | None,
@@ -79,7 +81,7 @@ class NaverListingDetail(ListingDetail):
     ] = None
     parking: Annotated[
         str | None,
-        Field(description="주차 ('가능', '불가', 대수가 있으면 '가능 (총 4대)'. 가능 여부를 모르면 대수만). 웹처럼 아파트·오피스텔·재건축·분양권은 단지 전체 대수만 ('단지 전체 12602대 (세대당 1.32대)', 가능 여부 없음)이고, 단지형 빌라는 매물 대수가 0이거나 없으면 단지 대수를 붙인다 ('가능 (단지 전체 8대, 세대당 0.5대)'). 원룸·빌라·단독 등 건축물대장 유형(15개)은 매물 주차 대수가 0 이거나 없으면 건축물대장의 총 주차 대수를 쓰고 (대장에 대수가 없으면 가능 여부만), 대수를 가져온 쪽에 세대당 대수가 0보다 크면 '가능 (총 8대, 세대당 0.5대)' 로 붙인다")
+        Field(description="주차 ('가능', '불가', 대수가 있으면 '가능 (총 4대)'. 가능 여부를 모르면 대수만). 웹처럼 아파트·오피스텔·재건축·분양권은 단지 전체 대수만 ('단지 전체 12602대 (세대당 1.32대)', 가능 여부 없음)이고, 단지형 빌라는 매물 대수가 있으면 매물 대수와 세대당 대수 ('불가 (5대, 세대당 0.71대)'), 매물 대수가 0이거나 없으면 단지 대수를 붙인다 ('가능 (단지 전체 8대, 세대당 0.5대)'). 원룸·빌라·단독 등 건축물대장 유형(15개)은 매물 주차 대수가 0 이거나 없으면 건축물대장의 총 주차 대수를 쓰고 (대장에 대수가 없으면 가능 여부만), 대수를 가져온 쪽에 세대당 대수가 0보다 크면 '가능 (총 8대, 세대당 0.5대)' 로 붙인다")
     ] = None
     badges: Annotated[
         list[str] | None,
@@ -117,7 +119,7 @@ class NaverListingDetail(ListingDetail):
     # (2026-10-23 실측: 강남역 근처 원룸 상세 1,078자 중 381자, 약 120토큰)
     bus_routes: Annotated[
         dict[str, list[str]] | None,
-        Field(description='주변 정류장의 버스 노선 (종류별, 예: {"간선": ["146", "341"]}). 조회 실패면 null')
+        Field(description='주변 정류장의 버스 노선 (종류별, 예: {"간선": ["146", "341"]}). 조회 실패면 null. 네이버가 버스 목록만 주지 않으면 이 칸만 null (지하철 목록만 주지 않으면 nearby_stations 가 null)')
     ] = None
     schools: Annotated[
         list[NaverAssignedSchool] | None,
@@ -125,7 +127,7 @@ class NaverListingDetail(ListingDetail):
     ] = None
     nearby_development: Annotated[
         NaverNearbyDevelopment | None,
-        Field(description='주변 개발 예정 (예정 지하철역 rail, 개발 지구 area). 네이버 웹은 모든 매물 상세에 그린다. 서버가 빈 목록을 주면 각각 []. 조회 실패면 null')
+        Field(description='주변 개발 예정 (예정 지하철역 rail, 개발 지구 area). 네이버 웹은 매물 상세에 그린다 (단지형 빌라는 단지 번호가 있을 때만, 없으면 키가 없다). 서버가 빈 목록을 주면 각각 []. 조회 실패면 null')
     ] = None
     has_school_lookup: Annotated[
         bool,
@@ -153,11 +155,14 @@ class NaverListingDetail(ListingDetail):
         fields = super().not_applicable_fields()
         if self.complex_id is None:
             fields = fields | {'complex_id', 'complex_name', 'building_dong', 'pyeong_id'}
+        # 웹 단지형 빌라 매물 화면(ArticleVillaMain)은 단지 번호가 없으면 개발 칸을 그리지 않는다 (2026-12-09 번들)
+        if self.real_estate_type in VILLA_COMPLEX_CODES and self.complex_id is None:
+            fields = fields | {'nearby_development'}
         # 배정 학교는 단지·동 번호가 있는 매물만 있다. null 은 조회 실패(모름)로만 남긴다
         if not self.has_school_lookup:
             fields = fields | {'schools'}
-        # 네이버는 오피스텔에만 계약면적을 준다 (다른 유형은 상세의 supplySpace 가 공급면적).
-        if self.property_type != '오피스텔':
+        # 네이버는 오피스텔·오피스텔분양권에만 계약면적을 준다 (다른 유형은 상세의 supplySpace 가 공급면적).
+        if self.real_estate_type not in CONTRACT_AREA_TYPES:
             fields = fields | {'contract_area_m2'}
         # 건물 이름·세부 유형은 단지 매물에는 없다 (해당 없음). 상세 정보를 못 읽었으면 둘 다 모름(null)이다. 읽었는데 이름이
         # 없으면 이름 없는 건물이라 해당 없음이고, 세부 유형은 네이버 웹 제목이 쓰는 칸이라 값만 빠진 것이어서 모름(null)이다

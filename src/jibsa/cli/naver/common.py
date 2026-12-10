@@ -68,6 +68,11 @@ def lookup_complex_number(client: NaverClient, complex_: str, param_hint: str) -
     return int(complex_), None, []
 
 
+def is_area_number(area: str) -> bool:
+    """재개발 구역 인자가 번호인지(앞뒤 공백은 뗀다). 아니면 이름이라 네이버 재개발 구역 검색으로 번호를 찾는다."""
+    return NUMBER_PATTERN.fullmatch(area.strip()) is not None
+
+
 def redevelopment_number(client: NaverClient, area: str, param_hint: str) -> tuple[int, list[str]]:
     """구역 번호면 그대로, 이름이면 네이버 재개발 구역 검색으로 번호를 찾는다 (안내를 함께 준다). 후보가 여럿이면 REGION_AMBIGUOUS.
 
@@ -76,7 +81,7 @@ def redevelopment_number(client: NaverClient, area: str, param_hint: str) -> tup
     """
     # 붙여 넣은 번호의 앞뒤 공백(' 10017678')을 먼저 떼야 번호를 이름으로 찾지 않는다
     area = area.strip()
-    if NUMBER_PATTERN.fullmatch(area) is None:
+    if not is_area_number(area):
         return resolve_redevelopment_number(client, area)
     if int(area) < 1:
         raise typer.BadParameter('재개발 구역 번호는 1 이상입니다', param_hint=param_hint)
@@ -118,6 +123,7 @@ def resolve_location(
 
     반경으로 찾지 않는 명령(region-trend)은 `radius_search=False` 로 '반경 안만 검색했습니다' 안내를 받지 않는다.
     `listing_search` 는 `search listings` 에서만 켠다 (단지 이름 후보에 `--complex` 힌트를 붙인다, `resolve_search_region`).
+    좌표로 찾지 않는 명령(`radius_search=False`)은 법정동 코드가 있는 동·단지 후보가 좌표 없이 와도 받는다 (그때 lat·lng 가 None).
 
     이름은 네이버 주소 검색 → 자동완성(동 → 역 → 단지)으로 찾는다. 못 찾으면 REGION_NOT_FOUND, 여러 곳이면
     REGION_AMBIGUOUS, 막히면 RATE_LIMITED 로 끝낸다 (다른 소스로 대신 찾지 않는다).
@@ -129,6 +135,7 @@ def resolve_location(
     assert query is not None
     return resolve_search_region(
         client, query, (radius or DEFAULT_RADIUS_KM) if radius_search else None, listing_search=listing_search,
+        coordinates_required=radius_search,
     )
 
 

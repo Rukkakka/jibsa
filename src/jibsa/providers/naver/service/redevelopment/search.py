@@ -1,8 +1,15 @@
 """재개발 구역 목록 (search redevelopments)."""
 
 from jibsa.core.address import normalize_address
-from jibsa.core.geo import haversine_km
-from jibsa.core.notes import note
+from jibsa.core.errors import JibsaError
+from jibsa.core.geo import (
+    haversine_km,
+    within_radius,
+)
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.core.numbers import TRADE_KEY_BY_NAME
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.common import (
@@ -74,11 +81,12 @@ def _redevelopment_area(
         # 마커의 법정동 이름은 '서울시 관악구 봉천동' 처럼 줄인 시·도라 상세(redevelopment)와 같은 정식 명칭으로 맞춘다
         legal_division=normalize_address(legal_division),
         planned_household_count=info.total_household_number,
-        business_step=info.business_step,
+        # 빈 글자는 모름이다 (상세 `redevelopment` 와 같다)
+        business_step=info.business_step or None,
         distance_km=distance_km,
         # 서버는 필터의 tradeTypes·hasArticle 과 상관없이 네 거래를 모두 센다 (한강진역 1.5km 7곳: 단기임대·매매·기본 필터
         # 모두 같은 수, 한남4 목록 매매 43 = 상세 redevelopment 43, 2026-10-10). 그래서 상세와 숫자가 어긋나지 않는다
-        listing_counts=trade_article_counts(counts) if counts else None,
+        listing_counts=trade_article_counts(counts) if counts is not None else None,
         # 그 거래 매물이 없으면 키를 뺀다. 구역 목록은 매매 호가만 준다
         asking_ranges=None if not price else ({'sale': sale} if (sale := amount_range('price_manwon', price.deal_min_price, price.deal_max_price)) else {}),
         url=REDEVELOPMENT_URL.format(info.redevelopment_area_number),
@@ -131,6 +139,12 @@ def list_redevelopment_areas(
             '재개발 구역 위치',
             hint=None,
         )
+        if markers.pins is None:
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message='네이버 재개발 구역 위치 응답에 마커 목록이 없습니다',
+                hint=f'잠시 뒤 다시 시도하세요. 계속되면 응답 형식이 바뀐 것이라 {UPDATE_MAYBE_NEEDED}',
+            )
         pins = {pin.redevelopment_area_number: pin for pin in markers.pins}
 
     areas: dict[int, NaverRedevelopmentArea] = {}
@@ -165,7 +179,7 @@ def list_redevelopment_areas(
             if pin is None or pin.coordinates is None:
                 return number
             distance = round(haversine_km(lat, lng, pin.coordinates.y_coordinate, pin.coordinates.x_coordinate), 2)
-            if distance > radius_km:
+            if not within_radius(distance, radius_km):
                 return number
             area = _redevelopment_area(item, distance, pin.legal_division_name)
         # 서버가 거래 유형으로 거르지 않아 매물 수로 거른다. 매물 수를 모르는 구역도 그 거래 매물이 있는지 알 수 없어 뺀다
@@ -176,7 +190,7 @@ def list_redevelopment_areas(
         areas.setdefault(number, area)
         return number
 
-    scan_pages(scan, fetch, keep, page_size=REDEVELOPMENT_PAGE_SIZE)
+    scan_pages(scan, fetch, keep, page_size=REDEVELOPMENT_PAGE_SIZE, what='네이버 재개발 구역')
     result = list(areas.values())[:limit]
     notes: list[str] = []
     area_text = area_scope(legal_division_code, radius_km)
@@ -199,19 +213,20 @@ def list_redevelopment_areas(
         ))
     # 구역은 거래 유형 코드가 없어 --trade 가 없으면 중복(과 반경 밖)만 뺀다
     if legal_division_code is not None:
-        reason = '고른 거래 유형 매물이 없는' if trade_types else '중복된'
+        reason = '중복이거나 고른 거래 유형 매물이 없거나 수를 모르는' if trade_types else '중복된'
     else:
-        reason = '검색 범위(반경) 밖이거나 위치를 모르거나 고른 거래 유형 매물이 없는' if trade_types else '중복이거나 검색 범위(반경) 밖이거나 위치를 모르는'
+        reason = '중복이거나 검색 범위(반경) 밖이거나 위치를 모르거나 고른 거래 유형 매물이 없거나 수를 모르는' if trade_types else '중복이거나 검색 범위(반경) 밖이거나 위치를 모르는'
     stalled = scan.stopped_short(resumed=False)
     # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
     has_more = has_more_results(
         scan.total, limit, scan.received, truncated=scan.truncated, stalled=stalled, exhausted=scan.exhausted,
+        unpaged=scan.unpaged,
     )
     notes += pagination_notes(
         scan.total, len(result), limit, scan.received, subject='구역', truncated=scan.truncated, excluded_reason=reason,
         stalled=stalled, exhausted=scan.exhausted,
         scope=area_text.scope, total_basis=area_text.total_basis, null_items=scan.null_items, has_more=has_more,
-        narrow=area_text.narrow,
+        total_missing=scan.total_missing, cursor_missing=scan.cursor_missing, narrow=area_text.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 재개발 구역')
     return NaverRedevelopmentAreasResult(

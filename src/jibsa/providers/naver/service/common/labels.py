@@ -2,7 +2,10 @@
 
 import re
 
-from jibsa.providers.naver.service.common.constants import DONG_LETTER_BY_SPELLING
+from jibsa.providers.naver.service.common.constants import (
+    DONG_LETTER_BY_SPELLING,
+    MARKET_PRICE_PROVIDER_NAMES,
+)
 
 
 def unknown_code_label(kind: str, code: str) -> str:
@@ -16,6 +19,13 @@ def unknown_code_label(kind: str, code: str) -> str:
         code: 응답의 코드.
     """
     return f'알 수 없는 {kind} ({code})'
+
+
+def market_price_provider(cp: str | None) -> str | None:
+    """시세 기관 이름. 코드가 없거나 빈 글자면 모름(None), 표에 없으면 '알 수 없는 값 (코드)'."""
+    if not cp:
+        return None
+    return MARKET_PRICE_PROVIDER_NAMES.get(cp) or unknown_code_label('값', cp)
 
 
 def dong_key(name: str) -> str:

@@ -4,8 +4,8 @@ from pydantic import Field
 
 from jibsa.providers.naver.api.models.response.common import (
     NaverBaseResponseModel,
-    NaverCoordinatesModel,
     NaverResponseModel,
+    OptionalCoordinates,
     T,
 )
 
@@ -77,13 +77,13 @@ class NaverAddressListModel(NaverBaseResponseModel):
     """지번 또는 도로명 주소 결과."""
 
     total_count: Annotated[
-        int,
-        Field(description='전체 결과 수', alias='totalCount')
-    ] = 0
+        int | None,
+        Field(description='전체 결과 수. null 이면 받지 못한 것(모름)', alias='totalCount')
+    ] = None
     items: Annotated[
-        list[NaverAddressModel],
-        Field(description='결과 (앞 페이지)', alias='list')
-    ] = []
+        list[NaverAddressModel] | None,
+        Field(description='결과 (앞 페이지). null 이면 받지 못한 것(모름)', alias='list')
+    ] = None
 
 
 class NaverAddressSearchModel(NaverBaseResponseModel):
@@ -123,7 +123,7 @@ class NaverLegalDivisionInfoModel(NaverBaseResponseModel):
         Field(description='시·도 정식 이름 (시·도 목록만, 예: 서울특별시)', alias='cityFullName')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='중심 좌표')
     ] = None
 
@@ -141,7 +141,7 @@ class NaverAutocompletePageModel(NaverBaseResponseModel, Generic[T]):
     ] = None
     items: Annotated[
         list[T] | None,
-        Field(description='결과 목록. 서버가 null 로 줄 수 있어 읽는 쪽이 `or []` 로 후보 없음으로 본다', alias='list')
+        Field(description='결과 목록. 못 찾으면 빈 목록이 온다. null 이면 받지 못한 것이라 읽는 쪽이 UPSTREAM_ERROR 로 낸다 (`autocomplete_items`)', alias='list')
     ] = None
 
 
@@ -161,7 +161,7 @@ class NaverAutocompleteLegalDivisionModel(NaverBaseResponseModel):
         Field(description='단위. EUP 읍·면·동, GUN 시·군·구 (그 위 단위 값은 미확인)', alias='legalDivisionLevelType')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='중심 좌표')
     ] = None
 
@@ -183,9 +183,10 @@ class NaverAutocompleteSubwayStationModel(NaverBaseResponseModel):
         Field(description='역 이름 (예: 강남역)', alias='stationName')
     ]
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='역 좌표')
     ] = None
+    # 리뷰 오탐 (2026-12-10): 후보 이름표(`service/region/search.py` `_station_label`)에만 쓰여 null 과 [] 의 출력이 같다
     line_infos: Annotated[
         list[NaverSubwayLineModel],
         Field(description='지나는 노선', alias='lineInfos')
@@ -216,7 +217,7 @@ class NaverAutocompleteComplexModel(NaverBaseResponseModel):
         Field(description='법정동 코드 (10자리)', alias='legalDivisionNumber')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='단지 좌표')
     ] = None
 

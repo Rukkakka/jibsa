@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from jibsa.core.dates import read_date
 from jibsa.core.errors import JibsaError
 from jibsa.core.notes import null_items_note
 from jibsa.core.numbers import (
@@ -86,6 +87,8 @@ def get_district_trend(
 
         return run
 
+    # 리뷰 오탐 (2026-12-09): isSuccess false·result null 은 [실패] 없이 그 칸만 null 이다. 네이버는 고장이 아닌 응답에도 isSuccess false 를
+    # 줘(`result_with_null_items` 주석) 거절로 단정할 수 없고, null 은 모름이라 틀린 값이 나가지 않는다. 셋 다 null 이면 아래 UPSTREAM_ERROR 다
     counts = result_or_none(watch_wait(lambda: client.run_request_legal_division_article_count_weekly_info_v1(
         NaverLegalDivisionArticleCountWeeklyInfoV1RequestParameterModel(**query)
     )), notes=notes, what='매물 수 추이', unknown='모름(null)으로 낸 칸: listing_count_trend')
@@ -106,7 +109,7 @@ def get_district_trend(
     # 리뷰 오탐 (2026-11-24): 0 평당가를 null 로 바꾸지 않는다. 서버는 값 없는 주를 null 로 주고(청운동 52주), 0 이 오는 구 있는 시는 cli `_trend_district` 가
     # REGION_AMBIGUOUS 로 막거나 확인 실패 [실패] 안내로 알리고, 리 코드는 같은 함수가 읍·면 법정동으로 바꾼다
     price_weekly = [
-        NaverWeeklyPrice(week_start=point.first_day_of_week, price_per_pyeong_manwon=won_to_manwon(point.average_pyeong_price))
+        NaverWeeklyPrice(week_start=read_date(point.first_day_of_week, '추이 주 시작일'), price_per_pyeong_manwon=won_to_manwon(point.average_pyeong_price))
         for point in prices or []
     ]
     if price_nulls:
@@ -121,7 +124,9 @@ def get_district_trend(
             latest=counts.latest_weekly_count,
             count_range=number_range(counts.min_weekly_count, counts.max_weekly_count),
             change_percent=counts.count_change_rate,
-            weeks=[NaverWeeklyCount(week_start=point.first_day_of_week, count=point.average_count) for point in counts.weekly_counts],
+            weeks=None if counts.weekly_counts is None else [
+                NaverWeeklyCount(week_start=read_date(point.first_day_of_week, '추이 주 시작일'), count=point.average_count) for point in counts.weekly_counts
+            ],
         ),
         asking_price_per_pyeong=None if prices is None else NaverPriceTrend(
             # 주간 목록 3종은 모두 오래된 주부터 온다. 매물 수·거래 건수의 서버 최신값(latest...)도 마지막 주와 같다
@@ -132,7 +137,9 @@ def get_district_trend(
         trade_count_trend=None if trades is None else NaverTradeCountTrend(
             period_average=trades.period_average_trade_count,
             latest=trades.latest_weekly_trade_count,
-            weeks=[NaverWeeklyCount(week_start=point.first_day_of_week, count=point.trade_count) for point in trades.weekly_counts],
+            weeks=None if trades.weekly_counts is None else [
+                NaverWeeklyCount(week_start=read_date(point.first_day_of_week, '추이 주 시작일'), count=point.trade_count) for point in trades.weekly_counts
+            ],
         ),
         notes=notes,
     )

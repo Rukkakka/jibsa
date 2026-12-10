@@ -41,8 +41,8 @@ from jibsa.providers.naver.api.models.response.listing.detail import (
 )
 from jibsa.providers.naver.service.common.constants import (
     ARTICLE_URL,
+    CONTRACT_AREA_TYPES,
     NOT_APPLICABLE_FIELDS_BY_TYPE,
-    OFFICETEL_CODE,
     OPTIONAL_LOOKUP_ERRORS,
     PROPERTY_NAME_BY_CODE,
     TRADE_NAME_BY_CODE,
@@ -118,7 +118,7 @@ def _room_type(space: NaverSpaceInfoModel | None, shape: str | None) -> str | No
         return '포룸이상'
     if space.duplex:
         return '복층형원룸'
-    return ONE_ROOM_TYPE_BY_SHAPE.get(shape or '')
+    return coded_label(ONE_ROOM_TYPE_BY_SHAPE, shape)
 
 
 def _loan_manwon(price: NaverPriceInfoModel | None) -> float | None:
@@ -198,8 +198,8 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
 
     중개보수(agentFee)는 직거래가 아니면(직거래이거나 직거래인지 모를 때는 조회하지 않는다) 모든 거래 유형에서, 세금(tax)은 매매 매물만 더 조회한다
     (원룸·고시원 매매, 일반분양권이 아니거나 분양 상태를 모르는 분양권은 조회하지 않는다) (1회 더, 매매는 2회 더). 주변 교통(지하철·버스)은 늘,
-    배정 초등학교는 단지·동 번호가 있는 매물만 더 조회한다 (1~2회 더). 주변 개발 예정(`development/article`)은 유형과 상관없이 늘
-    1회 더 조회한다 (웹도 모든 매물 상세에 그린다). 최대 12회.
+    배정 초등학교는 단지·동 번호가 있는 매물만 더 조회한다 (1~2회 더). 주변 개발 예정은 늘 1회(단지형 빌라는 단지 번호가 있을 때만 `development/villa`,
+    그 밖은 `development/article`) 더 조회한다 (웹이 유형마다 부르는 곳이 다르다). 최대 12회.
     건축물대장 유형(원룸·빌라 등 15개)은 매물 주차 대수가 0 이거나 없고 article/key 에 pnu 가 있을 때만 건축물대장(`/complex/buildingRegistration`)을
     1회 더 조회하고, 그 대수와 세대당 대수로 주차를 채운다 (`facility_values`). 이 유형은 단지 정보를 받아도 1회뿐이라 최대 12회를 넘지 않는다.
 
@@ -289,9 +289,9 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
         manage_cost, manage_cost_includes = won_to_manwon(old_amount), None
 
     exclusive = size.exclusive_space if size else None
-    # 상세의 supplySpace 는 오피스텔이면 계약면적이다 (평형표의 contractArea 와 같고 supplyArea 보다 크다).
-    # 다른 유형은 공급면적 그대로다. 오피스텔 공급면적은 평형표를 더 조회해야 해 모름(None)으로 둔다.
-    is_officetel = key.type.real_estate_type == OFFICETEL_CODE
+    # 상세의 supplySpace 는 오피스텔·오피스텔분양권이면 계약면적이다 (평형표의 contractArea 와 같고 supplyArea 보다 크다).
+    # 다른 유형은 공급면적 그대로다. 오피스텔·오피스텔분양권 공급면적은 평형표를 더 조회해야 해 모름(None)으로 둔다.
+    contract_area = key.type.real_estate_type in CONTRACT_AREA_TYPES
     listed_area = size.supply_space if size else None
     coordinates = article.coordinates if article else None
 
@@ -356,8 +356,9 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
             won_to_manwon(price.warranty_amount if price.warranty_amount is not None else price.price)
             if price and trade_type != '매매' else None
         ),
+        # 월세 0원 매물은 없어 0 은 서버가 비운 값이다 (목록 `service/common/listing.py` 와 호가 `_rent_amount` 와 같은 규칙)
         rent_manwon=(
-            won_to_manwon(price.rent_amount if price.rent_amount is not None else price.monthly_rent)
+            won_to_manwon((price.rent_amount if price.rent_amount is not None else price.monthly_rent) or None)
             if price and trade_type in ('월세', '단기임대') else None
         ),
         # 목록의 0 은 0원 입력과 미확인을 구분할 수 없어 모름으로 두고, 상세 관리비 API 로 구분한다 (`manage_cost`)
@@ -371,7 +372,7 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
         lat=coordinates.y_coordinate if coordinates else None,
         lng=coordinates.x_coordinate if coordinates else None,
         registered_date=read_date(article.exposure_start_date, '등록일') if article else None,
-        # 상세 응답의 건물 날짜를 먼저 쓰고, 없을 때만 단지 정보를 쓴다 (단지 유형은 이미 받은 단지 정보, 그 밖은 필요할 때만 조회)
+        # 단지 번호가 있는 단지 유형은 단지 정보 날짜만, 토지·고시원은 칸이 없고, 그 밖은 상세 건물 날짜를 먼저 쓰고 없을 때만 단지 정보(단지형 빌라는 동 목록) (위 approved_at 갈래)
         approved_date=approved_at,
         complex_id=complex_number,
         complex_name=complex_info.complex_name if complex_info else None,
@@ -383,8 +384,8 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
         is_direct_trade=is_direct_trade is True,
         pre_sale_status_type=pre_sale_status_type,
         real_estate_type=real_estate_type,
-        supply_area_m2=None if is_officetel else listed_area,
-        contract_area_m2=listed_area if is_officetel else None,
+        supply_area_m2=None if contract_area else listed_area,
+        contract_area_m2=listed_area if contract_area else None,
         room_count=space.room_count if space else None,
         bathroom_count=space.bath_room_count if space else None,
         direction=direction,
@@ -397,7 +398,7 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
         options=[
             FACILITY_LABELS.get(code) or unknown_code_label('시설', code)
             for code in facility_codes
-            if code != 'ELEVATOR'
+            if code and code != 'ELEVATOR'
         ] if facility is not None else None,
         heating=facility_values.heating,
         heating_fuel=facility_values.heating_fuel,
@@ -421,7 +422,9 @@ def get_listing(client: NaverClient, article_number: str) -> NaverListingDetail:
             if draws_sale_taxes(trade_type, real_estate_type, pre_sale_status_type) is True else {}
         ),
         **surroundings(client, article_number, key, notes),
-        nearby_development=nearby_development(client, article_number, notes),
+        nearby_development=nearby_development(
+            client, article_number, notes, real_estate_type=real_estate_type, complex_number=complex_number
+        ),
         notes=notes,
     )
 

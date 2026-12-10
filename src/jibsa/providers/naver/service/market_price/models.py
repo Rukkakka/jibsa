@@ -49,12 +49,12 @@ class NaverMarketPriceSeries(BaseModel):
     )
 
     provider: Annotated[
-        str,
-        Field(description='시세 기관 (한국부동산원, KB부동산, 부동산뱅크)')
+        str | None,
+        Field(description="시세 기관 (한국부동산원, KB부동산, 부동산뱅크). 기관 코드를 주지 않으면 null, 표에 없는 코드는 '알 수 없는 값 (코드)'")
     ]
     weeks: Annotated[
-        list[NaverMarketPricePoint],
-        Field(description='기준일별 시세 (오래된 것부터, 보통 주 1회). 점마다 base_date 가 있다')
+        list[NaverMarketPricePoint] | None,
+        Field(description='기준일별 시세 (오래된 것부터, 보통 주 1회). 점마다 base_date 가 있다. 네이버가 매매·전세 평균 칸을 null 로 줘 날짜를 알 수 없으면 null (모름)')
     ]
 
 

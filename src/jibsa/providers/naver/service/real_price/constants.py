@@ -1,25 +1,19 @@
-"""네이버 실거래가의 상수: 쪽 크기·요청 상한, 빌라 주변 실거래의 지도 범위와 줌, 안내 문구."""
+"""네이버 실거래가의 상수: 쪽 크기·`--limit` 한도, 빌라 주변 실거래의 지도 범위와 줌, 안내 문구."""
 
 from jibsa.core.notes import note
 
 
-# 한 번에 요청하는 실거래 쪽 수의 상한 (`MAX_REAL_PRICE_LIMIT` 이 이 수에서 나온다)
-MAX_REAL_PRICE_PAGES: int = 10
+# 실거래 쪽 크기. 웹 실거래 전체 보기 쪽 크기이자 서버 상한(size ≤ 100)이다. 한 번에 받아 --limit 으로 자른다
+# (2026-12-09 사용자 결정: 예전 10건은 옛 --pages 의 뜻을 지키려던 값)
+REAL_PRICE_PAGE_SIZE: int = 100
 
 
-# 실거래가 한 페이지 크기. 예전 엔드포인트(complex/pyeong/realPrice)와 같은 10건이다
-REAL_PRICE_PAGE_SIZE: int = 10
+# `--limit`(받을 거래 수)의 최대값과 기본값 (CLI 옵션의 `max` 와 `[일부]` 안내가 함께 쓴다). 기본은 예전 쪽 크기 10건을 이어 쓴다
+MAX_REAL_PRICE_LIMIT: int = REAL_PRICE_PAGE_SIZE
+DEFAULT_REAL_PRICE_LIMIT: int = 10
 
 
-# `--limit`(받을 거래 수)의 최대값과 기본값 (CLI 옵션의 `max` 와 `[일부]` 안내가 함께 쓴다). 기본은 1쪽이다
-MAX_REAL_PRICE_LIMIT: int = MAX_REAL_PRICE_PAGES * REAL_PRICE_PAGE_SIZE
-DEFAULT_REAL_PRICE_LIMIT: int = REAL_PRICE_PAGE_SIZE
-
-
-# 기간 조회에서 빌라 단지 실거래를 받는 페이지 크기와 페이지 수 상한. 빌라 단지는 거래가 적어 보통 한 페이지로 끝난다
-VILLA_PERIOD_PAGE_SIZE: int = 100
-
-
+# 기간 조회에서 빌라 단지 실거래를 받는 페이지 수 상한. 빌라 단지는 거래가 적어 보통 한 페이지로 끝난다 (쪽 크기는 `REAL_PRICE_PAGE_SIZE`)
 MAX_VILLA_PERIOD_PAGES: int = 5
 
 

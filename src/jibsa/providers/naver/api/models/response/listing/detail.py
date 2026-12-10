@@ -4,7 +4,6 @@ from pydantic import Field
 
 from jibsa.providers.naver.api.models.response.common import (
     NaverBaseResponseModel,
-    NaverCoordinatesModel,
     NaverFacilityInfoModel,
     NaverListVerificationInfoModel,
     NaverParkingInfoModel,
@@ -13,6 +12,7 @@ from jibsa.providers.naver.api.models.response.common import (
     NaverResponseModel,
     NaverSchoolModel,
     NaverTotalRealEstateTaxModel,
+    OptionalCoordinates,
 )
 
 from typing import Annotated
@@ -42,6 +42,7 @@ class NaverTransportSubwayModel(NaverBaseResponseModel):
         str | None,
         Field(description='역 이름 (예: 대청역)', alias='stationName')
     ] = None
+    # 리뷰 오탐 (2026-12-10): 역 이름표 글자에서 노선 부분만 빠져 null 과 [] 의 출력이 같다 (`service/listing/nearby.py` `_subway_label`)
     type_list: Annotated[
         list[NaverTransportSubwayLineModel],
         Field(description='노선', alias='typeList')
@@ -55,6 +56,7 @@ class NaverTransportBusModel(NaverBaseResponseModel):
         str | None,
         Field(description='버스 종류 (간선, 지선, 마을, 광역, 직행좌석, 공항 ...)', alias='typeName')
     ] = None
+    # 리뷰 오탐 (2026-12-10): 번호가 없는 버스 종류는 지금도 빼서 null 과 [] 의 출력이 같다 (`service/listing/nearby.py` `surroundings`)
     routes: Annotated[
         list[str],
         Field(description='노선 번호', alias='list')
@@ -65,13 +67,13 @@ class NaverTransportModel(NaverBaseResponseModel):
     """data-service/transport 결과. 가까운 지하철역과 주변 정류장의 버스 노선."""
 
     subway_list: Annotated[
-        list[NaverTransportSubwayModel],
-        Field(description='가까운 지하철역 (가까운 순)', alias='subwayList')
-    ] = []
+        list[NaverTransportSubwayModel] | None,
+        Field(description='가까운 지하철역 (가까운 순). 주지 않으면 null (모름)', alias='subwayList')
+    ] = None
     bus_list: Annotated[
-        list[NaverTransportBusModel],
-        Field(description='버스 종류별 노선', alias='busList')
-    ] = []
+        list[NaverTransportBusModel] | None,
+        Field(description='버스 종류별 노선. 주지 않으면 null (모름)', alias='busList')
+    ] = None
 
 
 class NaverAcquisitionTaxModel(NaverBaseResponseModel):
@@ -348,7 +350,7 @@ class NaverArticleDetailInfoModel(NaverBaseResponseModel):
         Field(description='건축물 주용도', alias='buildingPrincipalUse')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='좌표')
     ] = None
     non_complex_building_name: Annotated[
@@ -570,7 +572,7 @@ class NaverDevelopmentRailModel(NaverBaseResponseModel):
     ] = None
     distance: Annotated[
         int | float | None,
-        Field(description='매물에서의 거리 (m)')
+        Field(description='매물(빌라 단지 매물은 단지)에서의 거리 (m)')
     ] = None
     walking_time: Annotated[
         int | float | None,
@@ -660,6 +662,10 @@ class NaverArticleOldMaintenanceFeeV1ResponseModel(NaverResponseModel[NaverArtic
 
 class NaverDevelopmentArticleV1ResponseModel(NaverResponseModel[NaverDevelopmentArticleModel]):
     """`GET /front-api/v1/development/article` 응답."""
+
+
+class NaverDevelopmentVillaV1ResponseModel(NaverResponseModel[NaverDevelopmentArticleModel]):
+    """`GET /front-api/v1/development/villa` 응답. `development/article` 과 같은 모양 (거리는 단지에서, 2026-12-09 실측)."""
 
 
 class NaverComplexPyeongV1ResponseModel(NaverResponseModel[NaverPyeongModel]):

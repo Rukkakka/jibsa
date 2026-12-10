@@ -8,7 +8,10 @@ from jibsa.core.dates import (
     normalize_date,
     read_date,
 )
-from jibsa.core.geo import haversine_km
+from jibsa.core.geo import (
+    haversine_km,
+    within_radius,
+)
 from jibsa.core.listing import Listing
 from jibsa.core.notes import note
 from jibsa.core.numbers import (
@@ -131,6 +134,10 @@ def verification_badges(verification_type: str | None, real_estate_type: str | N
     return []
 
 
+# 건물 전체를 파는 매물 유형: 단독·다가구(C03), 상가건물(D04)
+WHOLE_BUILDING_TYPES: frozenset[str] = frozenset({'C03', 'D04'})
+
+
 def known_floor(value: str | None) -> str | None:
     """층 값. 층이 없다는 뜻으로 오는 '0'·'-'·빈 값은 모름(None)으로 둔다.
 
@@ -170,9 +177,9 @@ def article_info_to_listing(
     if trade_type is None:
         return None
     # 목록 매물의 해당 층·전체 층. floorDetailInfo 가 있으면 그것만 본다.
-    # floorDetailInfo 가 '0'/null 인데 floorInfo 가 '-1/3' 인 매물은 건물 전체를 파는 단독·다가구(C03)·상가건물(D04)이고,
-    # floorInfo 는 해당 층/전체 층이 아니라 지하~지상 범위다 (봉천동 120건 중 7건, 상세도 층·전체 층 모두 null, 2026-10-11).
-    # 그래서 floorInfo 로 대신 채우지 않는다.
+    # 건물 전체를 파는 단독·다가구(C03)·상가건물(D04)의 floorInfo '-1/3' 은 해당 층/전체 층이 아니라 지하~지상 범위다
+    # (봉천동 120건 중 7건, 상세도 층·전체 층 모두 null, 2026-10-11). floorDetailInfo 가 없거나 '0' 이어도
+    # 이 두 유형은 floorInfo 로 채우지 않는다. D04 는 NOT_APPLICABLE_FIELDS_BY_TYPE 에서 floor 가 해당 없음이다.
     floor: str | None = None
     building_floor: str | None = None
     detail = info.article_detail
@@ -180,6 +187,8 @@ def article_info_to_listing(
         if detail.floor_detail_info is not None:
             floor = known_floor(detail.floor_detail_info.target_floor)
             building_floor = known_floor(detail.floor_detail_info.total_floor)
+        elif info.real_estate_type in WHOLE_BUILDING_TYPES:
+            pass
         elif detail.floor_info and '/' in detail.floor_info:
             target, total = detail.floor_info.split('/', 1)
             floor, building_floor = known_floor(target), known_floor(total)
@@ -216,7 +225,8 @@ def article_info_to_listing(
         title=title,
         price_manwon=won_to_manwon(price.deal_price) if price and trade_type == '매매' else None,
         deposit_manwon=won_to_manwon(price.warranty_price) if price and trade_type != '매매' else None,
-        rent_manwon=won_to_manwon(price.rent_price) if price and trade_type in ('월세', '단기임대') else None,
+        # 월세 0원 매물은 없어 0 은 서버가 비운 값이다 (호가 범위 `_rent_amount` 와 같은 규칙. 상세도 같다)
+        rent_manwon=won_to_manwon(price.rent_price or None) if price and trade_type in ('월세', '단기임대') else None,
         # 목록은 관리비를 입력하지 않은 매물도 0으로 준다 (0원 3건 중 2건이 상세 관리비 정보 없음, 2026-10-09 확인).
         # 0원과 미입력을 구분할 수 없어 모름(null)으로 두고, 상세(관리비 API)에서 구분한다
         manage_cost_manwon=won_to_manwon(price.management_fee_amount) if price and price.management_fee_amount else None,
@@ -263,7 +273,7 @@ def listing_keeper(
         with holding_unread_dates() as dates:
             listing = article_info_to_listing(item, center)
         if listing is not None and listing.id not in listings and (
-            radius_km is None or (listing.distance_km is not None and listing.distance_km <= radius_km)
+            radius_km is None or (listing.distance_km is not None and within_radius(listing.distance_km, radius_km))
         ):
             listings[listing.id] = listing
             held[listing.id] = dates
