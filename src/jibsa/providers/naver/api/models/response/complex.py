@@ -144,9 +144,9 @@ class NaverComplexReconstructionModel(NaverBaseResponseModel):
         Field(description='현재 단계', alias='currentBusinessStep')
     ] = None
     business_steps: Annotated[
-        list[NaverReconstructionStepModel],
-        Field(description='단계 전체 (01~11 순서, 지나지 않은 단계는 날짜 없음)', alias='businessSteps')
-    ] = []
+        list[NaverReconstructionStepModel] | None,
+        Field(description='단계 전체 (01~11 순서, 지나지 않은 단계는 날짜 없음). 주지 않으면 null (모름)', alias='businessSteps')
+    ] = None
     household_count: Annotated[
         int | None,
         Field(description='재건축 후 계획 세대수', alias='householdCount')
@@ -211,7 +211,7 @@ class NaverComplexArticleStatsV1ResponseModel(NaverResponseModel[NaverComplexArt
 
 
 class NaverComplexVillaArticleStatsV1ResponseModel(NaverResponseModel[NaverComplexArticleStatsModel]):
-    """`GET /front-api/v1/complex/villa/article/stats` 응답. 월세 호가는 아파트와 다른 키로 온다(읽지 않는다)."""
+    """`GET /front-api/v1/complex/villa/article/stats` 응답. 아파트 단지 통계와 같은 키로 월세 호가(`rentMonthlyLease*`·`rentMonthly*`)도 오고 읽는다 (빌라 572549, 2026-12-09)."""
 
 
 class NaverComplexMaintenanceFeeV1ResponseModel(NaverResponseModel[NaverComplexMaintenanceFeeModel]):

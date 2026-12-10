@@ -26,7 +26,7 @@ class NaverRegionEntry(BaseModel):
     ]
     level: Annotated[
         str | None,
-        Field(description='단위 (시·도, 시·군·구, 읍·면·동)')
+        Field(description="단위 (시·도, 시·군·구, 읍·면·동, 리). 표에 없는 단위는 '알 수 없는 값 (코드)'")
     ] = None
     legal_division_code: Annotated[
         str,
@@ -47,7 +47,8 @@ class NaverRegionList(Page[NaverRegionEntry]):
 
     `items` 는 하위 지역 (네이버 순서, 대개 가나다순). 한 번에 다 와서 `has_more` 는 false, `--limit` 이 없어 `limit` 은 null 이다.
 
-    `notes`: 같은 이름이 여러 곳일 때 안내 등. CLI 가 결과 위에 붙인다
+    `notes`: 옛 시·도 이름으로 찾았다는 안내, 시·군·구가 하나뿐이라 그 아래 읍·면·동을 줬다는 안내(세종), 빈 항목을 빼고
+    읽었다는 `[제외]` 등. CLI 가 결과 위에 붙인다
     """
 
     model_config = ConfigDict(
@@ -56,7 +57,7 @@ class NaverRegionList(Page[NaverRegionEntry]):
 
     parent: Annotated[
         str | None,
-        Field(description='상위 지역 (예: 서울시 강남구). 시·도 전체 목록이면 null')
+        Field(description='상위 지역 (예: 서울특별시 강남구). 시·도 전체 목록이면 null')
     ] = None
     parent_legal_division_code: Annotated[
         str | None,

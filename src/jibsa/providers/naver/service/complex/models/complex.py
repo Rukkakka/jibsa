@@ -39,12 +39,12 @@ class NaverPyeong(BaseModel):
     )
 
     pyeong_id: Annotated[
-        int,
-        Field(description='평형 ID (real-price 의 --pyeong-id)')
+        int | None,
+        Field(description='평형 ID (real-price 의 --pyeong-id). 네이버가 주지 않으면 null')
     ]
     name: Annotated[
-        str,
-        Field(description='평형 이름 (공급면적 ㎡)')
+        str | None,
+        Field(description='평형 이름 (공급면적 ㎡). 네이버가 주지 않으면 null')
     ]
     area_m2: Annotated[
         float | None,
@@ -97,7 +97,7 @@ class NaverPyeongGroup(BaseModel):
     ] = None
     pyeong_ids: Annotated[
         list[int] | None,
-        Field(description='묶음에 든 평형 ID (번호순, pyeongs[].pyeong_id). 네이버가 이 묶음의 평형 목록을 주지 않으면 null (모름)')
+        Field(description='묶음에 든 평형 ID (번호순, pyeongs[].pyeong_id). 네이버가 이 묶음의 평형 목록을 주지 않거나 빈 목록으로 주면 null (모름)')
     ] = None
 
 
@@ -146,9 +146,9 @@ class NaverReconstruction(BaseModel):
         Field(description='재건축 계획 용적률 (%)')
     ] = None
     steps: Annotated[
-        list[NaverReconstructionStep],
-        Field(description='지나온 단계 (날짜가 있는 단계만, 단계 순서)')
-    ] = []
+        list[NaverReconstructionStep] | None,
+        Field(description='지나온 단계 (날짜가 있는 단계만, 단계 순서). 네이버가 단계 목록을 주지 않으면 null')
+    ] = None
 
 
 class NaverComplexSummary(Result):
@@ -206,9 +206,9 @@ class NaverComplexSummary(Result):
         Field(description='용적률 (%)')
     ] = None
     listing_counts: Annotated[
-        dict[str, int],
-        Field(description='거래 유형별 매물 수')
-    ] = {}
+        dict[str, int | None] | None,
+        Field(description='거래 유형별 매물 수 (sale·jeonse·wolse·short_term). 네이버가 매물 수를 주지 않으면 null, 한 거래의 수만 주지 않으면 그 키 값이 null')
+    ] = None
     asking_ranges: Annotated[
         dict[str, AmountRange] | None,
         Field(description=ASKING_RANGES_DESCRIPTION)

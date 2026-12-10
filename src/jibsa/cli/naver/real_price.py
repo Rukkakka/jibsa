@@ -37,7 +37,7 @@ def real_price_command(
         int | None,
         typer.Option(
             '--limit', min=1, max=MAX_REAL_PRICE_LIMIT,
-            help=f'최대 거래 수 (기본 {DEFAULT_REAL_PRICE_LIMIT}, 최대 {MAX_REAL_PRICE_LIMIT}. 네이버가 10건씩 줘 10건마다 요청 1회). --period 와 함께 쓸 수 없다',
+            help=f'최대 거래 수 (기본 {DEFAULT_REAL_PRICE_LIMIT}, 최대 {MAX_REAL_PRICE_LIMIT}. 요청 1회: 네이버 웹 전체 목록처럼 100건을 받아 앞에서 자른다). --period 와 함께 쓸 수 없다',
         )
     ] = None,
     period: Annotated[
@@ -59,7 +59,7 @@ def real_price_command(
 ) -> None:
     """평형별 실거래가 (국토부 신고 기준, 최근 순). 빌라 단지는 웹 빌라 실거래 탭의 두 칸도 준다: 최근 5년 평당 실거래가(매매·전세)와 주변 실거래(범위 안 10건까지).
 
-    요청은 10건마다 1회(--group 이면 평형 묶음 조회 1회 더, 거래가 없으면 단지 종류 확인 1~2회 더)이고, 빌라 단지는 평당 실거래가 1회(월세는 없음)·단지 좌표 1회·주변 실거래 1회가 더 든다.
+    요청은 1회(--group 이면 평형 묶음 조회 1회 더, 거래가 없으면 단지 종류 확인 1~2회 더)이고, 빌라 단지는 평당 실거래가 1회(월세는 없음)·단지 좌표 1회·주변 실거래 1회가 더 든다.
 
     예: jibsa naver real-price 12345 --pyeong-id 2 --trade 전세 --period 3년
     예: jibsa naver real-price 12345 --pyeong-id 2 --group --limit 20

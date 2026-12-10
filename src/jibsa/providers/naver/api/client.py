@@ -63,6 +63,7 @@ from jibsa.providers.naver.api.models.request.listing.detail import (
     NaverComplexPyeongV1RequestParameterModel,
     NaverDataServiceTransportV1RequestParameterModel,
     NaverDevelopmentArticleV1RequestParameterModel,
+    NaverDevelopmentVillaV1RequestParameterModel,
     NaverEducationBuildingSchoolV1RequestParameterModel,
     NaverLegalDivisionInfoListV1RequestParameterModel,
 )
@@ -160,6 +161,7 @@ from jibsa.providers.naver.api.models.response.listing.detail import (
     NaverComplexPyeongV1ResponseModel,
     NaverDataServiceTransportV1ResponseModel,
     NaverDevelopmentArticleV1ResponseModel,
+    NaverDevelopmentVillaV1ResponseModel,
     NaverEducationBuildingSchoolV1ResponseModel,
     NaverLegalDivisionInfoListV1ResponseModel,
 )
@@ -247,7 +249,10 @@ naver_retry = retry(
     reraise=True,
     before_sleep=log_retry_before_sleep,
 )
-"""조회 전용 엔드포인트 공통 재시도: 최대 3회, 1초 간격, 5xx·timeout·transport 오류만."""
+"""조회 전용 엔드포인트 공통 재시도: 최대 3번 시도, 5xx·timeout·transport 오류만.
+
+기다림은 `wait_retry_after` 라 5xx 의 `Retry-After` 를 60초까지 따르고 헤더가 없으면 1초다. 60초가 넘는 `Retry-After` 와 429 는 다시 보내지 않는다.
+"""
 
 
 # 웹 사이트와 front-api 가 같은 호스트다. 출력 url 칸의 링크는 바꿀 수 있는 클라이언트 `host` 가 아니라 이 웹 주소로 만든다
@@ -347,6 +352,7 @@ class NaverClient(BaseHTTPClient):
     complex_pyeong_groups_v1_endpoint: ClassVar[str] = '/front-api/v1/complex/pyeongGroups'
     complex_pyeong_real_price_group_v1_endpoint: ClassVar[str] = '/front-api/v1/complex/pyeong/realPrice/group'
     development_article_v1_endpoint: ClassVar[str] = '/front-api/v1/development/article'
+    development_villa_v1_endpoint: ClassVar[str] = '/front-api/v1/development/villa'
     search_autocomplete_redevelopment_areas_v1_endpoint: ClassVar[str] = '/front-api/v1/search/autocomplete/redevelopmentAreas'
 
     source_name: ClassVar[str] = 'naver'
@@ -441,8 +447,9 @@ class NaverClient(BaseHTTPClient):
     ) -> NaverComplexV1ResponseModel:
         """Fetch complex overview via `GET /front-api/v1/complex`.
 
-        Retries up to 3 attempts, 1s apart, on HTTP 5xx and httpx
-        timeout/transport errors. 429 는 봇 차단이라 재시도하지 않고 바로 올린다.
+        Retries up to 3 attempts on HTTP 5xx and httpx timeout/transport errors,
+        waiting for the 5xx `Retry-After` (up to 60s; 1s when the header is absent) and
+        not retrying when it asks for more than 60s. 429 는 봇 차단이라 재시도하지 않고 바로 올린다.
         이하 모든 `run_request_*` 가 같은 재시도 규칙을 따른다.
 
         Args:
@@ -2198,6 +2205,38 @@ class NaverClient(BaseHTTPClient):
         """Async variant of `run_request_development_article_v1`."""
         return await self._aget(
             self.development_article_v1_endpoint, parameter, NaverDevelopmentArticleV1ResponseModel
+        )
+
+    @naver_retry
+    def run_request_development_villa_v1(
+        self,
+        parameter: NaverDevelopmentVillaV1RequestParameterModel
+    ) -> NaverDevelopmentVillaV1ResponseModel:
+        """Fetch planned developments near a villa complex via `GET /front-api/v1/development/villa`.
+
+        웹은 매물 유형이 연립·다세대·도시형(A05·A06·A07, 단지형 빌라)이면 이 엔드포인트를 단지 번호로 불러 개발 칸을 그리고
+        (`development/article` 은 그 밖 유형만 쓴다), 거리는 매물이 아니라 단지에서 잰다. 응답 모양은 `development/article` 과
+        같다 (`result.railList[]`·`result.jiguList[]`). 로그인 없이 200 이고, 없는 단지는 200 에 `isSuccess: true` 이면서
+        `result` 가 없다 (단지 595699 와 99999999, 2026-12-09 실측).
+
+        Args:
+            parameter: `complex_number`.
+
+        Returns:
+            NaverDevelopmentVillaV1ResponseModel: 단지 근처 예정 지하철역·개발 지구.
+        """
+        return self._get(
+            self.development_villa_v1_endpoint, parameter, NaverDevelopmentVillaV1ResponseModel
+        )
+
+    @naver_retry
+    async def arun_request_development_villa_v1(
+        self,
+        parameter: NaverDevelopmentVillaV1RequestParameterModel
+    ) -> NaverDevelopmentVillaV1ResponseModel:
+        """Async variant of `run_request_development_villa_v1`."""
+        return await self._aget(
+            self.development_villa_v1_endpoint, parameter, NaverDevelopmentVillaV1ResponseModel
         )
 
     @naver_retry

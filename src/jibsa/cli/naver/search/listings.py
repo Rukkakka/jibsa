@@ -31,6 +31,7 @@ from jibsa.cli.common.paging import (
 from jibsa.cli.naver.common import (
     SOURCE,
     TRADE_TYPES,
+    is_area_number,
     lookup_complex_number,
     redevelopment_number,
     require_location,
@@ -196,7 +197,10 @@ def _search_redevelopment_listings(
     with handle_errors(SOURCE), NaverClient() as client:
         # 이름으로 찾았으면 고른 구역 번호를 함께 줘야 redevelopment 로 이어 조회할 수 있다
         area_number, notes = redevelopment_number(client, area, '--redevelopment')
-        result = list_redevelopment_articles(client, area_number, conditions=conditions, sort=sort, limit=limit)
+        # 번호로 받았으면 없는 번호가 0건 성공으로 나오지 않게 구역을 확인하고, 이름으로 찾았으면 이름 해석이 이미 확인했다
+        result = list_redevelopment_articles(
+            client, area_number, conditions=conditions, sort=sort, limit=limit, verify_area=is_area_number(area),
+        )
         emit(result, pretty, notes=trade_notes + notes, fields=fields, head={'redevelopment_id': area_number})
 
 
@@ -482,6 +486,8 @@ def search_command(
             # 앞 결과가 찾은 지역·경계·정렬로 바로 이어 받는다. 지역을 찾는 요청과 그 안내는 첫 결과에만 있다
             target = position['target']
             resumed_region = NaverRegion.model_validate(target['region'])
+            # 이어 받기 표의 지역은 좌표로 찾은 것이라 좌표가 있다 (`area_location` 은 좌표를 요구해 찾는다)
+            assert resumed_region.lat is not None and resumed_region.lng is not None
             result = search_area(
                 client, resumed_region.lat, resumed_region.lng, conditions=conditions, radius_km=radius or DEFAULT_RADIUS_KM,
                 sort=target['sort'], legal_division_code=target['code'],
@@ -499,6 +505,8 @@ def search_command(
         # 동·구·군·구 없는 시·세종 이름이면 그 경계 전체를 찾는다. 반경을 직접 주면 그 뜻대로 중심 반경으로 찾는다.
         # '○가' 로 나뉜 동(성수동)은 위치 해석에서 REGION_AMBIGUOUS 로 멈춰 동 경계는 늘 동 하나다 (네이버 웹도 동 하나씩 연다)
         region, notes, code, scope = area_location(client, query, lat, lng, radius, listing_search=True)
+        # 좌표를 요구해 찾아(`resolve_location` 의 `radius_search`) 좌표 없는 후보는 위치 해석에서 REGION_NOT_FOUND 로 멈췄다
+        assert region.lat is not None and region.lng is not None
         result = search_area(
             client,
             region.lat,

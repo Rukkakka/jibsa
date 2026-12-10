@@ -1,6 +1,7 @@
 """여러 기능이 같이 쓰는 응답 모델 (중첩·봉투·기반 모델)."""
 
 from pydantic import (
+    BeforeValidator,
     Field,
     ValidatorFunctionWrapHandler,
     model_validator,
@@ -75,6 +76,23 @@ class NaverCoordinatesModel(NaverBaseResponseModel):
         float,
         Field(description='위도', alias='yCoordinate')
     ]
+
+
+def _blank_coordinates_to_none(value: Any) -> Any:
+    """경도·위도 중 하나라도 없거나 null 인 좌표 객체와 0,0 은 좌표를 모르는 것이라 None 으로 바꾼다 (`{x: null, y: null}` 등)."""
+    if isinstance(value, dict):
+        for names in (('xCoordinate', 'x_coordinate'), ('yCoordinate', 'y_coordinate')):
+            if all(value.get(name) is None for name in names):
+                return None
+        # 네이버는 좌표가 없는 리에 0,0 을 준다 (세종 갈산리 3611033024, `regions 세종` 의 리 117곳, 2026-12-09). 0,0 은 한국 밖이라 모름으로 본다
+        x, y = (next((value[name] for name in names if value.get(name) is not None), None) for names in (('xCoordinate', 'x_coordinate'), ('yCoordinate', 'y_coordinate')))
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)) and x == 0 and y == 0:
+            return None
+    return value
+
+
+# 좌표 칸이 서버에서 비어 와도 응답 전체가 PARSE_ERROR 로 깨지지 않고 그 좌표만 모름(None)이 되게 하는 선언
+OptionalCoordinates = Annotated[NaverCoordinatesModel | None, BeforeValidator(_blank_coordinates_to_none)]
 
 
 class NaverComplexAddressModel(NaverBaseResponseModel):
@@ -165,7 +183,7 @@ class NaverComplexModel(NaverBaseResponseModel):
         Field(description='주소')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='좌표')
     ] = None
     total_household_number: Annotated[
@@ -221,21 +239,21 @@ class NaverComplexArticleCountModel(NaverBaseResponseModel):
     """거래 유형별 매물 수."""
 
     deal_count: Annotated[
-        int,
-        Field(description='매매', alias='dealCount')
-    ] = 0
+        int | None,
+        Field(description='매매. 주지 않으면 null (모름)', alias='dealCount')
+    ] = None
     lease_deposit_count: Annotated[
-        int,
-        Field(description='전세', alias='leaseDepositCount')
-    ] = 0
+        int | None,
+        Field(description='전세. 주지 않으면 null (모름)', alias='leaseDepositCount')
+    ] = None
     lease_monthly_count: Annotated[
-        int,
-        Field(description='월세', alias='leaseMonthlyCount')
-    ] = 0
+        int | None,
+        Field(description='월세. 주지 않으면 null (모름)', alias='leaseMonthlyCount')
+    ] = None
     lease_short_term: Annotated[
-        int,
-        Field(description='단기임대', alias='leaseShortTerm')
-    ] = 0
+        int | None,
+        Field(description='단기임대. 주지 않으면 null (모름)', alias='leaseShortTerm')
+    ] = None
 
 
 class NaverComplexArticlePriceModel(NaverBaseResponseModel):
@@ -300,26 +318,26 @@ class NaverComplexArticleStatsModel(NaverBaseResponseModel):
     """단지 매물 통계: 거래 유형별 매물 수와 호가 범위."""
 
     count: Annotated[
-        NaverComplexArticleCountModel,
-        Field(description='거래 유형별 매물 수')
-    ] = Field(default_factory=NaverComplexArticleCountModel)
+        NaverComplexArticleCountModel | None,
+        Field(description='거래 유형별 매물 수. 주지 않으면 null (모름)')
+    ] = None
     price: Annotated[
-        NaverComplexArticlePriceModel,
-        Field(description='호가 범위 (원)')
-    ] = Field(default_factory=NaverComplexArticlePriceModel)
+        NaverComplexArticlePriceModel | None,
+        Field(description='호가 범위 (원). 주지 않으면 null (모름)')
+    ] = None
 
 
 class NaverBuildingModel(NaverBaseResponseModel):
     """단지의 동 한 개. 좌표도 오지만 쓰지 않는다."""
 
     number: Annotated[
-        int,
-        Field(description='동 번호. 단지 매물 목록의 dongNumbers 에 넘긴다')
-    ]
+        int | None,
+        Field(description='동 번호. 단지 매물 목록의 dongNumbers 에 넘긴다. 주지 않으면 null (모름)')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='동 이름 (예: 101, 가). 화면은 뒤에 동을 붙여 쓴다')
-    ]
+        str | None,
+        Field(description='동 이름 (예: 101, 가). 화면은 뒤에 동을 붙여 쓴다. 주지 않으면 null (모름)')
+    ] = None
     use_approval_date: Annotated[
         str | None,
         Field(description='동의 사용승인일 (YYYYMMDD). 빌라 동 목록에만 온다', alias='useApprovalDate')
@@ -380,13 +398,13 @@ class NaverPyeongModel(NaverBaseResponseModel):
     """평형 한 개."""
 
     number: Annotated[
-        int,
-        Field(description='평형 번호. 평형 단위 API 의 pyeongTypeNumber')
-    ]
+        int | None,
+        Field(description='평형 번호. 평형 단위 API 의 pyeongTypeNumber. 주지 않으면 null (모름)')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='평형 이름 (공급면적 ㎡, 예: 160, 201A)')
-    ]
+        str | None,
+        Field(description='평형 이름 (공급면적 ㎡, 예: 160, 201A). 주지 않으면 null (모름)')
+    ] = None
     supply_area: Annotated[
         float | None,
         Field(description='공급면적 (㎡). 오피스텔은 전용+주거공용이라 평형 이름보다 작다', alias='supplyArea')
@@ -644,7 +662,7 @@ class NaverListAddressModel(NaverBaseResponseModel):
         Field(description='읍/면/동')
     ] = None
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='좌표')
     ] = None
 
@@ -863,13 +881,13 @@ class NaverArticlePageModel(NaverBaseResponseModel):
     """커서 페이지."""
 
     total_count: Annotated[
-        int,
-        Field(description='전체 매물 수', alias='totalCount')
-    ] = 0
+        int | None,
+        Field(description='전체 매물 수. 주지 않으면 null (모름)', alias='totalCount')
+    ] = None
     has_next_page: Annotated[
-        bool,
-        Field(description='다음 페이지 존재 여부', alias='hasNextPage')
-    ] = False
+        bool | None,
+        Field(description='다음 페이지 존재 여부. 주지 않으면 null (모름)', alias='hasNextPage')
+    ] = None
     seed: Annotated[
         str | None,
         Field(description='정렬 seed. 다음 요청에 그대로 넘긴다')
@@ -879,16 +897,16 @@ class NaverArticlePageModel(NaverBaseResponseModel):
         Field(description='커서. 다음 요청에 그대로 넘긴다 (리스트 또는 정수)', alias='lastInfo')
     ] = None
     items: Annotated[
-        list[NaverArticleListItemModel],
-        Field(description='매물', alias='list')
-    ] = []
+        list[NaverArticleListItemModel] | None,
+        Field(description='매물. 주지 않으면 null (그 쪽을 받지 못한 것)', alias='list')
+    ] = None
 
 
 class NaverComplexListAddressModel(NaverComplexAddressModel):
     """단지 목록의 주소. 거리를 재려고 좌표도 받는다 (출력하지 않는다)."""
 
     coordinates: Annotated[
-        NaverCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='단지 좌표')
     ] = None
 
@@ -901,9 +919,9 @@ class NaverComplexListInfoModel(NaverBaseResponseModel):
         Field(description='단지 번호', alias='complexNumber')
     ]
     name: Annotated[
-        str,
-        Field(description='단지명')
-    ]
+        str | None,
+        Field(description='단지명. 주지 않으면 null (모름)')
+    ] = None
     type: Annotated[
         str | None,
         Field(description='단지 유형 코드')
@@ -968,13 +986,13 @@ class NaverComplexListPageModel(NaverBaseResponseModel):
     """단지 목록 커서 페이지."""
 
     total_count: Annotated[
-        int,
-        Field(description='전체 단지 수', alias='totalCount')
-    ] = 0
+        int | None,
+        Field(description='전체 단지 수. 주지 않으면 null (모름)', alias='totalCount')
+    ] = None
     has_next_page: Annotated[
-        bool,
-        Field(description='다음 페이지 존재 여부', alias='hasNextPage')
-    ] = False
+        bool | None,
+        Field(description='다음 페이지 존재 여부. 주지 않으면 null (모름)', alias='hasNextPage')
+    ] = None
     seed: Annotated[
         str | None,
         Field(description='정렬 seed. 다음 요청에 그대로 넘긴다')
@@ -984,9 +1002,9 @@ class NaverComplexListPageModel(NaverBaseResponseModel):
         Field(description='커서. 다음 요청에 그대로 넘긴다', alias='lastInfo')
     ] = None
     items: Annotated[
-        list[NaverComplexListItemModel],
-        Field(description='단지', alias='list')
-    ] = []
+        list[NaverComplexListItemModel] | None,
+        Field(description='단지. 주지 않으면 null (그 쪽을 받지 못한 것)', alias='list')
+    ] = None
 
 
 class NaverRedevelopmentAreaInfoModel(NaverBaseResponseModel):
@@ -1027,21 +1045,21 @@ class NaverRedevelopmentAreaCountModel(NaverBaseResponseModel):
     """구역 매물 수 (거래 유형별)."""
 
     deal_count: Annotated[
-        int,
-        Field(description='매매', alias='dealCount')
-    ] = 0
+        int | None,
+        Field(description='매매. 주지 않으면 null (모름)', alias='dealCount')
+    ] = None
     lease_deposit_count: Annotated[
-        int,
-        Field(description='전세', alias='leaseDepositCount')
-    ] = 0
+        int | None,
+        Field(description='전세. 주지 않으면 null (모름)', alias='leaseDepositCount')
+    ] = None
     lease_monthly_count: Annotated[
-        int,
-        Field(description='월세', alias='leaseMonthlyCount')
-    ] = 0
+        int | None,
+        Field(description='월세. 주지 않으면 null (모름)', alias='leaseMonthlyCount')
+    ] = None
     lease_short_term: Annotated[
-        int,
-        Field(description='단기임대', alias='leaseShortTerm')
-    ] = 0
+        int | None,
+        Field(description='단기임대. 주지 않으면 null (모름)', alias='leaseShortTerm')
+    ] = None
 
 
 class NaverRedevelopmentAreaItemModel(NaverBaseResponseModel):
@@ -1065,13 +1083,13 @@ class NaverRedevelopmentAreaPageModel(NaverBaseResponseModel):
     """재개발 구역 목록 커서 페이지."""
 
     total_count: Annotated[
-        int,
-        Field(description='전체 구역 수', alias='totalCount')
-    ] = 0
+        int | None,
+        Field(description='전체 구역 수. 주지 않으면 null (모름)', alias='totalCount')
+    ] = None
     has_next_page: Annotated[
-        bool,
-        Field(description='다음 페이지 존재 여부', alias='hasNextPage')
-    ] = False
+        bool | None,
+        Field(description='다음 페이지 존재 여부. 주지 않으면 null (모름)', alias='hasNextPage')
+    ] = None
     seed: Annotated[
         str | None,
         Field(description='정렬 seed. 다음 요청에 그대로 넘긴다')
@@ -1081,9 +1099,9 @@ class NaverRedevelopmentAreaPageModel(NaverBaseResponseModel):
         Field(description='커서. 다음 요청에 그대로 넘긴다', alias='lastInfo')
     ] = None
     items: Annotated[
-        list[NaverRedevelopmentAreaItemModel],
-        Field(description='구역', alias='list')
-    ] = []
+        list[NaverRedevelopmentAreaItemModel] | None,
+        Field(description='구역. 주지 않으면 null (그 쪽을 받지 못한 것)', alias='list')
+    ] = None
 
 
 class NaverComplexV1ResponseModel(NaverResponseModel[NaverComplexModel]):

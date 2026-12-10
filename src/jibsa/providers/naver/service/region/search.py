@@ -11,10 +11,12 @@ from jibsa.core.errors import (
 from jibsa.core.korean import (
     is_dong_code,
     is_province_code,
+    is_ri_code,
     particle,
     quoted,
 )
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -39,11 +41,16 @@ from jibsa.providers.naver.service.common.response import (
     unwrap,
 )
 from jibsa.providers.naver.service.region.common import (
+    ambiguity_reason,
+    autocomplete_items,
     candidate_count,
     city_districts,
     collect_matching,
     complex_label,
     has_more,
+    is_district_level,
+    more_candidates,
+    null_only_error,
     only_district,
     pick_complex,
     search_complexes,
@@ -68,6 +75,16 @@ def _lat_lng(coordinates: NaverCoordinatesModel | None) -> tuple[float, float]:
     """자동완성 후보의 (위도, 경도). 좌표가 없는 후보는 부르는 쪽이 먼저 멈춘다."""
     assert coordinates is not None
     return coordinates.y_coordinate, coordinates.x_coordinate
+
+
+def _optional_lat_lng(coordinates: NaverCoordinatesModel | None) -> tuple[float | None, float | None]:
+    """자동완성 후보의 (위도, 경도). 좌표 없이도 쓸 수 있는 후보(법정동 코드가 있는 동·단지)는 (None, None) 이다."""
+    return (None, None) if coordinates is None else (coordinates.y_coordinate, coordinates.x_coordinate)
+
+
+def _coordinates_needed(coordinates_required: bool, code: str | None) -> bool:
+    """좌표 없는 후보를 위치로 쓸 수 없는지. 좌표가 꼭 필요한 호출이거나, 법정동 코드가 없거나, 리 코드(코드로 찾지 못하고 좌표로 법정동을 찾는다)면 참이다."""
+    return coordinates_required or code is None or is_ri_code(code)
 
 
 def _last_word(name: str) -> str:
@@ -95,6 +112,7 @@ def _find_legal_division(
     client: NaverClient,
     query: str,
     radius_km: float | None,
+    coordinates_required: bool = True,
 ) -> tuple[NaverRegion, list[str]] | None:
     """동 자동완성으로 법정동을 찾는다. 같은 이름이 여러 곳이면 고르지 않고 후보를 알린다.
 
@@ -108,12 +126,17 @@ def _find_legal_division(
     이름이 맞는 동이 첫 쪽에 하나뿐이어도 다음 쪽이 남았으면 뒤쪽에 같은 이름의 동이 더 있을 수 있다. 이름 전체로 주소 검색
     1회를 더 해 하나뿐인지 확인하고, 확인할 수 없으면 고르지 않고 후보를 알린다 (2026-11-16 결정).
     좌표 없는 후보도 후보로 센다 (웹 검색창에는 후보로 보인다). 고른 동에 좌표가 없으면 다른 후보로 바꾸지 않고 멈춘다.
+    다만 좌표가 꼭 필요하지 않은 호출(`coordinates_required` 가 거짓)은 법정동 코드가 있는 동·시·군·구면 좌표 없이도 돌려준다.
+    후보가 빈 항목(null)을 빼고 읽었거나 다음 쪽이 있는지 알 수 없으면 하나뿐이라고 고르지 않는다 (`more_candidates`).
+
+    Args:
+        coordinates_required: 고른 곳의 좌표로 찾는 호출인지. 법정동 코드만 쓰는 호출(region-trend)은 거짓이다.
 
     Raises:
         RegionAmbiguousError: 같은 이름이 여러 곳일 때 ('신사' → 강남구·은평구·관악구 신사동), 이름이 같은 곳이 첫 쪽에
             하나뿐인데 다음 쪽이 남았고 하나뿐인지 확인할 수 없을 때, 이름이 같은 곳 없이 후보가 여럿일 때, '○가' 로
             나뉜 동의 앞 이름일 때.
-        JibsaError: 고른 동에 좌표가 없으면 REGION_NOT_FOUND.
+        JibsaError: 고른 동에 좌표가 없고 좌표가 필요하면 REGION_NOT_FOUND. 후보가 모두 빈 항목(null)이거나 목록 칸이 null 이면 UPSTREAM_ERROR.
     """
     page = unwrap(
         client.run_request_search_autocomplete_legal_divisions_v1(
@@ -123,14 +146,21 @@ def _find_legal_division(
         hint='이름이 맞는지 확인하세요',
     )
     # 좌표 없는 후보도 센다. 먼저 빼면 웹에는 후보가 둘인데 하나가 좌표 없을 때 남은 하나를 '하나뿐' 으로 골라 버린다
-    items = page.items or []
+    items = autocomplete_items(page, '법정동 자동완성')
+    dropped = page.null_items('items')
     if not items:
+        if dropped:
+            # 빠진 자리가 이 이름일 수 있어 역·단지로 넘어가지 않는다
+            raise null_only_error(query, '법정동 자동완성', dropped)
         return None
     # 자동완성은 한 쪽에 다섯 곳만 줘서 다음 쪽이 있으면 전체 수(totalCount)로 센다 ('송정' 은 첫 쪽 다섯 곳이 모두
     # 송정동이고 totalCount 14, 2026-10-11). totalCount 는 '중앙동1가' 같은 비슷한 이름도 세어 조금 많을 수 있다.
-    # 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 받은 수에 더한다
-    dropped = page.null_items('items')
-    more = has_more(page.total_count, page.has_next_page, len(items) + dropped)
+    # 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 받은 수에 더한다. 다음 쪽이 있는지 알려 주지 않았거나 빈 항목을 뺐으면
+    # 하나뿐이라고 단정하지 않는다
+    received = len(items) + dropped
+    more = more_candidates(page.total_count, page.has_next_page, received, dropped)
+    # 하나뿐이라고 고르지 않고 멈출 때 message 끝에 붙일 까닭 (빈 항목을 뺐거나 다음 쪽이 있는지 모를 때)
+    reason = ambiguity_reason('법정동 자동완성', dropped, has_more(page.total_count, page.has_next_page, received) is None)
     notes: list[str] = [null_items_note('네이버 법정동 자동완성', dropped)] if dropped else []
     # 이름은 끝 단어로 맞춘다. 검색어 전체('수정구 신흥')로 만들면 비교하는 끝 단어('신흥동')와 늘 달라 이름이 안 맞는다
     words = query.split()
@@ -148,7 +178,13 @@ def _find_legal_division(
         ga_base = ga_bases[0]
     else:
         # 이름이 다른 후보 중 첫 곳을 고르면 웹에서 사람이 고르는 것을 임의로 고르는 것이다
-        stop_unless_only(query, [normalize_address(item.legal_division_name) for item in items], more, page.total_count)
+        stop_unless_only(
+            query,
+            [normalize_address(item.legal_division_name) for item in items],
+            more,
+            page.total_count,
+            reason=reason,
+        )
         best = items[0]
         address = normalize_address(best.legal_division_name)
         notes.append(note('참고', f"'{query}': 동 이름으로 {address}{particle(address, '을/를')} 찾았습니다"))
@@ -181,9 +217,10 @@ def _find_legal_division(
                 )
             # 주소 검색 1곳이 고른 동과 같은 곳일 때만 하나뿐이다. 주소 검색은 자동완성(법정동)에 없는 곳도 bcode 를 비워
             # 섞어 준다 ('신흥동' 14곳 중 부천 오정구·인천 제물포구 등 4곳, 2026-11-16 실측). 그 1곳이 다른 곳이면 고른 동과
-            # 합쳐 두 곳인데 하나뿐이라 고르게 된다 (2026-11-16 리뷰). bcode 가 비었으면 같은 곳인지 몰라 확인하지 못한 것이다
+            # 합쳐 두 곳인데 하나뿐이라 고르게 된다 (2026-11-16 리뷰). bcode 가 비었으면 같은 곳인지 몰라 확인하지 못한 것이다.
+            # 고른 동의 코드도 비었으면 '' == '' 가 참이라 같은 곳으로 보게 되어, 코드가 있을 때만 확인한 것으로 본다 (2026-12-10 리뷰)
             elements = others[0].address_elements if others_total == 1 and others else None
-            confirmed = elements is not None and elements.bcode == best.legal_division_number
+            confirmed = elements is not None and bool(best.legal_division_number) and elements.bcode == best.legal_division_number
         if len(same) >= 2:
             raise RegionAmbiguousError(
                 query,
@@ -192,11 +229,13 @@ def _find_legal_division(
             )
         if not confirmed:
             # 검색어가 이미 이름 전체라 위 주소 검색을 건너뛰었거나 주소 검색이 결과를 주지 않아 하나뿐인지 알 수 없다
-            raise RegionAmbiguousError(
+            error = RegionAmbiguousError(
                 query,
                 [normalize_address(item.legal_division_name) for item in items[:MAX_CANDIDATE_NOTES]],
                 candidate_count(len(items), page.total_count, more),
             )
+            error.message += reason
+            raise error
     if ga_base is not None and is_dong_code(best.legal_division_number):
         # 주소 검색이 못 찾은 '○가' 동의 앞 이름('부민')은 자동완성이 1가·2가·3가를 모두 주는데 첫 동을 고르면 다른 동이
         # 빠진다 (2026-10-30 실측: 부민 → 부산 서구 부민동1가·2가·3가). `_find_address` 처럼 '○가' 동이 여럿이면 멈춘다.
@@ -211,11 +250,13 @@ def _find_legal_division(
         )
     # 단위는 GUN·EUP 만 온다. 서울·경기도 같은 시·도는 그 안의 구(GUN)로 오고, 리는 자동완성에 나오지 않는다
     # (검색어 16개, 2026-10-09 확인). 그래서 EUP 가 아니면 시·군·구로 본다.
-    if radius_km is not None and best.legal_division_level_type not in (None, 'EUP'):
+    if radius_km is not None and (is_district_level(best) or is_province_code(best.legal_division_number)):
         notes.append(_wide_region_note(
             query, best.legal_division_number, normalize_address(best.legal_division_name), radius_km,
         ))
-    if best.coordinates is None:
+    # 빈 글자 코드는 모름이다 (`_find_address` 의 bcode 와 같다)
+    code = best.legal_division_number or None
+    if best.coordinates is None and _coordinates_needed(coordinates_required, code):
         # 후보를 다른 곳으로 바꾸지 않는다 (웹에서 사람이 고르는 것을 임의로 고르는 것이라). `_find_complex` 와 같다
         address = normalize_address(best.legal_division_name)
         raise JibsaError(
@@ -223,14 +264,14 @@ def _find_legal_division(
             message=f"{quoted(query, '은/는')} {address}{particle(address, '을/를')} 찾았지만 네이버가 좌표를 주지 않아 위치로 쓸 수 없습니다",
             hint='번지·도로명 주소로 다시 검색하거나 --lat/--lng 로 찾으세요',
         )
-    lat, lng = _lat_lng(best.coordinates)
+    lat, lng = _optional_lat_lng(best.coordinates)
     region = NaverRegion(
         name=_last_word(best.legal_division_name),
         # 자동완성은 '서울시 강남구 역삼동'·'세종시 세종시 반곡동' 처럼 줘 매물 주소처럼 정식 이름으로 바꾼다 (2026-10-11)
         address=normalize_address(best.legal_division_name),
         lat=lat,
         lng=lng,
-        legal_division_code=best.legal_division_number,
+        legal_division_code=code,
     )
     return region, notes
 
@@ -250,7 +291,7 @@ def _find_subway_station(
 
     Raises:
         RegionAmbiguousError: 이름이 같은 역이 여럿이거나 남은 쪽에 더 있을 수 있을 때, 이름이 같은 역 없이 후보가 여럿일 때.
-        JibsaError: 고른 역에 좌표가 없으면 REGION_NOT_FOUND.
+        JibsaError: 고른 역에 좌표가 없으면 REGION_NOT_FOUND. 후보가 모두 빈 항목(null)이거나 목록 칸이 null 이면 UPSTREAM_ERROR.
     """
     def fetch(number: int) -> NaverAutocompletePageModel[NaverAutocompleteSubwayStationModel]:
         return unwrap(
@@ -262,20 +303,25 @@ def _find_subway_station(
         )
 
     page = fetch(0)
-    items = page.items or []
-    if not items:
-        return None
+    items = autocomplete_items(page, '역 자동완성')
     # 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 다음 쪽이 남았는지 셀 때 받은 수에 더한다
     dropped = page.null_items('items')
+    if not items:
+        if dropped:
+            # 빠진 자리가 이 이름일 수 있어 단지로 넘어가지 않는다
+            raise null_only_error(query, '역 자동완성', dropped)
+        return None
     names = (query, f'{query}역')
     named = next((item for item in items if item.station_name in names), None)
     if named is None:
+        received = len(items) + dropped
         stop_unless_only(
             query,
             [_station_label(item) for item in items],
-            has_more(page.total_count, page.has_next_page, len(items) + dropped),
+            more_candidates(page.total_count, page.has_next_page, received, dropped),
             page.total_count,
             hint=f"후보의 역 이름 그대로 다시 검색하세요 (예: '{items[0].station_name}')",
+            reason=ambiguity_reason('역 자동완성', dropped, has_more(page.total_count, page.has_next_page, received) is None),
         )
         best = items[0]
         notes = [note('참고', f"'{query}': 역 이름으로 {_station_label(best)}{particle(best.station_name, '을/를')} 찾았습니다")]
@@ -283,9 +329,9 @@ def _find_subway_station(
         best = named
         notes = []
         name = named.station_name
-        collected, incomplete, dropped = collect_matching(fetch, page, lambda item: item.station_name == name)
+        collected, more, dropped = collect_matching(fetch, page, lambda item: item.station_name == name, '역 자동완성')
         same = [item for item in collected if item.station_name == name]
-        if len(same) >= 2 or incomplete:
+        if len(same) >= 2 or more is not False or dropped:
             # 같은 이름 역 후보 글
             candidates: list[str] = []
             for candidate_station in same[:MAX_CANDIDATE_NOTES]:
@@ -295,14 +341,14 @@ def _find_subway_station(
                     # 받은 좌표를 그대로 쓴다. ':g' 는 유효숫자 6자리라 경도가 소수 셋째 자리(최대 약 44m 오차)로 잘린다
                     station_lat, station_lng = _lat_lng(candidate_station.coordinates)
                     candidates.append(f'{_station_label(candidate_station)} --lat {station_lat} --lng {station_lng}')
-            raise RegionAmbiguousError(
+            error = RegionAmbiguousError(
                 query,
                 candidates,
-                None if incomplete else len(same),
+                None if more is not False or dropped else len(same),
                 hint='역 이름만으로는 고를 수 없어 후보에 붙은 --lat/--lng 로 다시 검색하세요',
             )
-    if dropped:
-        notes.append(null_items_note('네이버 역 자동완성', dropped))
+            error.message += ambiguity_reason('역 자동완성', dropped, more is None)
+            raise error
     if best.coordinates is None:
         # 후보를 다른 곳으로 바꾸지 않는다 (웹에서 사람이 고르는 것을 임의로 고르는 것이라). `_find_complex` 와 같다
         raise JibsaError(
@@ -323,18 +369,24 @@ def _find_complex(
     client: NaverClient,
     query: str,
     listing_search: bool,
+    coordinates_required: bool = True,
 ) -> tuple[NaverRegion, list[str]] | None:
     """단지 이름 자동완성으로 단지를 찾아 그 좌표를 위치로 쓴다 (`pick_complex`).
 
     Args:
         listing_search: `search listings` 에서 부르는지. 그때만 단지 안 매물을 단지 번호(`--complex`)로 찾으라고 알린다.
+        coordinates_required: 단지 좌표로 찾는 호출인지. 법정동 코드만 쓰는 호출(region-trend)은 거짓이라, 단지에 좌표가
+            없어도 법정동 코드가 있으면 돌려준다.
 
     Raises:
         RegionAmbiguousError: 단지를 하나로 정할 수 없을 때.
-        JibsaError: 정한 단지에 좌표가 없으면 REGION_NOT_FOUND (단지는 찾았지만 위치로 쓸 수 없다).
+        JibsaError: 정한 단지에 좌표가 없고 좌표가 필요하면 REGION_NOT_FOUND (단지는 찾았지만 위치로 쓸 수 없다).
+            후보가 모두 빈 항목(null)이거나 목록 칸이 null 이면 UPSTREAM_ERROR.
     """
     found, total, has_next_page, dropped = search_complexes(client, query)
     if not found:
+        if dropped:
+            raise null_only_error(query, '단지 자동완성', dropped)
         return None
 
     def ambiguous_hint(item: NaverAutocompleteComplexModel) -> str:
@@ -350,7 +402,9 @@ def _find_complex(
         )
 
     best, notes = pick_complex(query, found, total, has_next_page, hint=ambiguous_hint, dropped=dropped)
-    if best.coordinates is None:
+    # 빈 글자 코드는 모름이다 (`_find_address` 의 bcode 와 같다)
+    code = best.legal_division_number or None
+    if best.coordinates is None and _coordinates_needed(coordinates_required, code):
         # 단지는 찾았으니 '지역을 찾지 못했습니다' 와 단지 이름으로 다시 검색하라는 힌트(같은 에러가 되풀이된다)를 주지 않는다
         listings = (
             f'단지 안 매물은 단지 번호로 찾고 (jibsa naver search listings --complex {best.complex_number}), '
@@ -360,19 +414,23 @@ def _find_complex(
             message=f"{quoted(query, '은/는')} {complex_label(best)} 단지로 찾았지만 네이버가 좌표를 주지 않아 위치로 쓸 수 없습니다",
             hint=f'{listings}둘레는 jibsa naver complex {best.complex_number} 의 address(번지 주소)로 다시 검색하거나 --lat/--lng 로 찾으세요',
         )
-    lat, lng = _lat_lng(best.coordinates)
+    lat, lng = _optional_lat_lng(best.coordinates)
     region = NaverRegion(
         name=best.complex_name,
         address=normalize_address(best.legal_division_name),
         lat=lat,
         lng=lng,
-        legal_division_code=best.legal_division_number,
+        legal_division_code=code,
     )
     return region, notes
 
 
 def _search_address(client: NaverClient, query: str) -> tuple[list[NaverAddressModel], int]:
-    """사이트 검색창의 주소 검색 결과(좌표 있는 것)와 전체 수."""
+    """사이트 검색창의 주소 검색 결과(좌표 있는 것)와 전체 수.
+
+    Raises:
+        JibsaError: 묶음은 왔는데 목록이나 전체 수가 비어 있으면 UPSTREAM_ERROR (못 찾은 것이 아니라 받지 못한 것).
+    """
     result = unwrap(
         client.run_request_maps_search_address_v1(NaverMapsSearchAddressV1RequestParameterModel(query=query)),
         '주소 검색',
@@ -381,6 +439,13 @@ def _search_address(client: NaverClient, query: str) -> tuple[list[NaverAddressM
     block = result.road_address if result.type == 'road-address' else result.jibun_address
     if block is None:
         return [], 0
+    if block.items is None or block.total_count is None:
+        # 찾으면 묶음에 전체 수와 목록이 함께 오고 못 찾으면 묶음 자체가 null 이다. 묶음만 있고 비었으면 받지 못한 것이다
+        raise JibsaError(
+            code='UPSTREAM_ERROR',
+            message='네이버 주소 검색 응답에 목록이 없습니다',
+            hint=f'잠시 뒤 다시 시도하세요. 계속되면 응답 형식이 바뀐 것이라 {UPDATE_MAYBE_NEEDED}',
+        )
     items = [item for item in block.items if item.x is not None and item.y is not None]
     # 목록은 앞 10곳만 와서(중앙동 37곳) 개수는 totalCount 로 센다. 좌표 없는 항목은 실제로 오지 않아
     # (검색어 24개, 2026-10-09 확인) 걸러진 항목 때문에 totalCount 가 부풀 일은 없다.
@@ -433,6 +498,7 @@ def _check_ga_dongs(
 
     Raises:
         RegionAmbiguousError: '○가' 동이 둘 이상이거나, 한 곳뿐인데 자동완성 다음 쪽이 남았을 때 (candidate_count null).
+            둘 이상이어도 다음 쪽이 남았으면 candidate_count 는 null 이다.
     """
     pattern = re.compile(rf'{re.escape(base)}(\d+)가')
     found_address = normalize_address(address) or ''
@@ -456,14 +522,15 @@ def _check_ga_dongs(
         )
         if notes is not None and page.null_items('items'):
             notes.append(null_items_note('네이버 법정동 자동완성', page.null_items('items')))
-    page_items = page.items or []
+    page_items = autocomplete_items(page, '법정동 자동완성')
     for item in page_items:
         add(item.legal_division_number, normalize_address(item.legal_division_name))
     if found_address:
         add(code, found_address)
-    # 다음 쪽이 남았는지는 다른 자동완성 판정과 같게 본다 (hasNextPage 가 비어도 totalCount 가 받은 수보다 크면 남았다).
-    # 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 받은 수에 더한다
-    more = has_more(page.total_count, page.has_next_page, len(page_items) + page.null_items('items'))
+    # 다음 쪽이 남았는지는 다른 자동완성 판정과 같게 본다 (hasNextPage 가 비어도 totalCount 가 받은 수보다 크면 남았다.
+    # 둘 다 비어 모르거나 빈 항목을 뺐으면 남았다고 본다). 빈 항목(null)이라 뺀 자리도 서버가 센 자리라 받은 수에 더한다
+    page_dropped = page.null_items('items')
+    more = more_candidates(page.total_count, page.has_next_page, len(page_items) + page_dropped, page_dropped)
     if more:
         for sub in sub_regions(client, 'EUP', code[:5] + '00000'):
             add(sub.legal_division_number, f'{parent} {_last_word(sub.legal_division_name or "")}'.strip())
@@ -480,7 +547,7 @@ def _check_ga_dongs(
         # 하위 지역 목록은 찾은 동의 시·구만 덮어, 자동완성 다음 쪽에 다른 시·구의 '○가' 동이 있으면 빠진다. 하나뿐인지
         # 알 수 없어 고르지 않는다 (2026-11-17 리뷰. 이름이 맞는 동이 첫 쪽에 하나뿐인데 다음 쪽이 남았을 때와 같다)
         example = ' '.join([*query.split()[:-1], entries[0][2]]) if entries else None
-        raise RegionAmbiguousError(
+        error = RegionAmbiguousError(
             query,
             [entry[3] for entry in entries],
             None,
@@ -490,14 +557,21 @@ def _check_ga_dongs(
                 + '동 이름 전체로 다시 검색하세요'
             ),
         )
+        # 빈 항목·다음 쪽 모름 때문에 남았다고 본 것이면 다른 이름 해석처럼 message 끝에 까닭을 붙인다
+        error.message += ambiguity_reason(
+            '법정동 자동완성', page_dropped,
+            has_more(page.total_count, page.has_next_page, len(page_items) + page_dropped) is None,
+        )
+        raise error
     # 시·구는 받은 순서를 지키고 그 안에서 '○가' 번호 순이다
     parents = list(dict.fromkeys(entry[0] for entry in entries))
     entries.sort(key=lambda entry: (parents.index(entry[0]), entry[1]))
     example = ' '.join([*query.split()[:-1], entries[0][2]])
+    # 다음 쪽이 남았으면 하위 지역 목록이 덮지 않는 다른 시·구의 '○가' 동이 더 있을 수 있어 수는 모른다
     raise RegionAmbiguousError(
         query,
         [entry[3] for entry in entries],
-        len(entries),
+        None if more else len(entries),
         hint=f"'{example}' 처럼 동 하나를 골라 다시 검색하세요",
     )
 
@@ -592,6 +666,7 @@ def resolve_search_region(
     # 리뷰 오탐 (2026-11-17): 호출부마다 달라야 할 인자(체크리스트 design-2)가 아니라 꺼진 상태가 정상인 기능 스위치다.
     # `--complex` 는 `search listings` 옵션이라 거기서만 켜고, search complexes·search redevelopments·region-trend 는 False 가 맞다
     listing_search: bool = False,
+    coordinates_required: bool = True,
 ) -> tuple[NaverRegion, str, list[str]]:
     """`naver search listings` 등의 검색어를 검색 위치와 그 종류로 바꾼다.
 
@@ -609,10 +684,13 @@ def resolve_search_region(
     Args:
         listing_search: `search listings` 에서 부르는지. 단지 이름 후보가 여럿이거나 좌표가 없을 때 단지 안 매물을 단지
             번호(`--complex`)로 찾으라는 힌트를 이때만 붙인다 (다른 명령에는 다음 할 일이 아니다).
+        coordinates_required: 찾은 곳의 좌표로 찾는 호출인지. 법정동 코드만 쓰는 호출(region-trend)은 거짓이라, 법정동 코드가
+            있는 동·단지 후보는 좌표가 없어도 돌려준다 (그때 `NaverRegion` 의 lat·lng 가 None). 법정동 코드가 없거나 리 코드면
+            좌표로 법정동을 찾으니 그때는 좌표가 없는 후보를 REGION_NOT_FOUND 로 멈춘다.
 
     Returns:
         tuple[NaverRegion, str, list[str]]: 위치, 종류('주소', '동', '역', '단지', '지역'), 안내.
-            '동' 이면 법정동 코드가 있어 동 전체를 검색할 수 있다.
+            '동' 이면 법정동 코드가 있어 동 전체를 검색할 수 있다. `coordinates_required` 가 거짓일 때만 위치의 lat·lng 가 None 일 수 있다.
 
     Raises:
         RegionAmbiguousError: 같은 이름의 동·주소·역·단지가 여러 곳이거나, 이름이 맞는 동·역 없이 후보가 여럿이거나,
@@ -620,14 +698,16 @@ def resolve_search_region(
             '○가' 로 나뉜 동(성수동1가·성수동2가)의 앞 이름일 때.
         RegionNotFoundError: 넷 다 결과가 없을 때.
         JibsaError: 동·역·단지 이름으로 정한 곳에 좌표가 없으면 REGION_NOT_FOUND (그곳을 찾았다고 알린다). 검색어가
-            공백뿐이면 요청 없이 INVALID_ARGUMENT.
+            공백뿐이면 요청 없이 INVALID_ARGUMENT. 자동완성 목록 칸이 null 이면 UPSTREAM_ERROR (`autocomplete_items`).
     """
     def legal_division(client: NaverClient, query: str, radius_km: float | None) -> tuple[NaverRegion, str, list[str]] | None:
-        found = _find_legal_division(client, query, radius_km)
+        found = _find_legal_division(client, query, radius_km, coordinates_required)
         if found is None:
             return None
         region, notes = found
         code = region.legal_division_code
+        # 리뷰 오탐 (2026-12-10): 법정동 코드가 빈 글자로 온 동(코드 None)은 여기서 '동' 이 아니라 '지역' 이라 (주소 검색 `_find_address` 도
+        # `is_dong_code` 일 때만 '동'), docstring 의 "'동' 이면 법정동 코드가 있다" 는 맞다. 그런 후보는 검색 명령에서 반경 검색이 된다
         if code is None or not is_dong_code(code):
             return region, '지역', notes
         return region, '동', notes
@@ -637,7 +717,7 @@ def resolve_search_region(
         return None if found is None else (found[0], '역', found[1])
 
     def complex_(client: NaverClient, query: str, radius_km: float | None) -> tuple[NaverRegion, str, list[str]] | None:
-        found = _find_complex(client, query, listing_search)
+        found = _find_complex(client, query, listing_search, coordinates_required)
         return None if found is None else (found[0], '단지', found[1])
 
     # 웹 검색창은 앞뒤 공백을 떼고 보낸다 (번들 검색창 `e.trim()`). 떼지 않으면 '파크리오 ' 가 이름이 정확히 같은 단지를

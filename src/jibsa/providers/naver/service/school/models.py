@@ -10,7 +10,7 @@ from pydantic import (
 
 from jibsa.core.numbers import AmountRange
 from jibsa.core.result import (
-    Page,
+    OptionalPage,
     Result,
 )
 from jibsa.providers.naver.service.common.constants import (
@@ -144,8 +144,8 @@ class NaverSchoolComplex(BaseModel):
         Field(description='단지 번호 (naver complex / school --complex / real-price 에 넘긴다)')
     ]
     name: Annotated[
-        str,
-        Field(description='단지명')
+        str | None,
+        Field(description='단지명. 네이버가 주지 않으면 null')
     ]
     complex_type: Annotated[
         str | None,
@@ -164,8 +164,8 @@ class NaverSchoolComplex(BaseModel):
         Field(description='사용승인일 (YYYY-MM-DD)')
     ] = None
     listing_counts: Annotated[
-        dict[str, int] | None,
-        Field(description='거래 유형별 매물 수. 서버가 매물 수를 주지 않으면 null (모름)')
+        dict[str, int | None] | None,
+        Field(description='거래 유형별 매물 수. 네이버가 매물 수를 주지 않으면 null, 한 거래의 수만 주지 않으면 그 키 값이 null')
     ] = None
     asking_ranges: Annotated[
         dict[str, AmountRange] | None,
@@ -177,14 +177,16 @@ class NaverSchoolComplex(BaseModel):
     ] = None
 
 
-class NaverSchoolComplexesResult(Page[NaverSchoolComplex]):
+class NaverSchoolComplexesResult(OptionalPage[NaverSchoolComplex]):
     """학교에 배정되는 단지 목록.
 
     `total` 은 학교에 배정되는 전체 단지 수 (서버 집계, limit 적용 전)이고 네이버가 주지 않으면 null (모름)이다.
     `has_more` 는 네이버 목록에 아직 받지 않은 단지가 남았는지다. 네이버가 다음 쪽이 있는지 주지 않으면 첫 쪽 총수와 받은 수로 정하고,
     총수도 모르고 받은 것이 limit 안이면 null (모름)이다. `items` 는 선택한 정렬 순서의 단지다 (거리순은 학교에서 가까운 순).
+    배정 단지 목록을 받지 못하면(첫 쪽 조회 실패) `items` 가 null 이고 `has_more` 도 null 이며 `notes` 에 `[실패]` 가 있다.
+    둘째 쪽부터 받지 못하면 받은 단지까지 내고 `notes` 에 `[실패]` 가 있다.
 
-    `notes`: 일부만 보여 준다는 안내
+    `notes`: 일부만 보여 준다는 안내, 받지 못했다는 `[실패]` 안내
     """
 
     model_config = ConfigDict(

@@ -55,9 +55,9 @@ class NaverArticleCountWeeklyInfoModel(NaverBaseResponseModel):
         Field(description='기간 첫 주 대비 최근 주 증감률 (%)', alias='countChangeRate')
     ] = None
     weekly_counts: Annotated[
-        list[NaverWeeklyPointModel],
-        Field(description='주별 값', alias='weeklyCounts')
-    ] = []
+        list[NaverWeeklyPointModel] | None,
+        Field(description='주별 값. 주지 않으면 null (모름)', alias='weeklyCounts')
+    ] = None
 
 
 class NaverRealTradeCountWeeklyModel(NaverBaseResponseModel):
@@ -72,9 +72,9 @@ class NaverRealTradeCountWeeklyModel(NaverBaseResponseModel):
         Field(description='최근 주 거래 건수', alias='latestWeeklyTradeCount')
     ] = None
     weekly_counts: Annotated[
-        list[NaverWeeklyPointModel],
-        Field(description='주별 값', alias='weeklyCounts')
-    ] = []
+        list[NaverWeeklyPointModel] | None,
+        Field(description='주별 값. 주지 않으면 null (모름)', alias='weeklyCounts')
+    ] = None
 
 
 class NaverLegalDivisionArticleCountWeeklyInfoV1ResponseModel(NaverResponseModel[NaverArticleCountWeeklyInfoModel]):

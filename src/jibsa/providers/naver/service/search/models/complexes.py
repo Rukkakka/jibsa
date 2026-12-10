@@ -26,11 +26,11 @@ class NaverAreaComplex(BaseModel):
 
     complex_id: Annotated[
         int,
-        Field(description='단지 번호 (naver complex / items / real-price 에 넘긴다)')
+        Field(description='단지 번호 (naver complex / search listings --complex / real-price 에 넘긴다)')
     ]
     name: Annotated[
-        str,
-        Field(description='단지명')
+        str | None,
+        Field(description='단지명. 네이버가 주지 않으면 null')
     ]
     complex_type: Annotated[
         str | None,
@@ -57,8 +57,8 @@ class NaverAreaComplex(BaseModel):
         Field(description='검색 중심(동·시·군·구면 그 지역 중심)에서의 거리 (km)')
     ] = None
     listing_counts: Annotated[
-        dict[str, int] | None,
-        Field(description='거래 유형별 매물 수. 서버가 매물 수를 주지 않으면 null (모름)')
+        dict[str, int | None] | None,
+        Field(description='거래 유형별 매물 수. 네이버가 매물 수를 주지 않으면 null, 한 거래의 수만 주지 않으면 그 키 값이 null')
     ] = None
     asking_ranges: Annotated[
         dict[str, AmountRange] | None,

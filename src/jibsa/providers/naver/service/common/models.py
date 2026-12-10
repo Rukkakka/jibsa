@@ -41,7 +41,7 @@ class NaverAssignedSchool(BaseModel):
     ]
     assignment: Annotated[
         str | None,
-        Field(description='배정 방식 (배정, 선택. 모르는 코드면 알 수 없는 값 (코드), 없으면 null)')
+        Field(description='배정 방식 (자동 배정, 선택. 모르는 코드면 알 수 없는 값 (코드), 없으면 null)')
     ] = None
     operation_type: Annotated[
         str | None,
@@ -188,10 +188,22 @@ class PageScan(BaseModel):
         bool,
         Field(description='서버가 다음 쪽이 있다고 했는데 그 쪽이 준 항목이 모두 이미 받은 것이거나 쪽이 비어 멈췄는지')
     ] = False
+    cursor_missing: Annotated[
+        bool,
+        Field(description='서버가 다음 쪽이 있다면서 이어 받을 위치(lastInfo)를 주지 않아 멈췄는지. 켜지면 `stalled` 도 켜진다')
+    ] = False
     total: Annotated[
-        int,
-        Field(description='서버 집계 (마지막 페이지의 totalCount)')
-    ] = 0
+        int | None,
+        Field(description='서버 집계 (totalCount). 받은 쪽 중 하나라도 주지 않았으면 None (모름)이고, 그래도 첫 쪽부터 끝까지 받았고 빈 항목을 빼지 않았으면 받은 수. `fetch` 가 None 을 줘 받을 쪽이 없었으면 0')
+    ] = None
+    total_missing: Annotated[
+        bool,
+        Field(description='받은 쪽 중 totalCount 를 주지 않은 쪽이 있었는지. 있으면 `pagination_notes` 가 전체 수를 모른다고(끝까지 받았으면 받은 수라고) 알린다')
+    ] = False
+    unpaged: Annotated[
+        bool,
+        Field(description='마지막으로 받은 쪽이 hasNextPage 를 주지 않았는지 (다음 쪽이 있는지 모름)')
+    ] = False
     seen: Annotated[
         set[Any],
         Field(description='이미 받은 항목 번호. 준 항목이 모두 이미 받은 번호면 커서가 멈춘 것으로 본다')
@@ -199,27 +211,28 @@ class PageScan(BaseModel):
     cursor: Annotated[
         tuple[str | None, Any] | None,
         Field(description=(
-            '마지막으로 훑은 목록에서 다음 페이지를 받을 (seed, lastInfo). 다음 페이지가 없거나 커서가 멈췄으면 None. '
+            '마지막으로 훑은 목록에서 다음 페이지를 받을 (seed, lastInfo). 다음 페이지가 없거나 커서가 멈췄거나 이어 받을 위치(lastInfo)가 없으면 None. '
             '이어 받기(--next)에 쓴다'
         ))
     ] = None
 
     def stopped_short(self, *, resumed: bool) -> bool:
-        """네이버가 다음 쪽이 있다면서 새 항목을 주지 않아 멈췄고(`stalled`) 받지 못한 항목이 남았는지.
+        """네이버가 다음 쪽이 있다면서 새 항목이나 이어 받을 위치(lastInfo)를 주지 않아 멈췄고(`stalled`) 받지 못한 항목이 남았는지.
 
         이어 받은 결과(`resumed`)의 `total` 은 앞 결과까지 센 수라 견주지 않고, 멈췄으면 남았다고 본다. 이어 받기가 아니면
         받은 수가 서버가 센 수에 닿았을 때 다 받은 것이다 (2026-11-24 리뷰: 30건 중 30건에 '일부만 받았다').
         `pagination_notes` 의 `stalled` 와 결과의 `has_more` 가 이 하나를 같이 쓴다.
         """
-        return self.stalled and (resumed or self.total > self.received)
+        return self.stalled and (resumed or self.total is None or self.total > self.received)
 
     @property
     def exhausted(self) -> bool:
         """서버가 다음 쪽이 없다고 해 끝까지 받았는지. `fetch` 가 None 을 줘 `cursor` 가 None 이 된 경우도 포함한다.
 
-        마지막 쪽이 마침 `limit` 에 닿은 것을 '더 있다' 로 보지 않게 한다.
+        마지막 쪽이 마침 `limit` 에 닿은 것을 '더 있다' 로 보지 않게 한다. 마지막 쪽이 `hasNextPage` 를 주지 않았으면(`unpaged`)
+        끝인지 몰라 끝까지 받았다고 보지 않는다.
         """
-        return self.cursor is None and not self.stalled
+        return self.cursor is None and not self.stalled and not self.unpaged
 
 
 class NaverTradeConditions(RequestModel):

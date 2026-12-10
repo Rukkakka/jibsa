@@ -5,10 +5,6 @@ from jibsa.core.dates import keep_unread_dates
 from jibsa.core.listing import Listing
 from jibsa.core.notes import note
 from jibsa.providers.naver.api.client import NaverClient
-from jibsa.providers.naver.api.models.request.common import (
-    NaverComplexV1RequestParameterModel,
-    NaverComplexVillaV1RequestParameterModel,
-)
 from jibsa.providers.naver.api.models.request.listing.complex import (
     NaverComplexArticleListV1RequestPayloadModel,
     NaverComplexVillaArticleListV1RequestPayloadModel,
@@ -42,8 +38,8 @@ from jibsa.providers.naver.service.common.pyeong import (
     resolve_dong_numbers,
 )
 from jibsa.providers.naver.service.common.response import (
+    confirm_complex,
     unwrap,
-    villa_by_complex_response,
     villa_fallback_found,
 )
 from jibsa.providers.naver.service.listing.constants import (
@@ -106,13 +102,10 @@ def list_complex_articles(
         # 경우라 따로 알리지 않는다
         if last_info is not None and not isinstance(last_info, list):
             return None
-        # lastInfo 가 비었으면 첫 쪽으로 본다. 리뷰 오탐 (2026-10-19, 근거 고침 2026-11-20·2026-11-25): 첫 쪽 요청은 jibsa 가 `last_info=[]` 로
-        # 보내므로, 서버가 다음 커서로 [] 를 줬다면 다음 요청은 서버에게도 첫 쪽 요청과 같다. 같은 쪽이 다시 오면 새 매물 번호가 없고,
-        # `scan_pages` 는 다음 쪽이 있다는데 새 번호가 없고 번호를 모르는 항목·빈 항목도 없으면 `stalled` 로 멈춰 `[일부]`·`has_more: true` 로
-        # 알린다 (다음 쪽이 있다는 빈 쪽도 같다. 마지막 쪽이 비면 정상 종료). 번호를 모르는 항목·빈 항목이 섞이면 세고 넘어가 요청 상한에서
-        # 멈춘다. 그래서 어떤 응답에서도 끝없이 돌거나 중복이
-        # 나오지 않고, 드는 것은 빌라 목록 요청 한 번 정도다. 2026-10-19 실측은 덧붙임이다 (헬리오시티 단지 번호로 랭킹순 4쪽·최신순
-        # 월세 4쪽 모두 값이 든 리스트)
+        # lastInfo 가 비었으면 첫 쪽으로 본다. 리뷰 오탐 (2026-10-19, 근거 고침 2026-11-20·2026-11-25·2026-12-10): 서버가 다음 쪽이 있다면서
+        # lastInfo 를 None·[] 로 주면 `scan_pages` 가 그 쪽의 매물을 센 뒤 다음 요청 없이 `stalled`·`cursor_missing` 으로 멈추고 커서도 None 이라
+        # (`[일부]`·`has_more: true`, 이어 받기 `next` 없음), 빈 lastInfo 로 여기 오는 것은 jibsa 가 보내는 첫 쪽 요청뿐이다. 그래서 첫 쪽을
+        # 다시 받거나 끝없이 돌지 않는다. 2026-10-19 실측은 덧붙임이다 (헬리오시티 단지 번호로 랭킹순 4쪽·최신순 월세 4쪽 모두 값이 든 리스트)
         first = not last_info
         payload = NaverComplexArticleListV1RequestPayloadModel(
             complex_number=complex_number,
@@ -127,8 +120,9 @@ def list_complex_articles(
         )
         if not villa:
             page = unwrap(client.run_request_complex_article_list_v1(payload), '단지 매물')
-            # 빈 항목(null)만 온 쪽도 서버는 매물이 든 쪽으로 센다 (비었다고 보고 빌라 목록을 다시 묻지 않는다)
-            if villa is False or not first or page.items or page.null_items('items'):
+            # 빈 항목(null)만 온 쪽도 서버는 매물이 든 쪽으로 센다 (비었다고 보고 빌라 목록을 다시 묻지 않는다). 목록 칸이 null 인
+            # 쪽은 빈 쪽이 아니라 받지 못한 쪽이라 그대로 넘겨 `scan_pages` 가 에러로 낸다 (빌라로 다시 물어 0건을 내지 않게)
+            if villa is False or not first or page.items is None or page.items or page.null_items('items'):
                 return page
             if pyeong_numbers:
                 # 평형 번호가 틀려도 0건이 온다. 평형 번호를 확인하면서 단지 종류를 정해, 아파트면 빌라 목록을 묻지 않는다.
@@ -148,7 +142,7 @@ def list_complex_articles(
             villa = True
         return unwrap(response, '단지 매물')
 
-    scan_pages(scan, fetch, listing_keeper(listings, None, held=held), page_size=COMPLEX_PAGE_SIZE)
+    scan_pages(scan, fetch, listing_keeper(listings, None, held=held), page_size=COMPLEX_PAGE_SIZE, what='네이버 단지 매물')
     total, inspected, truncated = scan.total, scan.received, scan.truncated
     if pyeong_numbers and not inspected and known_at_start:
         # 단지 종류를 알아 빌라로 다시 묻지 않았어도, 0건이면 평형 번호가 틀린 것인지 확인한다. 모르고 시작했으면
@@ -157,9 +151,8 @@ def list_complex_articles(
     elif not inspected and not known_at_start and not pyeong_numbers:
         # 아파트 단지 정보를 먼저 묻고, 빈 결과면 빌라 단지 정보를 묻는다. 단지 매물 목록은 아파트·빌라 모두 없는 단지 번호에도
         # 빈 성공 응답을 줘서, 매물이 없는 단지와 구분되지 않는다 (2026-10-23 실측: 빌라 목록이 99999999 와 아파트 단지
-        # 헬리오시티 111515 에 똑같이 `totalCount: 0`).
-        if villa_by_complex_response(client.run_request_complex_v1(NaverComplexV1RequestParameterModel(complex_number=complex_number))):
-            unwrap(client.run_request_complex_villa_v1(NaverComplexVillaV1RequestParameterModel(complex_number=complex_number)), '단지')
+        # 헬리오시티 111515 에 똑같이 `totalCount: 0`). 아파트 단지 정보가 실패 응답이면 '빌라 아님' 으로 지나가지 않고 에러다
+        confirm_complex(client, complex_number)
 
     notes: list[str] = []
     if truncated:
@@ -176,10 +169,12 @@ def list_complex_articles(
     # 단지 하나라 지역 대신 단지 매물의 조건만 좁히라고 한다 (직방·다방 단지 매물과 같다)
     stalled = scan.stopped_short(resumed=False)
     # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
-    has_more = has_more_results(total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted)
+    has_more = has_more_results(
+        total, limit, inspected, truncated=truncated, stalled=stalled, exhausted=scan.exhausted, unpaged=scan.unpaged,
+    )
     notes += pagination_notes(
         total, len(result), limit, inspected, truncated=truncated, null_items=scan.null_items,
-        stalled=stalled, exhausted=scan.exhausted, has_more=has_more,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, total_missing=scan.total_missing, cursor_missing=scan.cursor_missing,
         narrow='거래 유형·평형·동·가격 조건',
     )
     notes += scan_null_items_notes(scan, '네이버 단지 매물')

@@ -22,7 +22,8 @@ WIDE_REGION_NOTE_MARK: str = '단위의 넓은 지역이라'
 ADDRESS_LOT_ITEM_LEVEL: int = 12
 
 
-REGION_LEVEL_LABELS: dict[str, str] = {'SI': '시·도', 'GUN': '시·군·구', 'EUP': '읍·면·동'}
+# 세종 하위 지역 목록은 읍·면 아래 리(LI)도 준다 (갈산리 3611033024, 2026-12-09)
+REGION_LEVEL_LABELS: dict[str, str] = {'SI': '시·도', 'GUN': '시·군·구', 'EUP': '읍·면·동', 'LI': '리'}
 
 
 # 합쳐진 시·도의 옛 이름. 시·도 목록에 광주광역시·전라남도 없이 전남광주통합특별시(네이버 이름 '전남광주시') 하나만

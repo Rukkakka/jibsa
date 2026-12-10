@@ -102,7 +102,7 @@ def _reconstruction(client: NaverClient, complex_number: int, notes: list[str]) 
         planned_floor_area_ratio_percent=result.building_area_to_land_ratio,
         # 날짜가 없는 단계(없음·빈 글자·'-')는 아직 거치지 않은 단계라 뺀다. 날짜가 있는데 읽지 못하면(연월만 등) 단계는 남기고
         # date 는 모름(null)이다 (current_step_date 와 같다, 2026-11-24 리뷰)
-        steps=[
+        steps=None if result.business_steps is None else [
             NaverReconstructionStep(step=label(step.step_type), date=read_date(step.implementation_date, '재건축 단계 날짜'))
             for step in result.business_steps
             if step.step_type and normalize_date(step.implementation_date) is not None
@@ -114,7 +114,7 @@ def _pyeong_groups(client: NaverClient, complex_number: int, notes: list[str]) -
     """평형 묶음 (1회 호출). 네이버가 묶음을 주지 않으면(빈 목록이거나 성공인데 `result` 가 null) [], 조회가 실패하면 모름(None).
 
     `real-price --group` 의 `_find_pyeong_group` 도 성공인데 `result` 가 null 인 응답을 빈 목록과 같게 읽는다. 묶음의 평형 목록을 주지 않으면
-    (`pyeongTypes` null) 그 묶음만 `pyeong_ids` 가 모름(None)이다. 조회가 실패하면 `notes` 에 `[실패]` 안내를 붙인다.
+    (`pyeongTypes` null·빈 목록) 그 묶음만 `pyeong_ids` 가 모름(None)이다. 조회가 실패하면 `notes` 에 `[실패]` 안내를 붙인다.
     """
     groups = result_or_empty(lambda: client.run_request_complex_pyeong_groups_v1(
         NaverComplexPyeongGroupsV1RequestParameterModel(complex_number=complex_number)
@@ -174,9 +174,9 @@ def get_complex(
             response or client.run_request_complex_v1(NaverComplexV1RequestParameterModel(complex_number=complex_number)),
             '단지',
         )
-    pyeongs = pyeong_list(client, complex_number, villa)
+    pyeongs, pyeong_nulls = pyeong_list(client, complex_number, villa)
     # 평형 번호가 틀리면 서버는 0건을 줘 매물이 없는 것처럼 보이므로 먼저 막는다
-    raise_missing_pyeongs(complex_number, pyeong_numbers, pyeongs)
+    raise_missing_pyeongs(complex_number, pyeong_numbers, pyeongs, dropped=pyeong_nulls)
     dong_numbers = resolve_dong_numbers(client, complex_number, dong_names, villa=villa)[0] if dong_names else []
     stats_filter = {'pyeong_types': list(dict.fromkeys(pyeong_numbers or [])), 'dong_numbers': dong_numbers}
     if villa:
@@ -229,9 +229,11 @@ def get_complex(
         road_address=normalize_address(
             join_address(address.city, address.division, address.road_name)
         ) if address and address.road_name else None,
-        construction_company=complex_.construction_company,
+        construction_company=complex_.construction_company or None,
         parking_per_household=complex_.parking_info.parking_count_per_household if complex_.parking_info else None,
         floor_area_ratio_percent=complex_.building_ratio_info.floor_area_ratio if complex_.building_ratio_info else None,
+        # 리뷰 오탐 (2026-12-10): 오피스텔분양권(B02) 단지는 오피스텔로 보지 않는다. 매물 상세(`CONTRACT_AREA_TYPES`)와 달리 단지 평형은 공급면적이
+        # 계약면적보다 작게 따로 온다 (145150·166622·195938·195939 평형 모두, 2026-12-10 실측). 오피스텔(A02)만 공급면적 칸에 계약면적을 채워 준다
         pyeongs=[_pyeong(pyeong, complex_.type == OFFICETEL_CODE) for pyeong in pyeongs],
         pyeong_groups=pyeong_groups,
         schools=None if schools is None else assigned_schools(schools, notes),

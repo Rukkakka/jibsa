@@ -25,10 +25,10 @@ from jibsa.core.geo import (
     box_around,
     haversine_km,
 )
+from jibsa.core.korean import particle
 from jibsa.core.listing import floor_text
 from jibsa.core.notes import (
     SAME_AREA_PYEONG_TRADES_NOTE,
-    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -61,6 +61,7 @@ from jibsa.providers.naver.service.common.constants import (
     SALE_JEONSE_CODE_BY_NAME,
     TRADE_CODE_BY_NAME,
 )
+from jibsa.providers.naver.service.common.paging import unknown_more_note
 from jibsa.providers.naver.service.common.price import (
     kst_today,
 )
@@ -86,7 +87,6 @@ from jibsa.providers.naver.service.real_price.constants import (
     PRICE_PER_PYEONG_YEARS,
     PYEONG_GROUP_TRADES_NOTE,
     REAL_PRICE_PAGE_SIZE,
-    VILLA_PERIOD_PAGE_SIZE,
 )
 from jibsa.providers.naver.service.real_price.models import (
     NaverNearbyTrade,
@@ -96,6 +96,26 @@ from jibsa.providers.naver.service.real_price.models import (
     NaverRealPricePyeongGroup,
     NaverRealPriceResult,
 )
+
+from typing import TypeVar
+
+
+T = TypeVar('T')
+
+
+def _trade_list(items: list[T] | None) -> list[T]:
+    """본 실거래 목록을 꺼낸다. null 이면 목록을 받지 못한 것이라 빈 쪽(0건, 끝)으로 읽지 않고 에러로 낸다."""
+    # 리뷰 오탐 (2026-12-10): 거래가 없으면 네이버는 list 를 null 이 아니라 [] 로 준다 (171999 평형 1 월세 실측: items [], total 0).
+    # 그래서 null 은 0건이 아니라 받지 못한 것이다
+    if items is None:
+        # 리뷰 오탐 (2026-12-10): 이 hint 는 공용 에러 hint(`service/common/response.py` `unwrap`)와 같은 문구다 (`_find_pyeong_group` 도).
+        # UPDATE_MAYBE_NEEDED 는 성공 결과의 notes 에 붙여 매일 API 감시가 잡게 하는 문구라 에러 hint 와 쓰임이 다르다 (감시는 에러를 종료 코드로 잡는다)
+        raise JibsaError(
+            code='UPSTREAM_ERROR',
+            message='네이버가 실거래 목록을 주지 않았습니다',
+            hint='잠시 뒤 다시 시도하세요. 비공식 API 라 스펙이 바뀌었을 수 있습니다',
+        )
+    return items
 
 
 def _renewal_by_right(is_renew_request_right: bool | None) -> bool | None:
@@ -132,7 +152,7 @@ def get_real_prices(
     around_km: float | None = None,
     today: date | None = None,
 ) -> NaverRealPriceResult:
-    """평형별 실거래가를 `limit` 건까지(`REAL_PRICE_PAGE_SIZE` 건씩 쪽을 넘겨) 모아 만원으로 환산한다.
+    """평형별 실거래가를 100건 쪽 하나(웹 전체 보기 첫 쪽과 같은 요청)로 받아 앞 `limit` 건을 만원으로 환산한다.
 
     빌라 단지는 아파트 단지 실거래가가 비어 오므로, 첫 페이지가 비면 평형 번호를 확인하면서 단지 종류를 정하고
     (1~2회 추가) 빌라 단지면 빌라 단지 실거래가로 다시 묻는다. 아파트 단지면 거래가 없는 평형으로 보고 0건이다.
@@ -151,7 +171,8 @@ def get_real_prices(
     Raises:
         ValueError: `group` 과 `period`, `group` 과 `around_km` 을 함께 줬을 때 (CLI 가 먼저 막는다).
         JibsaError: 거래가 0건인데 평형 번호가 그 단지에 없으면 NOT_FOUND. `group` 이면 단지에 평형 묶음이 없을 때와
-            묶음에 그 평형 번호가 없을 때 NOT_FOUND. 아파트 단지에 `around_km` 을 줬으면 INVALID_ARGUMENT.
+            묶음에 그 평형 번호가 없을 때 NOT_FOUND (평형 번호를 주지 않은 묶음이 있어 못 찾았으면 UPSTREAM_ERROR).
+            아파트 단지에 `around_km` 을 줬으면 INVALID_ARGUMENT. 실거래 목록이 null 이면 UPSTREAM_ERROR.
     """
     if group and period is not None:
         raise ValueError('group 과 period 는 함께 쓸 수 없습니다')
@@ -199,6 +220,8 @@ def get_real_prices(
             what='단지 좌표',
             unknown='모름(null)으로 낸 칸: nearby_trades',
         )
+        # 리뷰 오탐 (2026-12-10): 좌표가 null·0,0 이면 `OptionalCoordinates` 가 모름(None)으로 읽어 nearby_trades 가 [실패] 없이 null 이다.
+        # 서버가 보내는 모름 값(세종 리 117곳의 0,0)이라 고장 안내를 붙이지 않고, 모름 → null 이 출력 규약이다
         center = None if complex_ is None else complex_.coordinates
         result.nearby_trades = None
         if center is not None:
@@ -241,7 +264,7 @@ def get_real_prices(
                     dropped += bundle.null_items('trades')
                     point = None if bundle.complex_info is None else bundle.complex_info.coordinates
                     distance_m = (
-                        None if point is None or point.x_coordinate is None or point.y_coordinate is None
+                        None if point is None
                         else round(haversine_km(lat, lng, point.y_coordinate, point.x_coordinate) * 1000)
                     )
                     for trade in bundle.trades or []:
@@ -307,25 +330,24 @@ def _get_real_prices_by_page(
     group: bool,
     around_km: float | None,
 ) -> tuple[NaverRealPriceResult, bool]:
-    """실거래를 `limit` 건까지 받는다 (`get_real_prices` 의 `period` 를 주지 않은 갈래).
+    """실거래를 앞 `limit` 건까지 받는다 (`get_real_prices` 의 `period` 를 주지 않은 갈래).
 
-    `limit` 건을 채울 만큼 쪽(`REAL_PRICE_PAGE_SIZE` 건씩)을 넘기고, 쪽 단위로 받은 것이 `limit` 을 넘으면 앞 `limit` 건만 남긴다.
+    `REAL_PRICE_PAGE_SIZE` 건 쪽 하나(웹 전체 보기 첫 쪽과 같은 요청)를 받고, 받은 것이 `limit` 을 넘으면 앞 `limit` 건만 남긴다.
 
     Returns:
         tuple[NaverRealPriceResult, bool]: 결과, 빌라 단지인지.
     """
-    pages = -(-limit // REAL_PRICE_PAGE_SIZE)
     # 묶음 조회는 이 목록 요청 앞에서 한다 (없는 묶음이면 요청 없이 멈춘다)
     pyeong_group, group_numbers = _find_pyeong_group(client, complex_number, pyeong_number) if group else (None, [])
 
-    def fetch_page(page: int) -> NaverResponseModel[NaverRealPriceListModel]:
+    def fetch_page() -> NaverResponseModel[NaverRealPriceListModel]:
         if pyeong_group is not None:
             return client.run_request_complex_pyeong_real_price_group_v1(
                 NaverComplexPyeongRealPriceGroupV1RequestParameterModel(
                     complex_number=complex_number,
                     pyeong_type_numbers=group_numbers,
                     trade_type=TRADE_CODE_BY_NAME[trade_type],
-                    page=page,
+                    page=0,
                     size=REAL_PRICE_PAGE_SIZE,
                 )
             )
@@ -334,54 +356,44 @@ def _get_real_prices_by_page(
                 complex_number=complex_number,
                 pyeong_type_number=pyeong_number,
                 trade_type=TRADE_CODE_BY_NAME[trade_type],
-                page=page,
+                page=0,
                 size=REAL_PRICE_PAGE_SIZE,
             )
         )
 
     # 거래와 그 거래의 못 읽은 계약일. `limit` 으로 자른 뒤 남은 거래의 것만 `[참고]` 로 알린다
     rows: list[tuple[NaverRealPrice, list[tuple[str, str]]]] = []
-    villa = False
-    # 더 오래된 거래가 있는지. 마지막으로 받은 쪽의 hasNextPage 를 따르고 (null 이면 모름이라 `[참고]` 로 알린다),
-    # 빈 쪽에서 멈췄으면 없다
+    # 더 오래된 거래가 있는지. 받은 쪽의 hasNextPage 를 따르고 (null 이면 모름이라 `[참고]` 로 알린다), 빈 쪽이면 없다
     has_more: bool | None = False
+    result = unwrap(fetch_page(), '실거래가')
+    items = _trade_list(result.items)
     # 빈 항목(null)이라 빼고 읽은 수. 서버는 그 자리도 거래로 센 쪽이라 쪽이 비었는지 볼 때 더한다
-    dropped = 0
-    for page in range(pages):
-        result = unwrap(fetch_page(page), '실거래가')
-        page_dropped = result.null_items('items')
-        dropped += page_dropped
-        empty = not result.items and not page_dropped
-        if page == 0:
-            # 아파트 목록이 비어 오면 평형 번호를 확인하면서 단지 종류를 정한다. 묶음으로 받을 때는 그 평형이 든 묶음을 이미
-            # 찾았으니 빌라 단지가 아니다 (빌라 단지는 묶음을 찾는 데서 에러). 목록이 비지 않았으면 아파트 단지다
-            villa = (
-                empty and pyeong_group is None
-                and check_pyeong_numbers(client, complex_number, [pyeong_number], pyeong_required=True)
-            )
-            # 아파트 단지에는 주변 실거래 범위가 없어 더 받기 전에 막는다 (거래 없는 아파트 평형도 단지 종류는 정해졌다)
-            _require_villa_for_around_km(around_km, villa)
-            if villa:
-                rows, has_more, dropped = _villa_real_prices(
-                    client, complex_number, pyeong_number, trade_type=trade_type, size=REAL_PRICE_PAGE_SIZE, max_pages=pages,
-                )
-                break
-        # 리뷰 오탐 (2026-11-28): 앞 쪽이 hasNextPage true 였어도 빈 쪽이면 끝으로 본다. 빈 쪽은 네이버가 그 쪽에 거래가 없다고
+    dropped = result.null_items('items')
+    empty = not items and not dropped
+    # 아파트 목록이 비어 오면 평형 번호를 확인하면서 단지 종류를 정한다. 묶음으로 받을 때는 그 평형이 든 묶음을 이미
+    # 찾았으니 빌라 단지가 아니다 (빌라 단지는 묶음을 찾는 데서 에러). 목록이 비지 않았으면 아파트 단지다
+    villa = (
+        empty and pyeong_group is None
+        and check_pyeong_numbers(client, complex_number, [pyeong_number], pyeong_required=True)
+    )
+    # 아파트 단지에는 주변 실거래 범위가 없어 막는다 (거래 없는 아파트 평형도 단지 종류는 정해졌다)
+    _require_villa_for_around_km(around_km, villa)
+    if villa:
+        rows, has_more, dropped = _villa_real_prices(
+            client, complex_number, pyeong_number, trade_type=trade_type, size=REAL_PRICE_PAGE_SIZE, max_pages=1,
+        )
+    elif not empty:
+        # 리뷰 오탐 (2026-11-28): 빈 쪽(`empty`)이면 hasNextPage 와 상관없이 끝(`has_more` False)으로 본다. 빈 쪽은 네이버가 거래가 없다고
         # 답한 것이고 마지막 쪽 뒤도 빈 목록으로 온다 (`_villa_real_prices` 주석). 빈 항목(null)만 온 쪽은 `empty` 가 아니다
-        if empty:
-            has_more = False
-            break
-        for item in result.items or []:
+        for item in items:
             with holding_unread_dates() as dates:
                 rows.append((_real_price(item, trade_type), dates))
         has_more = result.has_next_page
-        if has_more is False:
-            break
     # 서버가 더 없다고 했는지는 자르기 전 값으로 본다 (자른 뒤 has_more 는 True 라 total 판정에 쓰지 않는다)
     received = len(rows)
     complete = has_more is False and not dropped
     if received > limit:
-        # 쪽 단위로 받아 `limit` 을 넘었다. 자른 것이 있으니 더 있다
+        # 받은 쪽이 `limit` 을 넘었다. 자른 것이 있으니 더 있다
         rows = rows[:limit]
         has_more = True
     transactions = [row for row, _ in rows]
@@ -398,7 +410,7 @@ def _get_real_prices_by_page(
     if has_more:
         notes.append(_more_limit_note(limit, len(transactions), group))
     elif has_more is None:
-        notes.append(_unknown_more_note(len(transactions)))
+        notes.append(unknown_more_note(f'실거래 {len(transactions)}건'))
     if dropped:
         notes.append(null_items_note('네이버 실거래', dropped, ('total',)))
     real_prices = NaverRealPriceResult(
@@ -415,15 +427,6 @@ def _get_real_prices_by_page(
         notes=notes,
     )
     return real_prices, villa
-
-
-def _unknown_more_note(count: int) -> str:
-    """네이버가 `hasNextPage` 를 주지 않아 더 있는지 모를 때의 `[참고]` 안내. 끝말로 매일 API 감시가 응답이 바뀐 것을 잡는다."""
-    return note(
-        '참고',
-        f'네이버가 다음 쪽이 있는지 알려 주지 않아 받은 실거래 {count}건까지입니다 (더 있는지 모름). '
-        f'API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
-    )
 
 
 def _more_limit_note(limit: int, count: int, group: bool) -> str:
@@ -454,32 +457,39 @@ def _find_pyeong_group(
         tuple[NaverRealPricePyeongGroup, list[int]]: 출력용 묶음 정보, 요청에 보낼 평형 번호 (웹과 같게 대표 번호가 먼저, 나머지는 번호순).
 
     Raises:
-        JibsaError: 단지에 평형 묶음이 없거나 묶음에 그 평형 번호가 없으면 NOT_FOUND (평형 번호를 주지 않은 묶음은 없는 것으로 본다).
-            조회가 실패하면(`isSuccess` false) UPSTREAM_ERROR.
+        JibsaError: 단지에 평형 묶음이 없거나 묶음에 그 평형 번호가 없으면 NOT_FOUND. 평형 번호를 주지 않은 묶음(빈 항목 포함)이
+            있는데 그 평형 번호를 못 찾았으면 그 묶음에 있을 수 있어 UPSTREAM_ERROR. 조회가 실패하면(`isSuccess` false) UPSTREAM_ERROR.
     """
     response = client.run_request_complex_pyeong_groups_v1(NaverComplexPyeongGroupsV1RequestParameterModel(complex_number=complex_number))
     # 성공인데 result 가 null 이어도 `[]` 와 같다 (`unwrap` 은 이것을 다른 NOT_FOUND 로 낸다). 실패 응답은 그대로 `unwrap` 이 에러로 올린다
     groups = [] if response.is_success and response.result is None else unwrap(response, '평형 묶음')
-    if not groups:
+    # 빈 항목(null)이라 빼고 읽은 묶음 수. 그 묶음에 평형이 들었는지 알 수 없다
+    dropped = response.null_items('result')
+    if not groups and not dropped:
         raise JibsaError(
             code='NOT_FOUND',
             message=f'단지 {complex_number} 의 평형 묶음을 찾지 못했습니다 (없는 단지 번호이거나 단지형 빌라처럼 평형 묶음이 없는 단지)',
             # 번호 끝자리마다 '로/으로' 가 갈려 조사 없이 쓴다 (convention-2)
             hint=f'단지가 있는지 확인하고(jibsa naver complex {complex_number}), 있으면 --group 없이 평형 하나의 실거래를 조회하세요',
         )
-    # 네이버가 평형 번호를 주지 않은 묶음(`pyeongTypes` null 등)은 번호를 짝지을 수 없어 건너뛴다
+    # 네이버가 평형 번호를 주지 않은 묶음(`pyeongTypes` null·빈 목록 등)은 번호를 짝지을 수 없어 건너뛴다. 그 묶음에 평형이 있을 수 있어
+    # 못 찾으면 없다고 단정하지 않는다
     numbers_by_group = [(item, group_pyeong_numbers(item)) for item in groups]
-    known = [(item, numbers) for item, numbers in numbers_by_group if numbers]
+    known = [(item, numbers) for item, numbers in numbers_by_group if numbers is not None]
     found = next(((item, numbers) for item, numbers in known if pyeong_number in numbers), None)
+    unknown = len(groups) - len(known) + dropped
+    if found is None and unknown:
+        raise JibsaError(
+            code='UPSTREAM_ERROR',
+            message=f'네이버가 단지 {complex_number} 의 평형 묶음 {unknown}개의 평형 번호를 주지 않아 평형 {pyeong_number} 의 묶음을 알 수 없습니다',
+            hint='--group 없이 평형 하나의 실거래를 조회하세요. 비공식 API 라 스펙이 바뀌었을 수 있습니다',
+        )
     if found is None:
         available = '; '.join(f"{item.representative_pyeong_name or '이름 없음'}: {', '.join(map(str, numbers))}" for item, numbers in known)
         raise JibsaError(
             code='NOT_FOUND',
             message=f'단지 {complex_number} 의 평형 묶음에 없는 평형 번호입니다: {pyeong_number}',
-            hint=(
-                f'묶음별 평형 번호: {available}. 위 묶음의 평형 번호 중 하나로 다시 부르세요' if available
-                else '네이버가 묶음의 평형 번호를 주지 않았습니다. --group 없이 평형 하나의 실거래를 조회하세요'
-            ),
+            hint=f'묶음별 평형 번호: {available}. 위 묶음의 평형 번호 중 하나로 다시 부르세요',
         )
     group, numbers = found
     request_numbers = sorted(numbers, key=lambda number: (number != group.representative_pyeong_number, number))
@@ -525,8 +535,9 @@ def _villa_real_prices(
         )
         page_dropped = result.null_items('items')
         dropped += page_dropped
+        items = _trade_list(result.items)
         recent: list[tuple[NaverRealPrice, list[tuple[str, str]]]] = []
-        for item in result.items:
+        for item in items:
             with holding_unread_dates() as dates:
                 recent.append((NaverRealPrice(
                     trade_type=trade_type,
@@ -546,12 +557,13 @@ def _villa_real_prices(
                 ), dates))
         # 계약일을 모르는 거래(None)는 서버가 준 거래라 남기되, 기간 안인지 알 수 없으므로 멈춤 판정(`len(kept) < len(recent)`)
         # 에는 세지 않는다 (모르는 날짜 하나 때문에 다음 쪽의 기간 안 거래를 놓치지 않게). 그래서 멈춤은 날짜가 있고 `since`
-        # 보다 오래된 거래가 있을 때만 일어나고, 한 쪽이 전부 계약일 모름이면 멈추지 않고 쪽 수 상한까지 가서 truncated 로 끝난다
+        # 보다 오래된 거래가 있을 때만 일어난다. 날짜 판정으로는 멈추지 않는다 (네이버가 다음 쪽이 없다고 하거나 빈 쪽을 주면
+        # 거기서 끝나고, 아니면 쪽 수 상한에서 멈춘다)
         kept = recent if since is None else [row for row in recent if row[0].trade_date is None or row[0].trade_date >= since]
         transactions.extend(kept)
         # 마지막 쪽을 넘겨도 result=null 이 아니라 빈 목록이 와서(hasNextPage false) unwrap 이 에러를 내지
         # 않는다 (2026-10-09 확인). 빈 항목(null)만 온 쪽은 비지 않은 쪽이다 (서버가 그 자리를 거래로 센다)
-        if len(kept) < len(recent) or (not result.items and not page_dropped) or result.has_next_page is False:
+        if len(kept) < len(recent) or (not items and not page_dropped) or result.has_next_page is False:
             return transactions, False, dropped
         last_has_next = result.has_next_page
     return transactions, last_has_next, dropped
@@ -601,18 +613,23 @@ def _get_real_prices_in_period(
     if villa:
         rows, truncated, dropped = _villa_real_prices(
             client, complex_number, pyeong_number,
-            trade_type=trade_type, size=VILLA_PERIOD_PAGE_SIZE, max_pages=MAX_VILLA_PERIOD_PAGES, since=since,
+            trade_type=trade_type, size=REAL_PRICE_PAGE_SIZE, max_pages=MAX_VILLA_PERIOD_PAGES, since=since,
         )
         transactions = [row for row, _ in rows]
         keep_unread_dates(held for _, dates in rows for held in dates)
         if truncated is True:
-            notes.append(note(
-                '일부',
-                f'빌라 단지 실거래를 {MAX_VILLA_PERIOD_PAGES * VILLA_PERIOD_PAGE_SIZE}건까지만 받았습니다. '
-                '기간 안 거래가 더 있을 수 있으니 --period 를 줄여 보세요',
-            ))
+            cut = f'빌라 단지 실거래를 {MAX_VILLA_PERIOD_PAGES * REAL_PRICE_PAGE_SIZE}건까지만 받았습니다. '
+            if PERIOD_MONTHS_BY_NAME[period] == min(PERIOD_MONTHS_BY_NAME.values()):
+                # 가장 짧은 기간이라 기간을 줄이라고 할 수 없다
+                topic = particle(period, '은/는')
+                notes.append(note(
+                    '일부',
+                    f'{cut}기간 안 거래가 더 있을 수 있습니다 (--period {period}{topic} 가장 짧은 기간이라 더 줄일 수 없습니다)',
+                ))
+            else:
+                notes.append(note('일부', f'{cut}기간 안 거래가 더 있을 수 있으니 --period 를 줄여 보세요'))
         elif truncated is None:
-            notes.append(_unknown_more_note(len(transactions)))
+            notes.append(unknown_more_note(f'실거래 {len(transactions)}건'))
     if dropped:
         notes.append(null_items_note('네이버 실거래', dropped, ('total',)))
     real_prices = NaverRealPriceResult(

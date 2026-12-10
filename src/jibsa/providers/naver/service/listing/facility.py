@@ -48,7 +48,7 @@ class _FacilityValues(NamedTuple):
 
 
 def _parking_label(facility: NaverFacilityInfoModel | None, in_complex: bool) -> str | None:
-    """매물 상세(facilityInfo)의 주차 가능 여부와 총 주차 대수를 문구로 만든다 ('불가 (총 4대)', '단지 전체 398대').
+    """매물 상세(facilityInfo)의 주차 가능 여부와 총 주차 대수를 문구로 만든다 ('불가 (총 4대)', 단지형 빌라는 '불가 (5대, 세대당 0.71대)').
 
     아파트·오피스텔·재건축·분양권(`COMPLEX_INFO_TYPES`)은 웹이 매물 주차 값을 쓰지 않아 이 함수를 거치지 않고, 단지형 빌라는
     매물 대수가 0 보다 클 때만 이 함수를 쓴다 (`facility_values`). 단지 조회가 실패했고 매물 대수가 0 이거나 없으면
@@ -56,13 +56,24 @@ def _parking_label(facility: NaverFacilityInfoModel | None, in_complex: bool) ->
     건축물대장 유형(원룸·빌라·단독 등 `BUILDING_REGISTRATION_TYPES`)은 `_building_parking` 으로 가 이 함수를 거치지 않는다.
     이 함수는 단지형 빌라와, 마지막 갈래에 오는 단지 번호 없는 단지 유형·토지·고시원 등이 쓴다.
     대수가 있어도 이 매물은 주차 불가일 수 있어(2026-10-10 실측: 총 6대·불가) 가능 여부를
-    앞에 붙인다. 단지 안(`in_complex`)일 때만 '단지 전체' 를 붙이고 아니면 '총' 이다. 0대는 모름이 아니라 0대다.
+    앞에 붙인다. 단지 안(`in_complex`, 단지형 빌라)이면 웹이 매물 값을 '주차 N대 (세대당 M대)' 로 그리므로 '총'·'단지 전체' 없이 '5대' 에
+    세대당 대수(0 이거나 없으면 생략)를 붙이고('불가 (5대, 세대당 0.71대)', 가능 여부를 모르면 '5대 (세대당 0.71대)'), 아니면 '총 N대' 다.
+    0대는 모름이 아니라 0대다.
     """
     if facility is None:
         return None
     count = facility.total_parking_count
-    count_text = None if count is None else f'{"단지 전체" if in_complex else "총"} {count}대'
-    return parking_label(facility.is_parking_possible, count_text)
+    possible = facility.is_parking_possible
+    if in_complex:
+        # 웹 ArticleVillaBuildingInfo 는 매물 값으로 '주차 {N}대' + 세대당(0 이면 생략)을 그리고 가능 여부는 따로 그린다 (2026-12-09 번들)
+        if count is None:
+            return parking_label(possible)
+        per_household = _floor_per_household(facility.parking_count_per_household)
+        if possible is None:
+            return f'{count}대' + (f' ({_per_household_text(per_household)})' if per_household else '')
+        return parking_label(possible, f'{count}대' + (f', {_per_household_text(per_household)}' if per_household else ''))
+    count_text = None if count is None else f'총 {count}대'
+    return parking_label(possible, count_text)
 
 
 def complex_overview(

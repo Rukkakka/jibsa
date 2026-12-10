@@ -7,6 +7,7 @@ from pydantic import (
 from jibsa.core.schema import RequestModel
 from jibsa.providers.naver.api.models.request.common import (
     NaverComplexPyeongRequestParameterModel,
+    NaverComplexRequestParameterModel,
     NaverRealEstateType,
     NaverTradeType,
 )
@@ -47,6 +48,10 @@ class NaverArticleOldMaintenanceFeeV1RequestParameterModel(NaverArticleRequestPa
 
 class NaverDevelopmentArticleV1RequestParameterModel(NaverArticleRequestParameterModel):
     """`GET /front-api/v1/development/article` 쿼리. 매물 근처의 개발 예정 (예정 지하철역·개발 지구)."""
+
+
+class NaverDevelopmentVillaV1RequestParameterModel(NaverComplexRequestParameterModel):
+    """`GET /front-api/v1/development/villa` 쿼리. 단지형 빌라 단지 근처의 개발 예정."""
 
 
 class NaverArticleTaxV1RequestParameterModel(NaverArticleRequestParameterModel):

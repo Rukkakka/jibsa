@@ -59,8 +59,8 @@ class NaverMarketPrice(BaseModel):
     )
 
     provider: Annotated[
-        str,
-        Field(description='시세 기관 (한국부동산원, KB부동산, 부동산뱅크)')
+        str | None,
+        Field(description="시세 기관 (한국부동산원, KB부동산, 부동산뱅크). 기관 코드를 주지 않으면 null, 표에 없는 코드는 '알 수 없는 값 (코드)'")
     ]
     base_date: Annotated[
         str | None,

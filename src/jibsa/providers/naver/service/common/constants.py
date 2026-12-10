@@ -31,6 +31,10 @@ SALE_JEONSE_CODE_BY_NAME: dict[str, Literal['A1', 'B1']] = {'매매': 'A1', '전
 OFFICETEL_CODE: str = 'A02'
 
 
+# 상세 supplySpace 가 계약면적인 유형: 오피스텔 A02·오피스텔분양권 B02 (2665280040: 183.95 = contractArea, supplyArea 128.0, 2026-12-09)
+CONTRACT_AREA_TYPES: frozenset[str] = frozenset({'A02', 'B02'})
+
+
 # 지도 검색에 보내는 매물 유형 코드. 네이버는 단지로 등록된 빌라를 C02 가 아닌 A05(연립 단지)·A06(다세대 단지)로
 # 따로 분류해, C02 만 보내면 빌라의 약 30% 가 빠진다 (역삼동 1km: C02 1124건, A05 33건, A06 408건).
 # fin.land 지도의 빌라 필터와 같게 A07(도시형생활주택 단지)까지 함께 보낸다.
@@ -146,7 +150,7 @@ OPTIONAL_LOOKUP_ERRORS: tuple[type[Exception], ...] = (*OPTIONAL_LOOKUP_BASE_ERR
 VILLA_COMPLEX_CODES: frozenset[str] = frozenset({'A05', 'A06', 'A07'})
 
 
-SCHOOL_ALLOCATION_LABELS: dict[str, str] = {'01': '배정', '02': '선택'}
+SCHOOL_ALLOCATION_LABELS: dict[str, str] = {'01': '자동 배정', '02': '선택'}
 
 
 HUG_SAFE_LESSOR_BADGE: str = 'HUG 안심임대인'

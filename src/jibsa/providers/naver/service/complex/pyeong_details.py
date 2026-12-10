@@ -12,6 +12,7 @@ from jibsa.core.dates import (
     years_ago,
 )
 from jibsa.core.listing import floor_text
+from jibsa.core.notes import null_items_note
 from jibsa.core.numbers import won_to_manwon
 from jibsa.providers.naver.api.client import NaverClient
 from jibsa.providers.naver.api.models.request.complex import (
@@ -26,9 +27,9 @@ from jibsa.providers.naver.api.models.response.complex import (
     NaverRealPriceSummaryTradeModel,
 )
 from jibsa.providers.naver.service.common.constants import (
-    MARKET_PRICE_PROVIDER_NAMES,
     TRADE_NAME_BY_CODE,
 )
+from jibsa.providers.naver.service.common.labels import market_price_provider
 from jibsa.providers.naver.service.common.price import market_price_fields
 from jibsa.providers.naver.service.common.response import (
     result_or_empty,
@@ -103,6 +104,10 @@ def _price_per_pyeong(
         return None
     prices: dict[str, NaverPricePerPyeong | None] = {}
     for key, trade_type in PRICE_PER_PYEONG_TRADE_TYPES.items():
+        # 리뷰 오탐 (2026-12-09): isSuccess false 를 [실패]+업데이트로 보는 것이 맞다. 평당가가 없는 평형은 false 가 아니라
+        # isSuccess true·pricePerPyeong null 로 오고(아파트·오피스텔·분양권·재건축 실측, 가이드 '아직 가리지 못한 것'),
+        # 그래서 false 는 거절·형식 변경과 가릴 수 없다. 값은 어느 쪽이든 모름(null)이라 틀리지 않고, 고장이 아닌 false 가
+        # 나오면 그 안내로 매일 감시가 잡아 result_or_none 으로 바꾼다
         # 성공인데 result 가 null 이면 빈 객체(월세처럼 평당가를 주지 않음)와 같게 읽어 그 거래 유형의 키를 뺀다. 조회 실패만 None(모름)이다
         result = result_or_empty(lambda: client.run_request_complex_pyeong_price_pyeong_type_v1(
             NaverComplexPyeongPricePyeongTypeV1RequestParameterModel(
@@ -126,9 +131,13 @@ def _price_per_pyeong(
             if unreadable:
                 keep_unread_dates(held[:1])
             readable = [day for day in days if day]
+            # 빈 항목을 뺀 지역 목록에서 가장 늦은 날을 고르면 빠진 지역의 날짜가 더 늦을 수 있어 기준일을 모름으로 둔다
+            dropped = result.null_items('legal_division_price_per_pyeong_list')
+            if dropped:
+                notes.append(null_items_note('네이버 평당 호가 지역', dropped, (f'asking_price_per_pyeong.{key}.base_date',)))
             prices[key] = NaverPricePerPyeong(
                 price_per_pyeong_manwon=won_to_manwon(result.price_per_pyeong),
-                base_date=None if unreadable or not readable else max(readable),
+                base_date=None if unreadable or dropped or not readable else max(readable),
                 regions=None if regions is None else [
                     NaverPricePerPyeongRegion(
                         name=region.legal_division_name,
@@ -166,6 +175,9 @@ def pyeong_details(
     ), notes=notes, what='평형 관리비', unknown='모름(null)으로 낸 칸: pyeong_manage_cost')
     # 단지 유형은 늘 온다 (아파트·오피스텔·빌라 6곳). 시세가 없으면 서버가 [] 를 줘 그대로 [] 이고,
     # None 은 조회 실패(모름)일 때뿐이다 (2026-10-09 확인)
+    # 리뷰 오탐 (2026-12-09): 단지 유형 Literal 은 서버가 받는 코드 전부라(다른 값은 서버가 400) 표에 없는 유형은 요청을 보내도
+    # 거절된다. 요청 모델이 미리 낸 ValueError 도 400 과 같게 result_or_none 이 [실패]+업데이트 안내로 내고, 새 유형 코드가
+    # 생긴 것이라 그 안내가 맞다. 빈 글자는 호출부가 None 으로 바꿔 요청하지 않는다
     market = None
     if real_estate_type is not None:
         market = result_or_none(lambda: client.run_request_complex_market_price_recent_v1(
@@ -209,7 +221,9 @@ def pyeong_details(
     sale_summary = trade_summary('A1', jeonse=False)
     jeonse_summary = trade_summary('B1', jeonse=True)
     maintenance = None
-    if fee is not None and fee.month_average_fee is not None:
+    if fee is not None and any(
+        value is not None for value in (fee.year_month_fee, fee.month_average_fee, fee.summer_average_fee, fee.winter_average_fee)
+    ):
         maintenance = NaverComplexMaintenanceFee(
             latest_month=read_month(fee.year_month, '관리비 최근 달'),
             latest_manage_cost_manwon=won_to_manwon(fee.year_month_fee),
@@ -222,7 +236,7 @@ def pyeong_details(
         # 함께 오는 중개사 이름·전화(realtors)는 옮기지 않는다
         'estimated_prices': None if market is None else [
             NaverMarketPrice(
-                provider=MARKET_PRICE_PROVIDER_NAMES.get(item.cp or '', item.cp or '알 수 없음'),
+                provider=market_price_provider(item.cp),
                 base_date=read_date(item.base_date, '추정 시세 기준일'),
                 **market_price_fields(
                     item.deal_average_price,

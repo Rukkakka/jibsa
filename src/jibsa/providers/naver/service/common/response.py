@@ -4,6 +4,11 @@ from collections.abc import Callable
 
 from jibsa.core.errors import JibsaError
 from jibsa.core.notes import lookup_failure_note
+from jibsa.providers.naver.api.client import NaverClient
+from jibsa.providers.naver.api.models.request.common import (
+    NaverComplexV1RequestParameterModel,
+    NaverComplexVillaV1RequestParameterModel,
+)
 from jibsa.providers.naver.api.models.response.common import NaverResponseModel
 from jibsa.providers.naver.service.common.constants import OPTIONAL_LOOKUP_ERRORS
 
@@ -65,6 +70,21 @@ def villa_by_complex_response(response: NaverResponseModel[Any]) -> bool:
     return response.is_success and response.result is None
 
 
+def confirm_complex(client: NaverClient, complex_number: int) -> bool:
+    """단지 번호가 있는지 확인하고 빌라 단지인지 돌려준다 (아파트 단지 정보 1회, 비었으면 빌라 단지 정보 1회).
+
+    아파트 단지 정보가 실패 응답이면 '빌라 아님' 으로 지나가지 않고 UPSTREAM_ERROR 다. 아파트 단지 정보가 빈 결과면
+    빌라 단지 정보로 확인하고, 그것도 없으면 NOT_FOUND 다 (`unwrap`).
+    """
+    response = client.run_request_complex_v1(NaverComplexV1RequestParameterModel(complex_number=complex_number))
+    villa = villa_by_complex_response(response)
+    if villa:
+        unwrap(client.run_request_complex_villa_v1(NaverComplexVillaV1RequestParameterModel(complex_number=complex_number)), '단지')
+    else:
+        unwrap(response, '단지')
+    return villa
+
+
 def add_failure_note(notes: list[str] | None, exc: Exception | None, what: str, unknown: str) -> None:
     """`[실패]` 안내를 notes 에 더한다. notes 가 None 이면 호출부가 스스로 알리는 것이라 아무것도 안 하고, 같은 안내는 한 번만 낸다.
 
@@ -74,7 +94,7 @@ def add_failure_note(notes: list[str] | None, exc: Exception | None, what: str, 
     문구는 core/notes.py 의 `lookup_failure_note` 다. 429 쿨다운(`RateLimitedError`)은 여기 오지 않고, 사이트가 정한 대기(`ServerWaitError`)는 온다.
 
     Args:
-        exc: 실패 예외. `None` 이면 `isSuccess` 가 false 였던 것이다.
+        exc: 실패 예외. `None` 이면 `isSuccess` 가 false 였거나 받은 쪽의 목록 칸이 null 이었던 것이다 (`school --assigned-complexes`).
         what: 받지 못한 조회 이름 ('관리비').
         unknown: 그 실패로 모름이 된 칸 (끝에 마침표 없음). '모름(null)으로 낸 칸: a, b' 꼴로 써 영어 필드 이름 뒤에 조사가 붙지 않게 한다.
     """

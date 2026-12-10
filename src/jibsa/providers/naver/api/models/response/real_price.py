@@ -5,6 +5,7 @@ from pydantic import Field
 from jibsa.providers.naver.api.models.response.common import (
     NaverBaseResponseModel,
     NaverResponseModel,
+    OptionalCoordinates,
 )
 
 from typing import Annotated
@@ -64,7 +65,7 @@ class NaverRealPriceListModel(NaverBaseResponseModel):
 
     items: Annotated[
         list[NaverRealPriceModel] | None,
-        Field(description='최근 순 실거래. 서버가 null 로 줄 수 있어 읽는 쪽이 빈 쪽으로 본다 (`real-price --group` 도 이 모델을 쓴다)', alias='list')
+        Field(description='최근 순 실거래. null 이면 목록을 받지 못한 것이라 읽는 쪽이 UPSTREAM_ERROR 로 낸다 (`real-price --group` 도 이 모델을 쓴다)', alias='list')
     ] = None
     has_next_page: Annotated[
         bool | None,
@@ -129,9 +130,9 @@ class NaverVillaRealPricePageModel(NaverBaseResponseModel):
         Field(description='다음 페이지 여부', alias='hasNextPage')
     ] = None
     items: Annotated[
-        list[NaverVillaRealPriceModel],
-        Field(description='최근 순 실거래', alias='realPriceList')
-    ] = []
+        list[NaverVillaRealPriceModel] | None,
+        Field(description='최근 순 실거래. null 이면 목록을 받지 못한 것이라 읽는 쪽이 UPSTREAM_ERROR 로 낸다', alias='realPriceList')
+    ] = None
 
 
 class NaverVillaPyeongPriceModel(NaverBaseResponseModel):
@@ -147,19 +148,6 @@ class NaverVillaPyeongPriceModel(NaverBaseResponseModel):
     ] = None
 
 
-class NaverVillaAroundCoordinatesModel(NaverBaseResponseModel):
-    """주변 실거래 묶음(건물)의 좌표. `NaverCoordinatesModel` 과 달리 칸이 비어 와도 받는다."""
-
-    x_coordinate: Annotated[
-        float | None,
-        Field(description='경도', alias='xCoordinate')
-    ] = None
-    y_coordinate: Annotated[
-        float | None,
-        Field(description='위도', alias='yCoordinate')
-    ] = None
-
-
 class NaverVillaAroundComplexInfoModel(NaverBaseResponseModel):
     """주변 실거래 묶음의 건물 정보. 단지 번호·이름은 오지 않는다."""
 
@@ -168,7 +156,7 @@ class NaverVillaAroundComplexInfoModel(NaverBaseResponseModel):
         Field(description='건물 유형 코드 (A05·A06 ...)', alias='realEstateType')
     ] = None
     coordinates: Annotated[
-        NaverVillaAroundCoordinatesModel | None,
+        OptionalCoordinates,
         Field(description='건물 좌표. 묶음이 단지 자신인지 가리는 데만 쓴다', alias='coordinatesDto')
     ] = None
 

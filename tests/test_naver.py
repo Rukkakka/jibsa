@@ -209,15 +209,15 @@ def test_real_prices_in_manwon() -> None:
         result = get_real_prices(client, 100001, 1, limit=30)
     first = result.items[0]
     assert (first.trade_date, first.price_manwon) == ('2026-01-10', 145000)
-    # v2 는 페이지가 0부터고, 다음 페이지가 없다고 하면(hasNextPage false) 더 묻지 않는다
+    # v2 는 페이지가 0부터다. 웹 실거래 전체 보기처럼 100건 쪽 하나만 받는다
     [request] = requests
-    assert (request.url.params['page'], request.url.params['size']) == ('0', '10')
+    assert (request.url.params['page'], request.url.params['size']) == ('0', '100')
 
 
 def test_real_prices_limit_cuts_the_last_page_and_keeps_total_before_cut() -> None:
-    # 쪽 단위(10건)로 받아 limit 을 넘으면 앞 limit 건만 남기고, 서버가 더 없다고 했으면 total 은 자르기 전 받은 수다
+    # 100건 쪽 하나를 받아 limit 을 넘으면 앞 limit 건만 남기고, 서버가 더 없다고 했으면 total 은 자르기 전 받은 수다
     row = load('complex_pyeong_real_price_v2')['result']['list'][0]
-    pages = [_ok({'list': [row] * 10, 'hasNextPage': True}), _ok({'list': [row] * 10, 'hasNextPage': False})]
+    pages = [_ok({'list': [row] * 20, 'hasNextPage': False})]
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=pages[int(request.url.params['page'])])
@@ -238,10 +238,7 @@ def test_real_prices_limit_notes_unread_dates_only_of_kept_trades() -> None:
 
     row = load('complex_pyeong_real_price_v2')['result']['list'][0]
     bad = {**row, 'tradeDate': '201005'}
-    pages = [
-        _ok({'list': [bad] * 2 + [row] * 8, 'hasNextPage': True}),
-        _ok({'list': [row] * 5 + [bad] * 5, 'hasNextPage': False}),
-    ]
+    pages = [_ok({'list': [bad] * 2 + [row] * 13 + [bad] * 5, 'hasNextPage': False})]
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=pages[int(request.url.params['page'])])
@@ -1041,14 +1038,16 @@ def test_redevelopment_name_picks_only_unique_exact_match(items: list[dict], exp
             assert '10017678' in (exc.value.hint or '')
 
 
-@pytest.mark.parametrize('items', [[], None])
-def test_redevelopment_name_without_candidates_is_not_found(items: list | None) -> None:
-    # 후보 목록이 비어도 null 이어도 후보 없음이다. 단지 이름(`resolve_complex_number`)과 같은 NOT_FOUND 로 낸다
+@pytest.mark.parametrize(('items', 'code'), [([], 'NOT_FOUND'), (None, 'UPSTREAM_ERROR')])
+def test_redevelopment_name_without_candidates_is_not_found(items: list | None, code: str) -> None:
+    # 후보 목록이 비면 후보 없음이라 단지 이름(`resolve_complex_number`)과 같은 NOT_FOUND 다. 없는 이름에는 빈 목록이 와서
+    # (2026-12-10 실측) 목록 칸 null 은 받지 못한 것이라 UPSTREAM_ERROR 다 (`autocomplete_items`)
     body = _ok({'hasNextPage': False, 'totalCount': 0, 'list': items})
     with make_path_client([], {'/search/autocomplete/redevelopmentAreas': body}) as client, pytest.raises(JibsaError) as exc:
         resolve_redevelopment_number(client, '없는구역')
-    assert exc.value.code == 'NOT_FOUND'
-    assert exc.value.message == "'없는구역' 에 해당하는 네이버 재개발 구역을 찾지 못했습니다"
+    assert exc.value.code == code
+    if code == 'NOT_FOUND':
+        assert exc.value.message == "'없는구역' 에 해당하는 네이버 재개발 구역을 찾지 못했습니다"
 
 
 def _ga_dong_address(full_address: str, code: str) -> dict:
@@ -1189,26 +1188,30 @@ def test_legal_division_counts_candidates_without_coordinates(dongs: list[dict],
 
 
 @pytest.mark.parametrize(
-    'same_name,bcode,expected',
+    'same_name,bcode,expected,dong_code',
     [
         # 이름 전체('신흥동')로 물으니 같은 이름 동이 여럿이면 그 후보로 멈춘다
-        (['대전광역시 동구 신흥동', '경기도 성남시 수정구 신흥동'], '', 'REGION_AMBIGUOUS'),
+        (['대전광역시 동구 신흥동', '경기도 성남시 수정구 신흥동'], '', 'REGION_AMBIGUOUS', '3011010600'),
         # 한 곳뿐이고 그곳이 고른 동이면 그 동이다
-        (['대전광역시 동구 신흥동'], '3011010600', '3011010600'),
+        (['대전광역시 동구 신흥동'], '3011010600', '3011010600', '3011010600'),
         # 한 곳뿐이어도 고른 동과 다른 곳이거나 bcode 가 비었으면 같은 곳인지 몰라 고르지 않는다 (2026-11-16 리뷰. 주소 검색은
         # 자동완성에 없는 곳도 bcode 를 비워 섞어 준다)
-        (['경기도 부천시 오정구 신흥동'], '', 'REGION_AMBIGUOUS'),
-        (['경기도 안성시 신흥동'], '4155011200', 'REGION_AMBIGUOUS'),
+        (['경기도 부천시 오정구 신흥동'], '', 'REGION_AMBIGUOUS', '3011010600'),
+        (['경기도 안성시 신흥동'], '4155011200', 'REGION_AMBIGUOUS', '3011010600'),
         # 주소 검색이 못 찾아 하나뿐인지 확인할 수 없으면 고르지 않는다 (2026-11-16 결정)
-        ([], '', 'REGION_AMBIGUOUS'),
+        ([], '', 'REGION_AMBIGUOUS', '3011010600'),
+        # 고른 동의 코드도 bcode 도 비었으면 '' == '' 라도 같은 곳인지 확인한 것이 아니다 (2026-12-10 리뷰)
+        (['경기도 부천시 오정구 신흥동'], '', 'REGION_AMBIGUOUS', ''),
     ],
 )
-def test_named_dong_with_next_page_is_checked_by_full_name(same_name: list[str], bcode: str, expected: str) -> None:
+def test_named_dong_with_next_page_is_checked_by_full_name(
+    same_name: list[str], bcode: str, expected: str, dong_code: str,
+) -> None:
     # 이름이 맞는 동이 첫 쪽(5곳)에 하나뿐이어도 다음 쪽이 남았으면 뒤쪽에 같은 이름 동이 더 있을 수 있다
     autocomplete = _ok({'hasNextPage': True, 'totalCount': 12, 'list': [
         _legal_division('2817010100', '인천시 중구 신흥동1가'),
         _legal_division('2817010200', '인천시 중구 신흥동2가'),
-        _legal_division('3011010600', '대전시 동구 신흥동'),
+        _legal_division(dong_code, '대전시 동구 신흥동'),
     ]})
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1228,6 +1231,28 @@ def test_named_dong_with_next_page_is_checked_by_full_name(same_name: list[str],
         else:
             region, kind, _ = resolve_search_region(client, '신흥')
             assert (region.legal_division_code, kind) == (expected, '동')
+
+
+def test_named_station_with_null_candidate_is_not_picked() -> None:
+    # 이름이 정확히 같은 역도 자동완성에 빈 항목이 섞이면 빠진 자리가 같은 이름 역일 수 있어 고르지 않고 까닭을 알린다
+    def station(name: str) -> dict:
+        return {'stationName': name, 'lineInfos': [{'name': '2호선'}], 'coordinates': {'xCoordinate': 127.03, 'yCoordinate': 37.49}}
+
+    overrides = {
+        '/maps-search/address': _address_list([]),
+        '/search/autocomplete/legalDivisions': _ok({'list': []}),
+        '/search/autocomplete/subwayStations': _ok({'hasNextPage': False, 'totalCount': 2, 'list': [station('강남역'), None]}),
+    }
+    with make_path_client([], overrides) as client, pytest.raises(JibsaError) as exc:
+        resolve_search_region(client, '강남역')
+    assert exc.value.code == 'REGION_AMBIGUOUS' and '빈 항목 1개' in exc.value.message
+    assert exc.value.details['candidate_count'] is None
+    assert exc.value.details['candidates'][0].startswith('강남역(2호선) --lat ')
+    # 이름이 맞는 역 뒤에 이름이 다른 후보가 오면 같은 이름 역은 다 받은 것이라 다음 쪽 여부를 몰라도 고른다
+    overrides['/search/autocomplete/subwayStations'] = _ok({'list': [station('강남역'), station('강남구청역')]})
+    with make_path_client([], overrides) as client:
+        region, kind, _ = resolve_search_region(client, '강남역')
+    assert (region.name, kind) == ('강남역', '역')
 
 
 @pytest.mark.parametrize(
@@ -1373,12 +1398,13 @@ def test_school_complexes_null_cells_are_unknown_not_a_parse_error() -> None:
     with _school_complex_client(pages, []) as client:
         result = list_school_complexes(client, 'B100000898', sort='거리순', limit=20)
     assert (result.total, result.returned, result.has_more) == (None, 1, None)
-    assert result.items[0].assigned_dongs is None
+    assert result.items is not None and result.items[0].assigned_dongs is None
     assert [text for text in result.notes if text.startswith('[제외]')] == ['[제외] 네이버가 단지 정보를 주지 않은 1곳은 뺐습니다']
-    # 목록 자체가 null 이면 그 쪽은 0곳이다
+    # 목록 자체가 null 이면 0곳이 아니라 받지 못한 것이라 items 가 null(모름)이고 [실패] 로 알린다
     with _school_complex_client([{'totalCount': None, 'hasNextPage': None, 'list': None}], []) as client:
         result = list_school_complexes(client, 'B100000898', sort='거리순', limit=20)
-    assert (result.total, result.returned, result.has_more, result.notes) == (None, 0, None, [])
+    assert (result.total, result.items, result.has_more) == (None, None, None)
+    assert len(result.notes) == 1 and result.notes[0].startswith('[실패] ') and 'assigned_complexes.items' in result.notes[0]
 
 
 def test_school_complexes_empty_page_with_next_page_is_reported_without_asking_for_more_limit() -> None:
@@ -1461,16 +1487,19 @@ def test_pyeong_group_with_null_pyeong_types_is_unknown_for_that_group_only() ->
         {'representativePyeongName': '33평', 'representativePyeongNumber': 1, 'householdCount': 10, 'pyeongTypes': None},
         # 묶음 평형은 번호만 쓴다 (name 이 null 이어도 깨지지 않는다)
         {'representativePyeongName': '40평', 'representativePyeongNumber': 3, 'householdCount': 5, 'pyeongTypes': [{'number': 3}, {'number': 2, 'name': None}]},
+        # 묶음은 늘 대표 평형을 품어 빈 목록도 번호를 주지 않은 것이다 (평형 0개인 묶음이 아니다)
+        {'representativePyeongName': '50평', 'representativePyeongNumber': 4, 'householdCount': 1, 'pyeongTypes': []},
     ]
     with make_path_client([], {'/complex/pyeongGroups': _ok(groups)}) as client:
-        # complex: 그 묶음만 pyeong_ids 가 null(모름)이다
-        assert [group.pyeong_ids for group in _pyeong_groups(client, 100001, []) or []] == [None, [2, 3]]
+        # complex: 그 묶음만 pyeong_ids 가 null(모름)이다. complex 와 real-price --group 이 같은 응답을 같게 읽는다
+        assert [group.pyeong_ids for group in _pyeong_groups(client, 100001, []) or []] == [None, [2, 3], None]
         # real-price --group: 번호를 모르는 묶음은 건너뛰고 번호가 든 묶음에서 짝을 찾는다
         group, request_numbers = _find_pyeong_group(client, 100001, 2)
         assert (group.name, group.pyeong_ids, request_numbers) == ('40평', [2, 3], [3, 2])
+        # 번호를 모르는 묶음에 그 평형이 있을 수 있어 '묶음에 없음' 으로 단정하지 않는다
         with pytest.raises(JibsaError) as exc:
             _find_pyeong_group(client, 100001, 1)
-    assert exc.value.code == 'NOT_FOUND'
+    assert exc.value.code == 'UPSTREAM_ERROR'
 
 
 def test_price_per_pyeong_null_region_list_keeps_the_price() -> None:
@@ -1653,8 +1682,8 @@ def test_pagination_notes_do_not_say_both_all_and_partial() -> None:
         kwargs.setdefault('stalled', False)
         kwargs.setdefault('exhausted', False)
         more_keys = ('truncated', 'resumable', 'resumed', 'stalled', 'exhausted')
-        has_more = has_more_results(total, limit, inspected, **{key: kwargs[key] for key in more_keys if key in kwargs})
-        return pagination_notes(total, returned, limit, inspected, has_more=has_more, narrow='조건·지역', **kwargs)
+        has_more = has_more_results(total, limit, inspected, unpaged=False, **{key: kwargs[key] for key in more_keys if key in kwargs})
+        return pagination_notes(total, returned, limit, inspected, has_more=has_more, narrow='조건·지역', total_missing=False, cursor_missing=False, **kwargs)
 
     # 다음 쪽이 있다며 새 항목을 주지 않고 멈췄다 → '없습니다' 없이 확인한 데까지만 알린다
     stalled = notes(500, 0, 120, 0, stalled=True)
@@ -1664,9 +1693,9 @@ def test_pagination_notes_do_not_say_both_all_and_partial() -> None:
     assert PageScan(limit=120, max_requests=5, received=30, total=500, stalled=True).stopped_short(resumed=False)
     assert PageScan(limit=120, max_requests=5, received=30, total=30, stalled=True).stopped_short(resumed=True)
     assert notes(30, 30, 120, 30) == ['조건에 맞는 매물은 이 30건이 전부입니다']
-    # 끝까지 받았는데 서버 수가 더 크면 '전부' 와 [참고]. 반경 검색(total_basis)은 총수가 사각형 기준이라 [참고] 가 없다
+    # 끝까지 받았는데 서버 수가 더 크면 '전부' 라고 하지 않고 [참고] 만. 반경 검색(total_basis)은 총수가 사각형 기준이라 '전부' 다
     done = notes(150, 40, 120, 40)
-    assert '전부입니다' in done[0] and done[1].startswith('[참고] ') and len(done) == 2
+    assert len(done) == 1 and done[0].startswith('[참고] ') and '150건' in done[0]
     radius = notes(150, 40, 120, 40, total_basis='반경을 감싼 사각형 안')
     assert len(radius) == 1 and '전부입니다' in radius[0]
     excluded = notes(150, 30, 120, 40)
@@ -1691,7 +1720,7 @@ class _FakePage:
         self.has_next_page = has_next_page
         self.total_count = 99
         self.seed = None
-        self.last_info = None
+        self.last_info = [1]
 
     def null_items(self, field: str) -> int:
         return 0
@@ -1700,7 +1729,7 @@ class _FakePage:
 def _scan_fake_pages(pages: list[_FakePage], keep: Any) -> PageScan:
     scan = PageScan(limit=100, max_requests=2)
     queue = iter(pages)
-    scan_pages(scan, lambda size, seed, last_info: next(queue), keep, page_size=10)
+    scan_pages(scan, lambda size, seed, last_info: next(queue), keep, page_size=10, what='네이버 매물')
     return scan
 
 
@@ -1718,6 +1747,33 @@ def test_scan_pages_counts_pages_without_ids_or_with_only_empty_items() -> None:
     empty.null_items = lambda field: 2
     scan = _scan_fake_pages([_FakePage(['a']), empty], lambda item: item)
     assert not scan.stalled and scan.received == 3 and scan.null_items == 2
+
+
+def test_scan_pages_total_is_unknown_when_any_page_omits_it_and_stops_without_last_info() -> None:
+    # 한 쪽이라도 전체 수를 주지 않았으면 순서와 상관없이 total 은 None 이고 안내와 맞선다
+    first, second = _FakePage(['a']), _FakePage(['b'])
+    first.total_count, second.total_count = 500, None
+    scan = _scan_fake_pages([first, second], lambda item: item)
+    assert scan.total is None and scan.total_missing
+    first, second = _FakePage(['a']), _FakePage(['b'])
+    first.total_count, second.total_count = None, 500
+    scan = _scan_fake_pages([first, second], lambda item: item)
+    assert scan.total is None and scan.total_missing
+    # 다음 쪽이 있다는데 lastInfo 가 없으면 그 쪽에서 멈춘다 (요청 1회, 그 쪽은 센다). 정수 0 은 값이라 멈추지 않는다
+    for last_info, stops in [(None, True), ([], True), (0, False)]:
+        page = _FakePage(['a', 'b'])
+        page.last_info = last_info
+        requests: list[int] = []
+        scan = PageScan(limit=100, max_requests=2)
+        queue = iter([page, _FakePage(['c'], has_next_page=False)])
+
+        def fetch(size: int, seed: str | None, info: Any) -> _FakePage:
+            requests.append(size)
+            return next(queue)
+
+        scan_pages(scan, fetch, lambda item: item, page_size=10, what='네이버 매물')
+        assert scan.cursor_missing is stops and scan.stalled is stops
+        assert len(requests) == (1 if stops else 2) and scan.received == (2 if stops else 3)
 
 
 def test_real_price_around_km_is_rejected_for_apartment_complex() -> None:

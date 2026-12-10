@@ -113,14 +113,22 @@ def asking_ranges(prices: NaverComplexArticlePriceModel | None) -> dict[str, Amo
     return {name: value for name, value in ranges.items() if value is not None}
 
 
-def trade_article_counts(counts: NaverComplexArticleCountModel | NaverRedevelopmentAreaCountModel) -> dict[str, int]:
-    """거래 유형별 매물 수 (단지·단지 목록·재개발 구역 목록·재개발 상세의 `listing_counts`)."""
-    return {
+def trade_article_counts(
+    counts: NaverComplexArticleCountModel | NaverRedevelopmentAreaCountModel,
+) -> dict[str, int | None] | None:
+    """거래 유형별 매물 수 (단지·단지 목록·재개발 구역 목록·재개발 상세의 `listing_counts`). 키 순서는 sale·jeonse·wolse·short_term 이다.
+
+    네이버가 한 거래의 수를 주지 않으면 그 거래는 키를 두고 값을 `None`(모름)으로 낸다. 네 칸을 모두 주지 않으면 `None` 이다.
+    """
+    values = {
         'sale': counts.deal_count,
         'jeonse': counts.lease_deposit_count,
         'wolse': counts.lease_monthly_count,
         'short_term': counts.lease_short_term,
     }
+    if all(value is None for value in values.values()):
+        return None
+    return values
 
 
 def complex_row_fields(
@@ -136,8 +144,7 @@ def complex_row_fields(
 
     학교 배정 단지(`school`)·지역 단지 목록(`search complexes`)·단지 요약(`complex`)이 같은 값을 같은 식으로 내도록 한 곳에 둔다.
     호출부는 각 모델 생성자에 `**` 로 풀어 넣는다 (각 모델의 필드 순서와 `address`·`distance_km`·`url`·`assigned_dongs` 같은 자기 칸은
-    호출부가 정한다). `counts`·`prices` 가 없으면(서버가 주지 않음) 그 칸은 `None`(모름)이다. 단지 요약의 두 값은 응답 모델이 빈 모델로 채워
-    `None` 갈래에 닿지 않는다.
+    호출부가 정한다). `counts`·`prices` 가 없으면(서버가 주지 않음) 그 칸은 `None`(모름)이다.
 
     Args:
         type_code: 단지 유형 코드. 표에 없는 코드는 코드 그대로 내고, 빈 글자는 모름(None)이다.

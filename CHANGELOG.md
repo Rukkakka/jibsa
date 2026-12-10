@@ -5,8 +5,36 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 
 ## Unreleased
 
+### ⚠️ 호환 깨짐
+
+- 네이버 매물의 월세 0 이 `rent_manwon: null` 로 나간다 (`search listings`·`listing` 등 모든 목록·상세. 월세 0원 매물은 없어 네이버가 비운 값이다. 보증금·매매가 0 은 그대로). 월세를 숫자로만 읽던 쪽은 `null` 도 처리한다
+- 네이버 시세 `provider`(`complex --pyeong-id` 의 `estimated_prices`·`market-price`)가 기관 코드를 주지 않으면 `null`, 표에 없는 코드면 `알 수 없는 값 (코드)` 로 나간다 (전에는 `알 수 없음`)
+- 네이버 `school` 의 `assignment` 글자가 `배정` 에서 `자동 배정` 으로 바뀌었다 (`complex`·`listing` 의 `schools[]` 도 같다). 글자로 비교하던 쪽은 새 글자로 고친다
+- 네이버가 값을 비워 줘도 명령이 실패하지 않고 `null`(모름)로 나가는 칸이 늘었다. 값이 있다고 가정하던 쪽은 `null` 을 모름으로 처리한다: `listing_counts`(`complex`·`search complexes`·`redevelopment`·`search redevelopments`·`school --assigned-complexes`. 매물 수를 주지 않으면 전체가 `null`, 한 거래의 수만 주지 않으면 그 키 값만 `null` 이고 0건이 아니다), `asking_ranges`(`complex`·`redevelopment`. 호가를 주지 않으면 `null`), `pyeongs[].pyeong_id`·`name`(번호가 `null` 인 평형은 `--pyeong-id` 에 쓸 수 없다), `pyeong_groups[].pyeong_ids`(네이버가 묶음의 평형 목록을 빈 목록으로 줘도 `[]` 가 아니라 `null`), `search complexes`·`school --assigned-complexes` 의 단지 `name`, 재건축 `reconstruction.steps`, 매물 상세의 `nearby_stations`·`bus_routes`(지하철·버스 목록 중 한쪽만 주지 않으면 그 칸만), 평당 호가의 `base_date`(지역 목록에 빈 항목이 섞이면 `[제외]` 와 함께), `market-price` 의 `providers[].weeks`(기관의 매매·전세 평균 칸을 통째로 주지 않으면. 시세가 없는 기관은 전처럼 `providers` 에 없다)
+- 네이버 `redevelopment` 의 `asking_ranges` 에 `wolse`·`short_term` 키(보증금·월세 짝)가 나올 수 있다 (웹 재개발 목록 카드가 같은 호가를 그린다. `--trade` 로 고른 거래만). `search redevelopments` 는 지금처럼 `sale` 만 있다
+- 네이버 단지형 빌라(연립·다세대·도시형) 매물의 `parking` 이 매물 대수가 있으면 `불가 (5대, 세대당 0.71대)` 꼴로 나간다 (전에는 `불가 (단지 전체 5대)`). 단지 번호가 없는 단지형 빌라는 `nearby_development` 키가 없다
+- 네이버 `school --assigned-complexes` 의 쪽 조회가 실패하면(요청 실패·`isSuccess` false·목록 null) 명령 전체 에러 대신 학교 상세는 그대로 내고 첫 쪽이면 `assigned_complexes.items`·`has_more` 가 `null` 과 `[실패]`, 둘째 쪽부터면 받은 곳까지와 `[실패]`(총수가 받은 수보다 크면 `[일부]` 도) 로 나간다
+- 네이버 `real-price` 가 쪽마다 10건씩 이어 받지 않고 네이버 웹 전체 보기 첫 쪽과 같은 100건을 요청 1회로 받아 앞 `--limit` 건을 낸다 (`--limit` 최대 100은 그대로). 거래가 100건 이하면 `--limit` 이 작아도 `total` 이 나온다
+- 네이버가 `hasNextPage` 를 주지 않거나 받은 쪽 중 한 쪽이라도 `totalCount` 를 주지 않으면 `has_more`·`total` 이 `null` 이다 (`totalCount` 만 빠졌고 첫 쪽부터 끝까지 받았고 빈 항목을 빼지 않았으면 `total` 은 받은 수. `search listings`·`search complexes`·`search redevelopments`·`--complex`·`--redevelopment`·`school --assigned-complexes`. 읽는 쪽은 `has_more: null` 을 '더 있는지 모름'으로 읽는다). `[참고]` 안내가 함께 나가 매일 감시가 응답 변경을 잡는다
+- 네이버 오피스텔분양권 매물 상세의 계약면적이 `supply_area_m2` 가 아니라 `contract_area_m2` 로 나가고 `supply_area_m2` 는 `null` 이다 (오피스텔과 같다)
+- 네이버 `region-trend` 의 `weeks[].week_start` 가 `YYYY-MM-DD` 로 읽은 값이다 (날짜로 읽지 못하는 글자면 `null` 과 `[참고]`)
+- 네이버 `region-trend` 의 `listing_count_trend.weeks`·`trade_count_trend.weeks` 가 네이버가 주별 값을 주지 않으면 `[]` 가 아니라 `null`(모름)이다
+- 네이버 `regions` 의 리(세종 읍·면 아래 117곳)처럼 네이버가 좌표를 0,0 으로 주는 곳은 `lat`·`lng` 가 `0` 이 아니라 `null`(모름)이다. 다른 명령의 좌표 칸도 0,0 이면 `null` 이다
+- 네이버 파이썬 API 의 `NaverRegion.lat`·`lng` 가 `float | None` 이다 (`resolve_search_region` 이 좌표 없는 동·단지를 돌려줄 수 있다)
+
 ### 변경
 
+- 네이버 안내 문구가 바뀌었다: 서버가 끝이라 했는데 센 수보다 적게 받으면 '이 N건이 전부입니다' 와 '네이버가 센 수는 M건이지만…' 이 함께 나가던 것이 뒤의 것 하나로, 이어 받을 수 있는 요청 상한 안내가 `[일부]` 대신 `[참고]` 한 줄로, 재개발 구역 목록의 `[제외]` 사유가 '중복이거나 … 수를 모르는' 꼴로, `real-price` 빌라 `--period 3개월` 이 상한에 걸리면 '더 줄일 수 없습니다' 로 나간다
+- 네이버 이름 해석(동·역·단지·재개발 구역)이 자동완성에 빈 항목이 섞였거나 다음 쪽이 있는지 알려 주지 않으면 후보가 하나뿐이어도 고르지 않고 `REGION_AMBIGUOUS` 로 멈춘다 (`message` 끝에 이유, `candidate_count` 는 모르면 `null`. 이름이 정확히 같은 역도 역 자동완성에 빈 항목이 섞였거나 다음 쪽을 모르면 후보에 `--lat/--lng` 를 붙여 멈추고, 동 이름 전체 확인을 못 한 경우와 `regions` 가 다음 쪽을 모르는 경우에도 이유가 붙는다). 후보가 모두 빈 항목이면 `UPSTREAM_ERROR` 다.
+- 네이버 `search listings --redevelopment <없는 구역 번호>` 가 0건 대신 `NOT_FOUND` 다 (매물이 0건일 때만 구역 정보 요청 1회가 더 든다)
+- 네이버 `school --complex` 의 단지 정보가 실패 응답이면 `UPSTREAM_ERROR` 다
+- 네이버 `region-trend` 가 법정동 코드가 있는 동·단지 후보면 네이버가 좌표를 주지 않아도 받는다 (검색 명령은 지금처럼 `REGION_NOT_FOUND`)
+- 네이버 단지형 빌라 매물의 `nearby_development` 가 단지 기준(웹과 같은 `development/villa`)으로 나가 거리가 웹과 같아졌다 (홍대입구역 1041m → 1040m)
+- 네이버 매물 상세: 원룸 구조 코드가 표에 없으면 `알 수 없는 값 (코드)`, 빈 시설·관리비 항목 코드는 건너뛴다, 관리비가 항목별형인데 목록이 비어 오면 `0`·`[]`(웹 '관리비 0원')
+- 네이버 `complex --pyeong-id` 의 평형 관리비가 월평균만 없어도 나머지 금액을 낸다
+- 네이버 지역 해석이 법정동 코드가 빈 글자로 온 동·단지를 그 빈 글자를 코드로 쓰지 않는다: `region-trend` 는 좌표로 법정동을 찾고, 검색 명령(`search listings`·`search complexes`·`search redevelopments`)은 동 경계 대신 반경으로 찾는다 (`radius_km`)
+- 네이버 `regions` 의 `level` 이 리 단위(세종 읍·면 아래)면 `리`(전에는 `null`), 표에 없는 단위면 `알 수 없는 값 (코드)` 이다
+- 네이버 옛 명령 `complexes`·`items`·`item` 과 옛 옵션 `--parking`(두 뜻)·`--pyeong`(평형 번호) 을 치면 `hint` 가 바뀐 명령·옵션을 알린다
 - 소스별 `--help` 의 하위 명령 목록과, 없는 하위 명령을 준 사용법 오류 hint 의 "하위 명령: …" 나열이 이름순으로 바뀜 (하위 그룹은 전처럼 명령들 뒤에 온다). 명령·옵션은 그대로다. 당근 `--verbose` 진행 로그의 로거 이름이 `jibsa.cli.daangn` 에서 `jibsa.cli.daangn.search.locations` 로 바뀐다 (CLI 를 명령별 파일로 나눈 결과)
 - 사이트 API 가 재시도 뒤에도 502·503·504 를 주면 `UPSTREAM_ERROR` 의 `hint` 가 업데이트 대신 사이트 장애 안내(잠시 뒤 한 번만 다시, 같으면 다른 소스)로 나온다 (500 은 그대로)
 - 응답에서 뺀 빈 항목의 `[제외]` 공통 안내가 자리별 안내가 있는 결과에도 붙는다 (`… 응답 전체에서 뺀 빈 항목은 모두 N개입니다 (위 안내의 것과 겹칠 수 있습니다)`)
@@ -21,6 +49,16 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 직방 `real-price` 가 평형 정보에 빈 항목이 섞인 응답에서 `PARSE_ERROR` 로 실패하던 문제 (빼고 읽고 `[제외]` 로 알린다)
 - 직방 `real-price --pyeong-id` 가 단지 평형 정보가 빠진 응답에서 평형 확인을 건너뛰어 다른 단지의 평형 ID 에도 에러 없이 그 평형의 거래를 내던 문제 (이제 `UPSTREAM_ERROR`. 평형을 주지 않은 조회는 그대로 결과를 낸다)
 - `docs/common.md` 의 `--fields` 예시 오류
+- 네이버 `complex`·`market-price` 의 시세 칸 일부가 `null` 로 오면 `PARSE_ERROR` 로 실패하던 문제 (그 주의 그 값만 `null` 이다). `construction_company`·재개발 `business_step`(`redevelopment`·`search redevelopments`) 빈 글자는 `null` 이다
+- 네이버 좌표(단지·구역·매물·주소)가 비어 오면 명령 전체가 `PARSE_ERROR` 로 실패하던 문제 (그 단지·구역·매물만 좌표를 모른다)
+- 네이버 목록(`search listings`·`search complexes`·`search redevelopments`·`--complex`·`--redevelopment`)의 한 쪽에 네이버가 목록 칸을 주지 않으면 0건(중간 쪽이면 일부만 받음)으로 내던 문제. 이제 `UPSTREAM_ERROR` 다. 역·좌표로 찾는 `search redevelopments` 에서 구역 위치 목록을 주지 않으면 모든 구역을 '위치를 모름' 으로 빼 0곳을 내던 것도 `UPSTREAM_ERROR` 다
+- 네이버 `real-price` 가 실거래 목록 칸을 주지 않으면 0건으로 내던 문제 (이제 `UPSTREAM_ERROR`). `--group` 에서 번호를 모르는 묶음 때문에 평형이 든 묶음을 정할 수 없으면 없는 평형(`NOT_FOUND`)으로 단정하던 문제 (이제 `UPSTREAM_ERROR`)
+- 네이버 평형·동 번호 확인(`complex --pyeong-id`·`--building-dong`, `search listings --complex`, `real-price`, `market-price`)이 네이버가 번호를 주지 않은 평형·동이나 빈 항목이 섞인 목록에서 찾는 번호를 없다고(`NOT_FOUND`) 단정하던 문제 (이제 그중 하나일 수 있어 `UPSTREAM_ERROR` 이고 `hint` 는 번호를 아는 평형·동. 평형 목록이 빈 항목뿐이면 빌라 단지로 잘못 보지 않는다)
+- 네이버 지역 매물 검색이 이어 받기 위치(`lastInfo`)를 주지 않은 쪽의 `next` 를 내 이어 받기가 첫 쪽을 다시 받던 문제. `search listings`·`search complexes`·`search redevelopments`·`--complex`·`--redevelopment` 는 이제 그 쪽에서 멈추고 `next` 를 내지 않는다. `has_more` 는 덜 받았거나 전체 수를 모르면 `true` 이고 `[일부]` 가 조건·지역을 좁히라고 알린다
+- 네이버 목록에서 받은 쪽 중 `totalCount` 를 주지 않은 쪽이 있는데도 `total` 에 앞 쪽 값이 남아 `[참고]` 안내와 어긋나던 문제 (이제 `total` 은 `null`)
+- 네이버 주소 검색이 지번·도로명 묶음을 줬는데 목록이 비어 있으면 못 찾은 것(`REGION_NOT_FOUND`)으로 내던 문제와, 그 전체 수(`totalCount`)가 `null` 이면 `PARSE_ERROR` 로 실패하던 문제 (이제 둘 다 `UPSTREAM_ERROR` `네이버 주소 검색 응답에 목록이 없습니다`)
+- 네이버 이름 해석(동·역·단지·재개발 구역)이 자동완성 후보 목록 칸을 `null` 로 받으면 후보 없음으로 읽어 동 대신 같은 이름의 역·단지로 넘어가거나 `NOT_FOUND` 를 내던 문제 (이제 `UPSTREAM_ERROR`)
+- 네이버 단독·다가구 목록 매물의 `floor`·`building_floor` 가 층 범위 글자(`-1/3`)를 해당 층으로 읽던 문제
 
 ## 0.13.0 — 2026-12-07
 

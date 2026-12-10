@@ -53,12 +53,12 @@ class NaverRedevelopmentDetail(Result):
         Field(description='계획 건폐율 (%)')
     ] = None
     listing_counts: Annotated[
-        dict[str, int],
-        Field(description='거래 유형별 현재 매물 수 (매매·전세·월세·단기임대). 거래 유형을 고르면 그 유형만')
+        dict[str, int | None] | None,
+        Field(description='거래 유형별 현재 매물 수 (매매·전세·월세·단기임대). 거래 유형을 고르면 그 유형만. 네이버가 매물 수를 주지 않으면 null, 한 거래의 수만 주지 않으면 그 키 값이 null')
     ]
     asking_ranges: Annotated[
-        dict[str, AmountRange],
-        Field(description='거래 유형별 호가 범위 {sale: {lowest, highest}, jeonse: …} (만원). sale 은 price_manwon, jeonse 는 deposit_manwon. 그 거래 매물이 없거나 --trade 로 고르지 않은 거래는 키가 없다. 한 끝만 비면 그 끝 금액만 null')
+        dict[str, AmountRange] | None,
+        Field(description='거래 유형별 호가 범위 {sale: {lowest, highest}, jeonse: …, wolse: …, short_term: …} (만원). sale 은 price_manwon, jeonse 는 deposit_manwon, wolse·short_term 은 deposit_manwon·rent_manwon 짝. 그 거래 매물이 없거나 --trade 로 고르지 않은 거래는 키가 없다. 한 끝만 비면 그 끝 금액만 null. 네이버가 호가 정보를 주지 않으면 null')
     ]
     url: Annotated[
         str,

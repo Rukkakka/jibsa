@@ -69,6 +69,8 @@ def redevelopment_command(
 
     with handle_errors(SOURCE), NaverClient() as client:
         region, notes, code, scope = area_location(client, query, lat, lng, radius)
+        # 좌표를 요구해 찾아(`resolve_location` 의 `radius_search`) 좌표 없는 후보는 위치 해석에서 REGION_NOT_FOUND 로 멈췄다
+        assert region.lat is not None and region.lng is not None
         result = list_redevelopment_areas(
             client,
             region.lat,

@@ -152,7 +152,7 @@ def _search_listing_pages(
 
     scan_pages(
         scan, fetch, listing_keeper(listings, (lat, lng), None if by_boundary else radius_km, held=held),
-        page_size=LEGAL_DIVISION_PAGE_SIZE if by_boundary else BOUNDED_PAGE_SIZE, start=resume_cursor(start),
+        what='네이버 매물', page_size=LEGAL_DIVISION_PAGE_SIZE if by_boundary else BOUNDED_PAGE_SIZE, start=resume_cursor(start),
     )
     total, inspected, truncated = scan.total, scan.received, scan.truncated
     next_position = cursor_position(scan.cursor) or None
@@ -162,7 +162,14 @@ def _search_listing_pages(
         keep_unread_dates(held.get(listing.id, ()))
     notes: list[str] = []
     area = area_scope(legal_division_code, radius_km)
-    if truncated:
+    if truncated and next_position is not None:
+        # 이어 받을 수 있으면 [일부]·--next 안내는 pagination_notes 의 것 하나만 남기고 상한 안내는 사실만 알린다
+        notes.append(note(
+            '참고',
+            f'네이버 차단을 피하려고 한 번에 {boundary_label} 전체에서 {inspected}건까지만 훑었습니다' if by_boundary
+            else f'네이버 차단을 피하려고 한 번에 정렬 순서로 {inspected}건까지만 훑었습니다',
+        ))
+    elif truncated:
         notes.append(note(
             '일부',
             (
@@ -178,14 +185,14 @@ def _search_listing_pages(
     # [일부] 안내와 결과의 has_more 칸이 같은 값을 쓴다
     has_more = has_more_results(
         total, limit, inspected, truncated=truncated, resumable=next_position is not None, resumed=start is not None,
-        stalled=stalled, exhausted=scan.exhausted,
+        stalled=stalled, exhausted=scan.exhausted, unpaged=scan.unpaged,
     )
     notes += pagination_notes(
         total, len(result), limit, inspected, truncated=truncated,
         excluded_reason=EXCLUDED_REASON if by_boundary else RADIUS_EXCLUDED_REASON,
         resumable=next_position is not None, resumed=start is not None,
         scope=area.scope, total_basis=area.total_basis, null_items=scan.null_items,
-        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, narrow=area.narrow,
+        stalled=stalled, exhausted=scan.exhausted, has_more=has_more, total_missing=scan.total_missing, cursor_missing=scan.cursor_missing, narrow=area.narrow,
     )
     notes += scan_null_items_notes(scan, '네이버 매물')
     # 멈추면 커서가 None 이라 next_position 도 None 이다. has_more 는 true 이고 next 는 없다 (CLI 는 next_position 이 있을 때만 next 를 붙인다)
