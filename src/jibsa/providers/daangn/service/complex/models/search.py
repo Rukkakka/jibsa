@@ -3,6 +3,8 @@
 from pydantic import (
     ConfigDict,
     Field,
+    field_validator,
+    model_validator,
 )
 
 from jibsa.core.result import Page
@@ -11,10 +13,15 @@ from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
     DaangnRegionComplex,
 )
+from jibsa.providers.daangn.service.complex.constants import (
+    COMPLEX_TRADE_BY_TRADE_TYPE,
+    DEFAULT_COMPLEX_TRADE_TYPE,
+)
 from jibsa.providers.daangn.service.region.models.area import DaangnRealsaleRegion
 
 from typing import (
     Annotated,
+    Self,
 )
 
 
@@ -54,11 +61,9 @@ class DaangnComplexConditions(RequestModel):
         list[str],
         Field(description='단지 유형 (COMPLEX_TYPE_FILTER_BY_LABEL). 비면 전체 (도시형 생활주택도 섞인다)')
     ] = []
-    # 리뷰 오탐 (2026-11-20): CLI(search complexes)는 --trade 없이 보증금·월세 조건을 막지만, 이 설명은 라이브러리로 직접 부를 때의
-    # 동작이다 (complex.py 의 조건 만들기와 맞다)
     trade_type: Annotated[
         str | None,
-        Field(description='가격 조건과 단지마다 붙는 최근 실거래의 거래 유형 (매매·전세·월세). 없으면 매매로 보여 주고, 필터로는 가격 조건(보증금·월세·매매가 중 하나)이 있을 때만 기본 매매를 보낸다')
+        Field(description='가격 조건과 단지마다 붙는 최근 실거래의 거래 유형 (매매·전세·월세). 없으면 매매로 보여 주고, 필터로는 가격 조건이 있을 때만 보낸다 (거래 유형 없이 쓸 수 있는 가격 조건은 매매가뿐이라 그때는 기본 매매)')
     ] = None
     deposit_min: Annotated[
         int | None,
@@ -108,6 +113,25 @@ class DaangnComplexConditions(RequestModel):
         float | None,
         Field(description='세대당 주차 대수 하한')
     ] = None
+
+    @field_validator('trade_type')
+    @classmethod
+    def trade_type_known(cls, value: str | None) -> str | None:
+        if value is not None and value not in COMPLEX_TRADE_BY_TRADE_TYPE:
+            raise ValueError('거래 유형은 매매, 전세, 월세 중 하나입니다')
+        return value
+
+    @model_validator(mode='after')
+    def price_conditions_match_trade_type(self) -> Self:
+        # 당근은 거래 유형에 없는 가격 조건을 무시해 조건이 걸린 줄 알게 되므로 막는다
+        trade_type = self.trade_type or DEFAULT_COMPLEX_TRADE_TYPE
+        if trade_type != '매매' and (self.price_min is not None or self.price_max is not None):
+            raise ValueError('매매가 조건은 거래 유형이 매매일 때만 씁니다')
+        if trade_type == '매매' and (self.deposit_min is not None or self.deposit_max is not None):
+            raise ValueError('보증금 조건은 거래 유형이 전세 또는 월세일 때만 씁니다')
+        if trade_type != '월세' and (self.rent_min is not None or self.rent_max is not None):
+            raise ValueError('월세 조건은 거래 유형이 월세일 때만 씁니다')
+        return self
 
 
 class DaangnBoundsComplexesResult(Page[DaangnRegionComplex]):

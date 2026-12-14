@@ -1,6 +1,7 @@
 """당근 `jibsa daangn search complexes` 명령: 지도 범위 단지 목록."""
 
 import typer
+from pydantic import ValidationError
 
 from jibsa.cli.common.options import (
     PrettyOption,
@@ -8,7 +9,11 @@ from jibsa.cli.common.options import (
     split_csv,
     validate_ranges,
 )
-from jibsa.cli.common.output import emit, handle_errors
+from jibsa.cli.common.output import (
+    emit,
+    handle_errors,
+    request_validation_message,
+)
 from jibsa.cli.daangn.common import REGION_ARGUMENT_HELP, SOURCE, complex_name_hint
 from jibsa.cli.daangn.search.common import (
     ApprovalOption,
@@ -17,6 +22,7 @@ from jibsa.cli.daangn.search.common import (
     require_one_place,
     search_app,
 )
+from jibsa.core.errors import JibsaError
 from jibsa.core.notes import note
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.service.common.constants import (
@@ -29,10 +35,7 @@ from jibsa.providers.daangn.service.common.constants import (
     REAL_PRICE_TRADE_TYPES,
 )
 from jibsa.providers.daangn.service.common.response import FeedQueryRejectedError
-from jibsa.providers.daangn.service.complex.constants import (
-    COMPLEX_SORT_BY_LABEL,
-    DEFAULT_COMPLEX_TRADE_TYPE,
-)
+from jibsa.providers.daangn.service.complex.constants import COMPLEX_SORT_BY_LABEL
 from jibsa.providers.daangn.service.complex.models.search import (
     DaangnBoundsComplexesResult,
     DaangnComplexConditions,
@@ -46,6 +49,13 @@ from jibsa.providers.daangn.service.region.area import map_query_rejected_error
 
 from typing import Annotated
 
+
+# 가격 조건과 거래 유형의 어긋남을 고칠 옵션 안내
+PRICE_TRADE_HINT = (
+    '가격 조건에 맞는 --trade 를 주세요: --price-min/--price-max 는 --trade 매매, '
+    '--deposit-min/--deposit-max 는 --trade 전세 또는 월세, --rent-min/--rent-max 는 --trade 월세 '
+    '(--trade 를 빼면 매매)'
+)
 
 ComplexZoomOption = Annotated[
     int | None,
@@ -121,31 +131,34 @@ def complexes_command(
     approvals = split_csv([approval] if approval is not None else None, tuple(BUILDING_APPROVAL_FILTER_BY_LABEL), '--building-age')
     if len(approvals) > 1:
         raise typer.BadParameter('사용승인일은 하나만 받습니다', param_hint='--building-age')
-    trade_type = trade_types[0] if trade_types else DEFAULT_COMPLEX_TRADE_TYPE
-    # 거래 유형에 없는 가격 조건은 당근이 무시하므로 조건이 걸린 줄 알지 않도록 막는다
-    if trade_type != '매매' and (price_min is not None or price_max is not None):
-        raise typer.BadParameter('매매가 조건은 --trade 매매 일 때만 씁니다', param_hint='--price-min / --price-max')
-    if trade_type == '매매' and (deposit_min is not None or deposit_max is not None):
-        raise typer.BadParameter('보증금 조건은 --trade 전세 또는 월세 일 때만 씁니다', param_hint='--deposit-min / --deposit-max')
-    if trade_type != '월세' and (rent_min is not None or rent_max is not None):
-        raise typer.BadParameter('월세 조건은 --trade 월세 일 때만 씁니다', param_hint='--rent-min / --rent-max')
     with handle_errors(SOURCE), DaangnClient() as client:
-        conditions = DaangnComplexConditions(
-            complex_types=split_csv(complex_type, tuple(COMPLEX_TYPE_FILTER_BY_LABEL), '--type'),
-            trade_type=trade_types[0] if trade_types else None,
-            deposit_min=deposit_min,
-            deposit_max=deposit_max,
-            rent_min=rent_min,
-            rent_max=rent_max,
-            price_min=price_min,
-            price_max=price_max,
-            area_min=area_min,
-            area_max=area_max,
-            building_approval=approvals[0] if approvals else None,
-            household_min=household_min,
-            household_max=household_max,
-            parking_min=parking_min,
-        )
+        try:
+            conditions = DaangnComplexConditions(
+                complex_types=split_csv(complex_type, tuple(COMPLEX_TYPE_FILTER_BY_LABEL), '--type'),
+                trade_type=trade_types[0] if trade_types else None,
+                deposit_min=deposit_min,
+                deposit_max=deposit_max,
+                rent_min=rent_min,
+                rent_max=rent_max,
+                price_min=price_min,
+                price_max=price_max,
+                area_min=area_min,
+                area_max=area_max,
+                building_approval=approvals[0] if approvals else None,
+                household_min=household_min,
+                household_max=household_max,
+                parking_min=parking_min,
+            )
+        except ValidationError as exc:
+            # 가격 조건과 거래 유형의 어긋남은 서비스 모델이 막는다(파이썬에서 불러도). 모델 문구에는 CLI 옵션 이름이 없어 고칠 옵션을 hint 로 알린다
+            model_errors = [error for error in exc.errors() if not error['loc']]
+            if not model_errors:
+                raise
+            raise JibsaError(
+                code='INVALID_ARGUMENT',
+                message=request_validation_message(model_errors),
+                hint=PRICE_TRADE_HINT,
+            ) from None
         result: DaangnRegionComplexesResult | DaangnBoundsComplexesResult
         if lat is not None and lng is not None:
             try:

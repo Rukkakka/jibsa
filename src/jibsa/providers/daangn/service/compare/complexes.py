@@ -50,19 +50,36 @@ from jibsa.providers.daangn.service.compare.models.complexes import (
 from typing import Literal
 
 
-def _asking_averages(complex_: DaangnCompareComplexModel) -> dict[str, DaangnAskingAverage]:
+def _asking_averages(complex_: DaangnCompareComplexModel, notes: list[str]) -> dict[str, DaangnAskingAverage] | None:
     """호가 매물 거래 조건을 매매·전세·월세로 나눠 평균을 낸다 (당근 웹 비교 화면 `je`). 매물 하나에 거래 조건이 여럿이면 각각 센다.
 
     웹처럼 거래 종류(`__typename`)로 나누고 0원은 뺀다. 매매는 매매가, 전세는 전세금, 월세는 보증금 평균이다 (월세액이 아니다).
     단기임대는 세지 않는다. 매물이 없는 거래는 키를 넣지 않는다. 예전에는 최저~최고 범위였고 0원도 셌으며 월세는 월세액이었다 (#215,
     2026-11-12 번들 대조).
+
+    호가 매물 연결이나 목록(`edges`)이 null 이거나 빈 항목(null 원소·node 가 null 인 edge·거래 조건 목록이 null 인 매물·거래 조건 목록의 null 원소)이 있으면 None 이다.
+    웹은 호가 매물 목록의 null 을 거르지 않아 null 이 섞이면 평균을 보여 주지 못하므로(compare 번들 `Ne`, 2026-12-11 번들 대조) 일부만으로
+    평균을 내지 않는다. 빈 항목 때문이면 `notes` 에 안내를 붙이고, 연결·목록이 null 인 모름은 안내 없이 null 이다 (`latest_trades` 와 같다).
     """
+    if complex_.asking_articles is None or complex_.asking_articles.edges is None:
+        return None
+    edges = complex_.asking_articles.edges
+    blank = (
+        complex_.asking_articles.null_items('edges')
+        + sum(1 for edge in edges if edge.node is None)
+        + sum(edge.node.null_items('trades') for edge in edges if edge.node)
+        + sum(1 for edge in edges if edge.node and edge.node.trades is None)
+    )
+    if blank:
+        notes.append(null_items_note(
+            f'당근 단지 비교 {complex_.name} 호가 매물' if complex_.name else '당근 단지 비교 호가 매물', blank, ('asking_averages',),
+        ))
+        return None
     sale: list[int] = []
     jeonse: list[int] = []
     deposit: list[int] = []
-    edges = complex_.asking_articles.edges if complex_.asking_articles else []
     for edge in edges:
-        for trade in edge.node.trades if edge.node else []:
+        for trade in (edge.node.trades or []) if edge.node else []:
             if trade.typename == 'BuyTrade' and trade.price:
                 sale.append(trade.price)
             elif trade.typename == 'BorrowTrade' and trade.deposit:
@@ -116,14 +133,17 @@ def _select_pyeong(
 ) -> tuple[bool, DaangnCompareAreaGroupModel, DaangnComparePyInfoModel] | None:
     """비교할 평형을 웹 비교 화면(`ve`·`_e`)처럼 고른다: 목표 면적이 없으면 대표 묶음(없으면 첫 묶음), 있으면 묶음마다 세대수가
     가장 많은 평형의 전용면적 정수가 목표와 가장 가까운 묶음 (같으면 대표 묶음, 그다음 세대수 많은 묶음). 그 묶음에서 세대수가
-    가장 많은 평형이다."""
+    가장 많은 평형이다. 평형 묶음 목록이나 어느 묶음의 평형 목록을 당근이 주지 않았으면(null) 그 묶음의 세대수 최다 평형을 몰라
+    대표·가장 가까운 묶음을 웹처럼 고를 수 없어 None 이다."""
     supply, groups = pyeong_groups(column)
+    if groups is None or any(group.py_infos is None for group in groups):
+        return None
     # 대표 묶음은 평형이 있는 묶음 중에서 고른다. 인기 급상승 단지(`list_trending_complexes`)는 웹 식이 달라 평형이 없는 묶음까지
     # 포함한 묶음 전체에서 대표 묶음을 고른다 (합치지 않는다)
     # 묶음마다 세대수가 가장 많은 평형 (웹 compare 의 `$`)
     tops = [
         (group, info) for group in groups
-        if (info := most_households(group.py_infos, lambda py_info: py_info.ptp_tot_hseh_cnt)) is not None
+        if (info := most_households(group.py_infos or [], lambda py_info: py_info.ptp_tot_hseh_cnt)) is not None
     ]
     if not tops:
         return None
@@ -172,7 +192,7 @@ def _compare_pyeong(column: DaangnCompareComplexModel, target_m2: float | None, 
     # 리뷰 오탐 (2026-11-19): 웹 compare 의 ge 도 평형 코드가 null 이면 바로 null 이라 칸을 비운다 (번들 compare-C6ozJ7Nu.js 대조)
     found = next(
         (
-            (candidate, item) for candidate in danji.exclusive_area_groups for item in candidate.py_infos
+            (candidate, item) for candidate in danji.exclusive_area_groups or [] for item in candidate.py_infos or []
             if chosen.ptp_cd is not None and item.ptp_cd == chosen.ptp_cd
         ),
         None,
@@ -214,6 +234,7 @@ def _compare_pyeong(column: DaangnCompareComplexModel, target_m2: float | None, 
     kb_base_date = read_date(kb.survey_base_date, 'KB 시세 기준일') if kb else None
     return DaangnComparePyeong(
         pyeong=group.label if supply else None,
+        supply=supply,
         area_group=exclusive_group.label,
         representative=bool(group.is_representative),
         type_name=chosen.ptp,
@@ -263,7 +284,7 @@ def _comparison(complex_: DaangnCompareComplexModel, target_m2: float | None, no
         parking_per_household=danji.hseh_parking_cnt if danji else None,
         building_floor_range=number_range(danji.min_floor, danji.max_floor) if danji else None,
         listing_count=complex_.live_article_count.total if complex_.live_article_count else None,
-        asking_averages=_asking_averages(complex_),
+        asking_averages=_asking_averages(complex_, notes),
         # 리뷰 오탐 (2026-11-19, 근거 고침 2026-11-20): 원 단위까지 내는 값이다 (AGENTS.md 금액 규칙). 웹 표시(managementCost `v`)는
         # 1만원 이상이면 `Math.round(e/1e4)` 만원 정수, 그 아래는 `Math.round(e)` 원이라 jibsa 값과 소수 아래가 다르다. 이 차이는
         # 개발 가이드 daangn.md 의 '웹과 다른 점' 절(관리비 항목)에 적는다 (단지 비교 설명은 같은 가이드 '단지·실거래' 절)
@@ -274,7 +295,7 @@ def _comparison(complex_: DaangnCompareComplexModel, target_m2: float | None, no
         manage_cost_per_m2_manwon=round(per_m2 / 10000, 4) if per_m2 is not None else None,
         manage_cost_period=f'{months[0][:4]}-{months[0][4:]}~{months[-1][:4]}-{months[-1][4:]}' if months else None,
         review_count=complex_.lived_review_count,
-        # 단지 공공 정보가 없으면 학교·역·면적 묶음은 모른다 (null). `complex_to_summary` 와 같다.
+        # 단지 공공 정보가 없거나 당근이 그 목록을 주지 않으면(null) 학교·역·면적 묶음은 모른다 (null). `complex_to_summary` 와 같다.
         # 2026-10-11 실측: 화곡동·역삼동·이도2동의 소규모 아파트·오피스텔·도시형 15곳 모두 있었다
         schools=[
             DaangnCompareSchool(
@@ -283,8 +304,8 @@ def _comparison(complex_: DaangnCompareComplexModel, target_m2: float | None, no
                 walk_minutes=school.working_time,
             )
             for school in danji.assigned_schools
-        ] if danji else None,
-        stations=_subways(danji.subway_info) if danji else None,
+        ] if danji and danji.assigned_schools is not None else None,
+        stations=_subways(danji.subway_info) if danji and danji.subway_info is not None else None,
         pyeong=pyeong,
         url=COMPLEX_URL.format(complex_.original_id),
     )

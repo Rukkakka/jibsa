@@ -68,27 +68,27 @@ class DaangnTrendingAreaGroupModel(DaangnBaseResponseModel):
         Field(description='대표 평형', alias='isRepresentative')
     ] = None
     py_infos: Annotated[
-        list[DaangnTrendingPyInfoModel],
-        Field(description='평형', alias='pyInfos')
-    ] = []
+        list[DaangnTrendingPyInfoModel] | None,
+        Field(description='평형. null 이면 모름', alias='pyInfos')
+    ] = None
 
 
 class DaangnTrendingDanjiModel(DaangnBaseResponseModel):
     """인기 단지 공공 정보."""
 
     exclusive_area_groups: Annotated[
-        list[DaangnTrendingAreaGroupModel],
-        Field(description='전용면적 묶음', alias='exclusiveAreaGroups')
-    ] = []
+        list[DaangnTrendingAreaGroupModel] | None,
+        Field(description='전용면적 묶음. null 이면 모름', alias='exclusiveAreaGroups')
+    ] = None
 
 
 class DaangnTrendingComplexModel(DaangnBaseResponseModel):
     """인기 급상승 단지. 사진(`imagesV2`)은 읽지 않는다."""
 
     original_id: Annotated[
-        str,
-        Field(description='단지 ID', alias='originalId')
-    ]
+        str | None,
+        Field(description='단지 ID. null 이면 그 단지를 결과에서 뺀다', alias='originalId')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='단지 이름')

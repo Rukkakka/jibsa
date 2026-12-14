@@ -78,7 +78,7 @@ def _dong_guide(region: DaangnRealsaleRegion, dongs: list[DaangnReviewDong] | No
         return ''
     # 그대로 다시 넣으면 찾히는 이름이다 (`DaangnArea.full_name` 과 같은 꼴)
     full_name = join_address(region.name1, region.name2, dongs[0].name)
-    return f". 동의 {topic} jibsa daangn region-reviews '{full_name}' 으로 보세요"
+    return f". 동의 {topic} jibsa daangn region-reviews '{full_name}' 명령으로 보세요"
 
 
 def _review_dongs(region: DaangnRealsaleRegion, page: DaangnMapReviewsResponseModel, notes: list[str]) -> list[DaangnReviewDong] | None:
@@ -204,8 +204,8 @@ def get_region_reviews(
     요약에 쓰인 후기 수를 써서 60 에서 잘리고 구는 null 이었다 (2026-11-12 실측: 역삼동 1563·강남구 7132, #215). 단지·건물·동별 후기 수는
     그 지역의 후기 페이지에서 한 번에 받는다 (요청 1회): 구는 구 후기 페이지(단지 20곳까지, 동별 후기 수, 건물), 동은 동 후기 페이지
     (단지 500곳까지, 건물. 동이 속한 구의 페이지는 받지 않는다). 구가 없는 시(세종)의 동은 웹처럼 동 이름을 구 자리에 넣은 후기
-    페이지(`/map/세종특별자치시/반곡동/reviews`, 구 후기 페이지 모양이라 단지 20곳까지)에서 받고, 세종 전체로 찾았거나 후기
-    페이지가 404 면 받지 못한다 (404 는 `top_complexes`·`top_buildings`·구는 `dongs` 도 null).
+    페이지(`/map/세종특별자치시/반곡동/reviews`, 구 후기 페이지 모양이라 단지 20곳까지)에서 받고, 후기 페이지가 404 면
+    받지 못한다 (404 는 `top_complexes`·`top_buildings`·구는 `dongs` 도 null).
 
     Raises:
         RegionNotFoundError: 지역을 찾지 못했을 때.
@@ -258,12 +258,16 @@ def get_region_reviews(
             top_complexes = _review_complexes(region, page, dongs, dong_page=dong_page, top=top, notes=notes)
             top_buildings = _review_buildings(region, page, dongs, top, notes)
     else:
+        # 후기 페이지를 부르지 않았으니 단지·건물·동별 후기 수는 모름이다 (빈 목록이 아니다). `resolve_realsale_region` 을
+        # `sejong_whole` 없이 불러 지금은 이 갈래에 닿지 않는다
         url = map_url(region.name1, region.name2, region.name3)
+        dongs = top_complexes = top_buildings = None
 
     # 후기 수가 1 이상이거나 미리보기가 있으면 있음, 후기 수가 0 이면 없음. 당근이 후기 수를 주지 않으면(None) 후기가 있는 단지·건물·동이
     # 있을 때만 있음이고 그 밖에는 모름이다 (모름을 없음으로 말하지 않는다)
     has_reviews: bool | None
-    if review_count or connection.edges:
+    # 빈 항목(null)뿐인 목록은 미리보기가 있는 것이 아니다
+    if review_count or any(edge is not None for edge in connection.edges):
         has_reviews = True
     elif review_count is None:
         has_reviews = True if (top_complexes or top_buildings or dongs) else None

@@ -29,8 +29,8 @@ class DaangnComplexCandidate(BaseModel):
         Field(description='단지 유형 (아파트, 오피스텔, 주상복합 ...)')
     ] = None
     name: Annotated[
-        str,
-        Field(description='단지 이름')
+        str | None,
+        Field(description='단지 이름. 당근이 주지 않으면 null')
     ]
     address: Annotated[
         str | None,
@@ -41,7 +41,7 @@ class DaangnComplexCandidate(BaseModel):
 class DaangnComplexCandidatesResult(Result):
     """파이썬 정문 `daangn.search_complexes` 의 결과.
 
-    notes: 못 읽은 날짜 `[참고]`, 뺀 빈 항목 `[제외]`, 단지 검색이 실패하거나 일부만 받았을 때의 안내.
+    notes: 뺀 빈 항목 `[제외]`, 단지 검색이 실패하거나 일부만 받았을 때의 안내.
     """
 
     items: Annotated[

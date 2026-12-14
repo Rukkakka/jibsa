@@ -43,7 +43,8 @@ def to_listings(
     seen: set[str] = set()
     converted: list[tuple[DaangnArticleModel, DaangnNearbyListing]] = []
     for article in articles:
-        if article.original_id in seen or not is_available(article):
+        # 매물 ID 가 없는 카드는 부르는 쪽이 `edge_article` 로 걸러 오지 않는다. 타입을 좁히려는 검사다
+        if article.original_id is None or article.original_id in seen or not is_available(article):
             continue
         seen.add(article.original_id)
         trade = trade_of(article, conditions)
@@ -65,6 +66,7 @@ def listing_notes(
     resumed: bool,
     stopped: bool,
     dropped: int = 0,
+    total: int | None = None,
 ) -> list[str]:
     """받은 수·뺀 매물·거래 조건·단지 건물·숨긴 주소 안내. 동·지도 범위·역·대학 검색이 같이 쓴다 (`shown` 은 결과에 넣은 원본).
 
@@ -79,7 +81,7 @@ def listing_notes(
     return (
         listing_budget_notes(
             limit, len(articles) + dropped, len(shown), max_limit=LISTING_MAX_LIMIT, has_more=has_more, narrow='조건',
-            narrowable=not stopped, resumable=resumable, resumed=resumed, dropped=dropped,
+            narrowable=not stopped, resumable=resumable, resumed=resumed, dropped=dropped, total=total,
         )
         + stopped_notes
         + no_trade_notes(articles)

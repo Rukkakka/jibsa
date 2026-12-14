@@ -5,7 +5,10 @@ import logging
 from jibsa.core.address import normalize_address
 from jibsa.core.dates import read_date
 from jibsa.core.listing import floor_text
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.providers.daangn.api.client import DAANGN_WEB_URL, DaangnClient
 from jibsa.providers.daangn.api.models.request.real_price.region import (
     DaangnRealsaleFeedInputModel,
@@ -22,6 +25,7 @@ from jibsa.providers.daangn.api.models.response.real_price.region import (
     DaangnRealsaleFeedItemModel,
     DaangnRealsaleFeedModel,
 )
+from jibsa.providers.daangn.service.common.complex import is_rent_type
 from jibsa.providers.daangn.service.common.constants import OPTIONAL_LOOKUP_ERRORS
 from jibsa.providers.daangn.service.common.response import (
     code_label,
@@ -31,7 +35,6 @@ from jibsa.providers.daangn.service.common.response import (
 from jibsa.providers.daangn.service.real_price.common import (
     collect_pages,
     contract_type_of,
-    is_rent_type,
     site_note,
 )
 from jibsa.providers.daangn.service.real_price.constants import (
@@ -76,6 +79,7 @@ def realsale_to_real_price(item: DaangnRealsaleFeedItemModel, trade_type: str, n
 
     신고가 배지와 '직전 최고가 대비' 는 웹 카드(MapShell `yc`)와 같다: 신고가는 `priceInsight.isNewHigh` 가 true 이고 해제되지
     않은 거래, 비율은 해제되지 않은 매매에만 `previousMaxPrice` 와 견준다. 일반 피드와 신고가 피드가 같은 카드라 둘 다 낸다.
+    매매인데 비교 자료(`priceInsight`)나 그 `isNewHigh` 가 null 이면 신고가인지 모르는 것이라 `new_high` 가 null 이다 (해제된 거래는 false).
     """
     realsale = item.realsale
     assert realsale is not None
@@ -101,7 +105,12 @@ def realsale_to_real_price(item: DaangnRealsaleFeedItemModel, trade_type: str, n
         cancelled=realsale.cancel,
         deal_type=code_label(DEAL_TYPE_LABELS, realsale.transaction_type) if buy else None,
         contract_type=None if buy else contract_type_of(realsale.lease_contract_type),
-        new_high=(bool(insight and insight.is_new_high) and not cancelled) if buy else None,
+        new_high=(
+            None if not buy
+            else False if cancelled
+            else None if insight is None or insight.is_new_high is None
+            else insight.is_new_high
+        ),
         prev_high_manwon=insight.previous_max_price if buy and insight else None,
         prev_high_date=read_date(insight.previous_max_contact_date, '직전 최고가 계약일') if buy and insight else None,
         prev_high_diff_percent=(
@@ -160,6 +169,9 @@ def get_region_real_prices(
     신고가는 매매만이고 웹처럼 가격 높은 순이다. 웹 신고가 화면처럼 가장 최근 공개일의 신고가만 받고, `previous_days` 를
     주면 이전 공개일 신고가까지 받는다 (`includePreviousDays`, 2026-11-12 사용자 결정).
 
+    당근이 첫 쪽의 피드 목록(`edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `items`·`has_more`·`total` 을 null 로 내고
+    알린다 (단지 실거래와 같다). 첫 쪽의 피드 자체가 null 이면 `UPSTREAM_ERROR` 다 (`unwrap_graphql`). 이어 받는 쪽이 null 이면 앞 쪽에서 받은 거래를 두고 멈춘다.
+
     Raises:
         RegionNotFoundError: 지역을 찾지 못했을 때.
         JibsaError: GraphQL 에러면 UPSTREAM_ERROR.
@@ -169,7 +181,9 @@ def get_region_real_prices(
     buy = trade_type == '매매'
     sort = REALSALE_SORT_BY_TRADE_TYPE[trade_type]
 
-    def fetch(count: int, cursor: str | None) -> DaangnRealsaleFeedModel:
+    def fetch(count: int, cursor: str | None) -> DaangnRealsaleFeedModel | None:
+        # 이어 받는 쪽(`cursor` 있음)의 피드가 null 이고 GraphQL 에러가 없으면 에러로 끝내지 않고 None 을 돌려준다. 앞 쪽에서 받은 거래를
+        # 버리지 않고 멈춘다 (`collect_pages`). 첫 쪽은 에러다 (단지·건물 real-price 의 `page` 와 같은 규칙)
         if new_high:
             response = client.run_request_realsale_new_high_feed(
                 DaangnRealsaleNewHighFeedRequestPayloadModel(
@@ -180,9 +194,10 @@ def get_region_real_prices(
                     ),
                 )
             )
-            return unwrap_graphql(
-                response, response.data.realsale_new_high_feed if response.data else None, '신고가', conditions=False
-            )
+            high_feed = response.data.realsale_new_high_feed if response.data else None
+            if high_feed is None and cursor is not None and not response.errors:
+                return None
+            return unwrap_graphql(response, high_feed, '신고가', conditions=False)
         feed_response = client.run_request_realsale_feed(
             DaangnRealsaleFeedRequestPayloadModel(
                 count=count,
@@ -194,10 +209,18 @@ def get_region_real_prices(
                 ),
             )
         )
-        return unwrap_graphql(feed_response, feed_response.data.realsale_feed if feed_response.data else None, '지역 실거래', conditions=False)
+        sale_feed = feed_response.data.realsale_feed if feed_response.data else None
+        if sale_feed is None and cursor is not None and not feed_response.errors:
+            return None
+        return unwrap_graphql(feed_response, sale_feed, '지역 실거래', conditions=False)
 
-    def page(count: int, cursor: str | None) -> tuple[list[DaangnRealsaleFeedItemModel], DaangnPageInfoModel | None, int]:
+    def page(
+        count: int, cursor: str | None,
+    ) -> tuple[list[DaangnRealsaleFeedItemModel] | None, DaangnPageInfoModel | None, int]:
         feed = fetch(count, cursor)
+        # 피드나 edges 가 null 이면 거래가 0건인 것(edges []) 과 달라 모름이다 (`collect_pages`). 피드 None 은 이어 받는 쪽뿐이다 (첫 쪽은 `unwrap_graphql` 이 에러로 끝낸다)
+        if feed is None or feed.edges is None:
+            return None, None, 0
         nodes = [edge.node for edge in feed.edges if edge.node and edge.node.realsale is not None]
         # edges 안의 null 원소와 node 가 null 인 edge, 실거래 내용(`realsale`)이 빈 node 는 빼고 읽은 빈 항목이다
         # (`collect_pages` 가 전체 수를 null 로 둔다. 2026-11-27 실측: 정상 응답에는 realsale 이 빈 줄이 없었다)
@@ -226,12 +249,17 @@ def get_region_real_prices(
     # 요약은 덤 조회라 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이 되면 첫 화면 실패를 삼키고 본 조회가 브라우저를 다시 띄운다).
     # 마지막 요청이라 요청 제한에 걸려도 받은 거래를 돌려준다 (`realsale_summary`)
     summary = realsale_summary(client, region.region_id, notes)
+    # 당근이 첫 쪽의 피드 목록(`edges`)을 주지 않았으면 거래가 0건인 것이 아니라 모름이라 items·has_more·total 을 null 로 내고 알린다
+    if found.unknown:
+        what = '신고가' if new_high else f'{trade_type} 실거래'
+        notes.append(note('실패', f'당근이 이 지역의 {what} 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     if new_high and not previous_days:
         # 웹처럼 하루치라 동처럼 좁은 지역은 자주 비고(2026-11-12 실측: 역삼동 0건), 빈 목록을 '신고가가 없다' 로 읽지 않게 알린다
         notes.append(note(
             '범위',
-            # 더 있는지 모르면(`found.has_more` 가 None) 없다고 단정하지 않는다. 페이지 정보가 없다는 안내(`unpaged_note`)가 따로 나간다
-            ('가장 최근 공개일에 이 지역 신고가가 없습니다' if not collected and found.has_more is not None else '당근 웹처럼 가장 최근 공개일의 신고가만 줍니다')
+            # 없다고 단정하는 것은 거래를 다 받았고(더 없음) 빈 항목을 빼지 않은 경우뿐이다 (`found.total == 0`). 빈 항목을 뺐거나 더 있거나
+            # 페이지 정보가 없거나 모르면 total 이 None 이라 단정하지 않는다. 그 까닭은 `[제외]`·`[일부]`·`unpaged_note` 안내가 따로 나간다
+            ('가장 최근 공개일에 이 지역 신고가가 없습니다' if found.total == 0 else '당근 웹처럼 가장 최근 공개일의 신고가만 줍니다')
             + '. 이전 공개일 신고가까지 보려면 --previous-days 를 붙이세요',
         ))
     return DaangnRegionRealPriceResult(
@@ -240,10 +268,10 @@ def get_region_real_prices(
         new_high_only=new_high,
         sort=REALSALE_SORT_LABEL_BY_SORT['TRADE_PRICE_DESC' if new_high else sort],
         summary=summary,
-        total=found.total,
+        total=None if found.unknown else found.total,
         total_approximate=False,
         limit=limit,
-        has_more=found.has_more,
-        items=[realsale_to_real_price(item, trade_type, new_high) for item in collected],
+        has_more=None if found.unknown else found.has_more,
+        items=None if found.unknown else [realsale_to_real_price(item, trade_type, new_high) for item in collected],
         notes=notes,
     )

@@ -32,6 +32,7 @@ from jibsa.providers.daangn.api.models.response.real_price.trend import (
 from jibsa.providers.daangn.service.common.complex import (
     compare_column,
     is_year_month,
+    pyeong_groups,
     pyeong_null_items,
 )
 from jibsa.providers.daangn.service.common.constants import COMPLEX_URL
@@ -99,20 +100,36 @@ def get_price_trend(
     까지 3개월과 N년 전 3개월을 가중 평균해 웹과 숫자가 달랐다 (2026-11-12 실측: 헬리오시티 32평 1년, 웹 -0.6%). 변화율의 반올림은
     계산 자리 주석에 있다. 당근이 시세 그래프를 주지 않으면(`priceChart` null) 거래 달이 없는 것이 아니라
     모름이라 `months`·`total_trade_count` 를 null 로 내고 알린다. 거래가 있는데 연월이나 평균 가격이 없는 점은 빼고 알리며, 어느 달의
-    얼마인지 몰라 `total_trade_count`·`summary`·`recent_*` 도 빈 항목을 뺐을 때처럼 null 이다.
+    얼마인지 몰라 `total_trade_count`·`summary`·`recent_*` 도 빈 항목을 뺐을 때처럼 null 이다. 당근이 평형 묶음 목록을 주지 않아
+    (null) 평형을 정하지 않은 채로는 대표 평형을 정할 수 없으면 웹처럼 그래프 없음이 아니라 모름이라, 시세 그래프를 받지 않고
+    (요청 1회) 시세 그래프를 주지 않았을 때처럼 `months`·`total_trade_count` 를 null 로 내고 알린다.
 
     Raises:
-        JibsaError: 없는 단지면 NOT_FOUND, 고를 수 없는 평형이면 INVALID_ARGUMENT, 그 밖의 GraphQL 에러면 UPSTREAM_ERROR.
+        JibsaError: 없는 단지면 NOT_FOUND, 고를 수 없는 평형이면 INVALID_ARGUMENT, 그 밖의 GraphQL 에러나 당근이 평형 묶음 목록을 주지
+            않았는데 평형을 정했으면 UPSTREAM_ERROR.
         FeedQueryRejectedError: 웹이 시세 그래프 쿼리를 바꿨을 때.
     """
     column = compare_column(client, complex_id)
-    choice = choose_pyeong(column, pyeong=pyeong, area_group=area_group, representative=True)
     # 평형을 정하지 않아 대표 평형을 골랐을 때 그 후보 목록에서 빈 항목을 빼고 읽었으면 고른 평형이 웹의 대표 평형이 아닐 수 있다
     dropped_pyeongs = pyeong_null_items(column) if pyeong is None and area_group is None else 0
     pyeong_notes = [null_items_note('당근 대표 평형 후보', dropped_pyeongs)] if dropped_pyeongs else []
+    if pyeong is None and area_group is None and pyeong_groups(column)[1] is None:
+        # 평형 묶음 목록을 주지 않았으면 대표 평형을 정할 수 없다. 묶음이 없는 단지(`[]`)와 달리 웹도 그래프가 없다고 알 수 없어 모름이다
+        return DaangnPriceTrendResult(
+            complex_id=str(complex_id),
+            trade_type=trade_type,
+            period=cast(Literal['1년', '3년', '전체'], period),
+            total_trade_count=None,
+            months=None,
+            url=COMPLEX_URL.format(complex_id),
+            notes=[note(
+                '실패', f'당근이 이 단지의 평형 묶음 목록을 주지 않아 대표 평형을 정할 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
+            )] + pyeong_notes,
+        )
+    choice = choose_pyeong(column, pyeong=pyeong, area_group=area_group, representative=True)
     if choice is None:
         # 웹 단지 화면 가격 칸(ComplexTopicPanel)은 고른 평형(`k`)이 없으면 그래프를 그리지 않고 '아직 등록된 실거래가가 없어요'
-        # 만 보여 준다 (`xe=…&&k!=null`). 예전에는 평형 거르기 없이 그래프를 받아 모든 평형을 섞은 평균을 냈다 (2026-11-12 번들 대조)
+        # 만 보여 준다 (`Se=…&&k!=null`). 예전에는 평형 거르기 없이 그래프를 받아 모든 평형을 섞은 평균을 냈다 (2026-11-12 번들 대조)
         return DaangnPriceTrendResult(
             complex_id=str(complex_id),
             trade_type=trade_type,

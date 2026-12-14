@@ -35,6 +35,7 @@ from jibsa.providers.daangn.service.common.listing import (
 from jibsa.providers.daangn.service.common.models import DaangnListingConditions
 from jibsa.providers.daangn.service.common.response import (
     cursor_stopped_note,
+    known_page_info,
     next_cursor,
     stalled_page,
     unwrap_graphql,
@@ -91,10 +92,10 @@ def list_complex_listings(
     received: list[DaangnArticleModel] = []
     # 서버는 빈 edge(null)도 한 자리로 세므로 빼고 읽은 수를 받은 자리에 더한다
     null_edges = 0
-    # edge 는 있는데 node 가 null 인 수. 같은 빈 항목이라 안내와 전체 수에서 null_edges 와 함께 센다
+    # edge 는 있는데 node 가 null 이거나 매물 ID 가 없는 수. 같은 빈 항목이라 안내와 전체 수에서 null_edges 와 함께 센다
     empty_nodes = 0
-    # 단지의 매물 목록(articles) 자체가 null 로 온 쪽이 있었는지. 이어 받은 쪽의 null 은 stalled_page 가 먼저 잡아 멈추므로 첫 쪽만 해당한다.
-    # 0건(items [])이 아니라 모름이라 아래에서 items 를 null 로 내고 끝낸다
+    # 첫 쪽에서 단지의 매물 목록(articles)이나 그 edges 가 null 로 왔는지. 0건(items [])이 아니라 모름이라 아래에서 items 를 null 로 내고
+    # 끝낸다. 이어 받은 쪽의 null 은 그 쪽을 세지 않고 멈춘다 (`stopped`)
     connection_missing = False
     # None 은 첫 쪽의 페이지 정보가 null 이라 더 있는지 모르는 것이다 (2026-11-28 리뷰)
     has_more: bool | None = False
@@ -113,30 +114,40 @@ def list_complex_listings(
             response, response.data.complex_by_original_id if response.data else None, '단지 매물', conditions=filtered
         )
         if result.complex is None:
-            raise complex_not_found(complex_id)
+            if after is None:
+                raise complex_not_found(complex_id)
+            # 이어 받은 쪽에서 단지가 사라졌으면 앞 쪽 매물을 버리지 않고 그 쪽을 세지 않은 채 멈춘다 (아래 articles·edges null 과 같다)
+            stopped = True
+            break
         connection = result.complex.articles
         # 단지의 매물 목록(articles) 자체가 null 이어도 페이지 정보가 없는 것이라 앞 쪽이 다음이 있다고 했으면 멈춘다 (stalled_page)
         if stalled_page(connection.page_info if connection else None, after):
             stopped = True
             break
-        if connection:
-            null_edges += connection.null_items('edges')
-            inspected += len(connection.edges) + connection.null_items('edges')
-        else:
-            connection_missing = True
-        articles = [edge.node for edge in connection.edges if edge.node] if connection else []
-        if connection:
-            empty_nodes += len(connection.edges) - len(articles)
-        received_ids.update(article.original_id for article in articles)
+        if connection is None or connection.edges is None:
+            # 매물 목록이나 그 edges 가 null 이면 단지 매물을 모른다 (0건이 아니다). 첫 쪽이면 모름으로 끝내고, 이어 받은 쪽이면 그 쪽을
+            # 세지 않고 멈춘다 (`[일부]` 멈춤 안내)
+            if after is None:
+                connection_missing = True
+            else:
+                stopped = True
+            break
+        edges = connection.edges
+        null_edges += connection.null_items('edges')
+        inspected += len(edges) + connection.null_items('edges')
+        # 이 목록의 node 가 곧 매물이라 매물 ID 가 없는 node 도 가리킬 수 없는 빈 항목이다
+        articles = [edge.node for edge in edges if edge.node and edge.node.original_id]
+        empty_nodes += len(edges) - len(articles)
+        received_ids.update(article.original_id for article in articles if article.original_id)
         received += articles
         for article in articles:
-            if article.original_id in seen or not is_available(article):
+            if article.original_id is None or article.original_id in seen or not is_available(article):
                 continue
             seen.add(article.original_id)
             trade = trade_of(article, conditions)
             if trade is not None:
                 matched.append((article, trade))
-        page_info = connection.page_info if connection else None
+        page_info = known_page_info(connection.page_info)
         # 서버가 first 보다 많이 주면 자른 만큼을 '더 있음' 으로 센다 (COMPLEX_PAGE_SIZE 주석)
         if len(matched) > limit:
             has_more = True

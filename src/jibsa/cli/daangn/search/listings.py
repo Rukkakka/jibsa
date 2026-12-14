@@ -292,10 +292,13 @@ def search_command(
             result = result.model_copy(
                 update={'items': listings, 'returned': len(listings), 'notes': [*result.notes, *detail_notes]},
             )
-        elif with_manage_cost and any(listing.manage_cost_manwon is None for listing in result.items or []):
-            result = result.model_copy(
-                update={'notes': [*result.notes, manage_cost_filtered_note('--details 로 채웁니다 (매물당 요청 1회)')]},
+        # 상세를 붙인 뒤에도 관리비가 null 인 매물이 있을 수 있다 (상세를 못 받았거나 앞 `DETAILS_MAX` 건 밖이거나 상세에도 없는 매물)
+        if with_manage_cost and any(listing.manage_cost_manwon is None for listing in result.items or []):
+            note_text = (
+                manage_cost_filtered_note('상세를 붙이지 못한 매물(위 [실패]·[참고] 안내)이면 jibsa daangn listing <id> 로 봅니다', details=True)
+                if details else manage_cost_filtered_note('--details 로 채웁니다 (매물당 요청 1회)')
             )
+            result = result.model_copy(update={'notes': [*result.notes, note_text]})
         emit(result, pretty, notes=notes, next_token=next_token, fields=fields)
 
     def emit_map(

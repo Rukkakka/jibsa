@@ -94,13 +94,32 @@ def uses_supply_pyeong(complex_type: str | None, supply_groups: Sequence[object]
     return complex_type in APARTMENT_COMPLEX_TYPES and bool(supply_groups)
 
 
-def pyeong_groups(column: DaangnCompareComplexModel) -> tuple[bool, list[DaangnCompareAreaGroupModel]]:
-    """단지의 평형 묶음과, 그것이 공급 평 묶음인지 (`uses_supply_pyeong`). 단지 비교와 실거래·시세 추이의 평형 고르기가 같이 쓴다."""
+def select_pyeong_groups(
+    complex_type: str | None,
+    supply_groups: list[T] | None,
+    exclusive_groups: list[T] | None,
+) -> tuple[bool, list[T] | None]:
+    """단지의 평형 묶음과, 그것이 공급 평 묶음인지 (`uses_supply_pyeong`). 묶음 모델이 달라도 같은 규칙으로 고르게 타입 변수로 받는다.
+
+    묶음 목록이 None 이면 모름이다 (`[]` 은 묶음이 없는 단지). 아파트형 단지인데 공급 평 묶음 목록이 null 이면 웹은 그 묶음으로 평형을
+    고를 단지라 전용면적 묶음으로 바꿔 고르면 다른 묶음이 되므로 모름이고, 그 밖에는 쓸 전용면적 묶음 목록이 null 이면 모름이다.
+    """
+    if supply_groups is not None and uses_supply_pyeong(complex_type, supply_groups):
+        return True, supply_groups
+    if supply_groups is None and complex_type in APARTMENT_COMPLEX_TYPES:
+        return False, None
+    return False, exclusive_groups
+
+
+def pyeong_groups(column: DaangnCompareComplexModel) -> tuple[bool, list[DaangnCompareAreaGroupModel] | None]:
+    """단지 비교 칸의 평형 묶음과 공급 평 묶음 여부 (`select_pyeong_groups`). 단지 비교와 실거래·시세 추이의 평형 고르기가 같이 쓴다.
+
+    단지 공공 정보가 없는 단지는 평형 묶음이 없는 단지로 본다 (`[]`).
+    """
     danji = column.proptier_danji
     if danji is None:
         return False, []
-    supply = uses_supply_pyeong(column.type, danji.supply_pyeong_area_groups)
-    return supply, danji.supply_pyeong_area_groups if supply else danji.exclusive_area_groups
+    return select_pyeong_groups(column.type, danji.supply_pyeong_area_groups, danji.exclusive_area_groups)
 
 
 def pyeong_null_items(column: DaangnCompareComplexModel) -> int:
@@ -112,7 +131,7 @@ def pyeong_null_items(column: DaangnCompareComplexModel) -> int:
     danji = column.proptier_danji
     if danji is None:
         return 0
-    groups = danji.supply_pyeong_area_groups + danji.exclusive_area_groups
+    groups = (danji.supply_pyeong_area_groups or []) + (danji.exclusive_area_groups or [])
     return danji.null_items('supply_pyeong_area_groups', 'exclusive_area_groups') + sum(
         group.null_items('py_infos') for group in groups
     )
@@ -134,6 +153,15 @@ def is_year_month(value: str | None) -> bool:
     뒤에서 달 번호를 틀리게 읽는다).
     """
     return value is not None and len(value) == 6 and value.isdecimal() and 1 <= int(value[4:6]) <= 12
+
+
+def is_rent_type(monthly_rent: int | None, trade_type: str) -> bool:
+    """전월세 거래가 고른 유형(전세·월세)인지. 당근이 전세·월세를 섞어 주므로 웹 카드가 전세·월세 표시를 가르는 월세로 가른다.
+
+    월세가 0 보다 크면 월세, 아니면(0·없음) 전세다. 단지·매물 실거래와 지역 실거래가 같은 식을 쓴다 (서버 `type` 은 보지 않는다).
+    """
+    monthly = (monthly_rent or 0) > 0
+    return monthly if trade_type == '월세' else not monthly
 
 
 def _recent_trades(node: DaangnRegionComplexNodeModel, trade_type: str, max_trades: int) -> list[DaangnRecentTrade] | None:
@@ -159,14 +187,13 @@ def _recent_trades(node: DaangnRegionComplexNodeModel, trade_type: str, max_trad
                 price_manwon=transaction.deal_amount,
             )
         else:
-            monthly = bool(transaction.monthly_rent)
-            if transaction.deposit is None or monthly != (trade_type == '월세'):
+            if transaction.deposit is None or not is_rent_type(transaction.monthly_rent, trade_type):
                 continue
             trade = DaangnRecentTrade(
                 trade_type=trade_type,
                 area_m2=transaction.exclusive_use_area,
                 deposit_manwon=transaction.deposit,
-                rent_manwon=transaction.monthly_rent if monthly else None,
+                rent_manwon=transaction.monthly_rent if trade_type == '월세' else None,
             )
         trades.append(trade)
         if len(trades) >= max_trades:
@@ -182,9 +209,9 @@ def region_complex_of(
     최근 실거래는 `max_trades` 건까지다. 당근 웹 단지 카드(ComplexListItem)는 취소되지 않은 첫 1건만 보여 주는데, 지역 단지
     목록은 더 많이 보여 주는 jibsa 개선으로 3건을 두고(2026-11-12 사용자 결정), 학교 배정 단지는 웹처럼 1건이다.
 
-    단지 ID 가 없는 카드는 가리킬 수 없어, 부르는 쪽이 먼저 걸러 이 함수에 넘기지 않는다 (`node.original_id` 가 None 이면 ValueError).
+    단지 ID 가 없는 카드는 가리킬 수 없어, 부르는 쪽이 먼저 걸러 이 함수에 넘기지 않는다 (`node.original_id` 가 None·빈 글자면 ValueError).
     """
-    if node.original_id is None:
+    if not node.original_id:
         raise ValueError('단지 ID 가 없는 단지 카드는 걸러서 넘겨야 합니다')
     danji = node.danji
     counts = node.live_article_count
@@ -197,8 +224,13 @@ def region_complex_of(
         has_reviews = True
     elif node.lived_reviews is None or node.lived_reviews.edges is None:
         has_reviews = None
+    elif not node.lived_reviews.edges:
+        has_reviews = False
+    elif any(edge is not None for edge in node.lived_reviews.edges):
+        has_reviews = True
     else:
-        has_reviews = bool(node.lived_reviews.edges)
+        # 후기가 있다고 온 목록의 원소가 모두 null 이면 있는지 모른다
+        has_reviews = None
     return DaangnRegionComplex(
         complex_id=node.original_id,
         name=node.name,

@@ -106,7 +106,7 @@ def _complexes_named(client: DaangnClient, query: str) -> str:
     candidates = search_complexes(client, query, limit=3, notes=[]) or []
     return ', '.join(
         f'{candidate.complex_id}({candidate.address or candidate.name})'
-        for candidate in candidates if key in candidate.name.replace(' ', '')
+        for candidate in candidates if candidate.name and key in candidate.name.replace(' ', '')
     )
 
 

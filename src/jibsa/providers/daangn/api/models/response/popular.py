@@ -15,9 +15,9 @@ class DaangnViewRankingModel(DaangnBaseResponseModel):
     """조회수 순위 매물 목록."""
 
     articles: Annotated[
-        list[DaangnArticleModel],
-        Field(description='순위 순 매물 (카드 전체 필드)')
-    ] = []
+        list[DaangnArticleModel] | None,
+        Field(description='순위 순 매물 (카드 전체 필드). null 이면 모름')
+    ] = None
 
 
 class DaangnGetViewRankingArticlesDataModel(DaangnBaseResponseModel):

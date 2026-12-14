@@ -31,7 +31,6 @@ from jibsa.providers.daangn.api.models.response.common import (
 from jibsa.providers.daangn.api.models.response.commute import (
     DaangnCommuteReachableStationModel,
     DaangnCommuteWaypointModel,
-    DaangnNearestCommuteStationModel,
 )
 from jibsa.providers.daangn.service.common.constants import STATION_PAGE_SIZE
 from jibsa.providers.daangn.service.common.listing import (
@@ -51,8 +50,11 @@ from jibsa.providers.daangn.service.common.models import (
     DaangnRegion,
 )
 from jibsa.providers.daangn.service.common.nearby import (
+    CONNECTION_MAX_PAGES,
     connection_edges,
+    edge_article,
     hidden_location_notes,
+    needs_center_region,
     walk_minutes_to,
 )
 from jibsa.providers.daangn.service.common.response import (
@@ -91,6 +93,8 @@ class _Station(NamedTuple):
     transfers: int | None
     # 출근 방향 구간. 모르면 None (`_route`)
     route: list[DaangnCommuteLeg] | None
+    # 경유역 목록에서 빼고 읽은 빈 항목 수. 0 보다 크면 경로를 모른다(route 가 None). 결과에 나가는 역만 `search_commute` 가 합쳐 알린다
+    dropped_waypoints: int = 0
 
 
 class _Reachable(NamedTuple):
@@ -102,7 +106,7 @@ class _Reachable(NamedTuple):
     unknown_time_count: int
     # 시간 상한과 상관없이 서버가 시간을 알려 준 역(조건에 맞는 매물이 있는 역)이 있었는지. 시간을 모르는 역은 상한을 늘려도 들어오지 않아 세지 않는다
     offered: bool
-    # 갈 수 있는 역 목록에서 빼고 읽은 빈 항목 수. 0 보다 크면 역 수(`total`)를 알 수 없다
+    # 갈 수 있는 역 목록에서 빼고 읽은 빈 항목 수 (빈 원소와 역 정보·역 이름이 없는 항목). 0 보다 크면 역 수(`total`)와 더 먼 역이 있는지(`has_more`)를 알 수 없다
     dropped_stations: int
 
 
@@ -130,6 +134,8 @@ class _StationArticles(NamedTuple):
     empty_by_station: dict[str, int]
     # 첫 쪽의 페이지 정보가 null 이라 더 없다고 보고 끝낸 역 (`connection_edges` 의 unpaged). 그 역의 `total` 을 알 수 없다
     unpaged_stations: set[str]
+    # 쪽 수 상한(`CONNECTION_MAX_PAGES`)에 닿아 멈춘 역. 당근이 쪽마다 요청한 수보다 적게 줘 받은 자리가 limit 보다 적은데 더 있다. `search commute` 에는 `--next` 가 없다
+    capped_stations: set[str]
 
 
 def search_commute(
@@ -155,17 +161,20 @@ def search_commute(
     """
     conditions = conditions or DaangnListingConditions()
     property_filter = conditions.property_filter
-    nearest, workplace = _workplace_station(client, lat, lng)
-    reach = _reachable_stations(client, nearest, property_filter, max_minutes)
+    workplace = _workplace_station(client, lat, lng)
+    reach = _reachable_stations(client, workplace.name, property_filter, max_minutes)
     stations = reach.stations
     searched = stations[:COMMUTE_MAX_STATIONS]
     found = _station_articles(client, searched, property_filter, limit)
 
-    # 동 이름은 시·도 채우기에만 쓰여, 못 찾아도 매물은 보여 줄 수 있다. 받은 매물이 없으면 묻지 않는다
-    region = region_or_none(client, lat, lng) if found.articles_by_id else None
+    # 동 이름은 시·도 채우기에만 쓰여, 못 찾아도 매물은 보여 줄 수 있다. 세종 동 매물이 있을 때만 묻는다 (`needs_center_region`)
+    region = region_or_none(client, lat, lng) if needs_center_region(found.articles_by_id.values()) else None
     listings, shown = _commute_listings(client, found, searched, conditions, (lat, lng), region)
+    # 경로 빈 항목 안내는 결과에 나가는 역(찾아본 역)의 경로만 센다. 찾아보지 않은 역의 경로는 출력에 없다
+    route_dropped = sum(station.dropped_waypoints for station in searched)
+    route_notes = [null_items_note('당근 출퇴근 경로 역', route_dropped, ('items[].route',))] if route_dropped else []
     notes = (
-        reach.notes + found.notes + no_trade_notes(found.articles_by_id.values()) + complex_building_notes(shown)
+        reach.notes + route_notes + found.notes + no_trade_notes(found.articles_by_id.values()) + complex_building_notes(shown)
         + hidden_location_notes(shown)
     )
     # 서버가 준 역이 모두 지하철 시간을 모르는 경우. 일부만 모르면 아래 두 안내가 맞고, 모두 모르면 '시간 안에 역이 없다' 가 아니라
@@ -174,7 +183,9 @@ def search_commute(
     if reach.unknown_time_count and not all_unknown:
         # 받은 매물을 뺀 것이 아니라 찾을 역을 줄인 것이라 [제외] 가 아니라 [범위] 다 (아래 역 수 안내와 같다)
         notes.append(note('범위', '지하철 시간을 모르는 역은 --subway-minutes-max 조건을 확인할 수 없어 제외했습니다'))
-    if not stations:
+    # 갈 수 있는 역 목록에서 빈 항목을 뺐으면 조건에 맞는 역이 없다고 단정하지 않는다. 위 `[제외]` 안내가 모른다고 알린다. 서버가 준 역이 모두 지하철
+    # 시간을 모르는 경우(`all_unknown`)의 안내는 빈 항목과 상관없이 맞다
+    if not stations and (all_unknown or not reach.dropped_stations):
         # 당근은 조건에 맞는 매물이 있는 역만 주어(`_reachable_stations`) 0곳은 역이 없다는 뜻이 아니다. 예전에는 '갈 수 있는 역이
         # 없습니다' 라고 해 조건 탓을 역 탓으로 읽게 했다 (2026-11-13 실측: 강남역 --trade 연세 는 0곳, 같은 3분 안에 역 5곳).
         # 회사 역은 웹 목록처럼 넣지 않으니 그 주변을 볼 명령을 알린다. 0곳은 정상 결과라 에러가 아니다 (2026-11-12 리뷰).
@@ -182,7 +193,7 @@ def search_commute(
         # ('서울5호선 양평역')으로 권한다 (2026-11-12 리뷰). 출퇴근 API 의 노선 꼬리('양평역(경의중앙선)')는 역 검색이 모르는
         # 이름이라 뗀다. 예전에는 '경의중앙선 양평역(경의중앙선)역' 을 권해 따르면 REGION_NOT_FOUND 였다 (2026-11-13 리뷰·실측)
         workplace_label = ' '.join(
-            part for part in ('·'.join(workplace.lines), station_name(station_base_name(nearest.station_name))) if part
+            part for part in ('·'.join(workplace.lines), station_name(station_base_name(workplace.name))) if part
         )
         nearby = f"회사 역({workplace_label}) 주변은 jibsa daangn search listings --station '{workplace_label}' 으로 보세요"
         if all_unknown:
@@ -219,7 +230,7 @@ def search_commute(
     # 역마다 같은 안내('더 보려면 --limit 을 늘리거나…')가 역 수만큼 되풀이되지 않게 안내 문장마다 역을 모은다
     station_notes: dict[str, list[str]] = {}
     unknown_names: list[str] = []
-    for name, minutes, transfers, route in searched:
+    for name, minutes, transfers, route, _ in searched:
         if name in found.unknown_stations:
             # 당근이 이 역의 매물 목록을 주지 않았다. 없다([])는 뜻이 아니라 모름(null)이라 --limit 안내 대신 알린다
             unknown_names.append(name)
@@ -248,12 +259,16 @@ def search_commute(
         ))
         # 역 목록이 다음이 있다면서 이어 받을 쪽을 주지 않아 멈췄으면 --limit 안내 대신 멈췄다고 알린다 (`connection_edges`)
         stopped = name in found.stopped_stations
+        capped = name in found.capped_stations
         for text in listing_budget_notes(
             limit, inspected, len(station_listings), max_limit=COMMUTE_STATION_MAX_LIMIT, has_more=found.has_more_by_station[name],
-            narrow='조건', narrowable=not stopped, dropped=dropped + empty,
+            narrow='조건', narrowable=not (stopped or capped), dropped=dropped + empty,
             # 같은 안내는 역 이름을 붙여 한 줄로 묶는다 (`station_notes`). 받은 수가 들어가면 역마다 글자가 달라 묶이지 않았다 (2026-11-29)
             unpaged_count=False,
-        ) +([note('일부', cursor_stopped_note('역 주변 매물', f'{inspected - dropped - empty}건'))] if stopped else []):
+        ) +([note('일부', cursor_stopped_note('역 주변 매물', f'{inspected - dropped - empty}건'))] if stopped else []) + ([note(
+            '일부',
+            f'당근이 쪽마다 요청한 수보다 적게 줘 쪽 수 상한({CONNECTION_MAX_PAGES}쪽)에서 멈췄습니다. --limit 을 늘려도 더 받지 못하니 조건을 좁혀 다시 찾으세요',
+        )] if capped else []):
             station_notes.setdefault(text, []).append(name)
     notes += [
         _station_note(f'찾아본 {len(searched)}곳 모두' if len(names) == len(searched) > 1 else '·'.join(names), text)
@@ -271,7 +286,8 @@ def search_commute(
         total=None if reach.dropped_stations else len(stations),
         total_approximate=False,
         limit=None,
-        has_more=more_stations,
+        # 찾아본 역보다 많은 것이 이미 보이면 true. 아니어도 빼고 읽은 빈 항목 자리에 더 먼 역이 있었을 수 있어 모른다 (null)
+        has_more=True if more_stations else (None if reach.dropped_stations else False),
         listing_count=len(listings),
         unique_returned=len({listing.id for listing in listings}),
         items=groups,
@@ -322,11 +338,12 @@ def _workplace_station(
     client: DaangnClient,
     lat: float,
     lng: float,
-) -> tuple[DaangnNearestCommuteStationModel, DaangnCommuteStation]:
+) -> DaangnCommuteStation:
     """회사 위치에서 가장 가까운 지하철역.
 
     Raises:
         JibsaError: 근처에 지하철역이 없을 때 (NOT_FOUND).
+        ValueError: 가까운 역의 이름이 null 이거나 빈 글자일 때. 출퇴근을 할 수 없어 응답이 바뀐 것으로 본다 (PARSE_ERROR).
     """
     response = client.run_request_nearest_commute_station(
         DaangnNearestCommuteStationRequestPayloadModel(coordinate=DaangnCoordinateInputModel(lat=lat, lon=lng))
@@ -339,6 +356,8 @@ def _workplace_station(
             hint=f'지하철역이 있는 위치로 다시 찾거나, jibsa daangn search listings --lat {lat} --lng {lng} 로 회사 주변 지도 범위를 찾으세요',
         )
     nearest = unwrap_graphql(response, nearest, '가까운 역', conditions=False)
+    if not nearest.station_name:
+        raise ValueError('가까운 역의 이름이 없습니다 (null 이나 빈 글자)')
     walk = nearest.walking_minutes_to_station
     if walk is not None and walk > COMMUTE_MAX_WALK_TO_STATION:
         # 예전에는 도보 60분이 넘어도 그 역으로 찾았다. 웹은 이때 출퇴근 목록을 열지 않는다 (#215)
@@ -347,21 +366,20 @@ def _workplace_station(
             message=f'회사 위치에서 걸어서 {COMMUTE_MAX_WALK_TO_STATION}분 안에 지하철역이 없습니다 (가장 가까운 {station_name(nearest.station_name)}까지 {walk}분)',
             hint=f'지하철역이 있는 위치로 다시 찾거나, jibsa daangn search listings --lat {lat} --lng {lng} 로 회사 주변 지도 범위를 찾으세요',
         )
-    workplace = DaangnCommuteStation(
+    return DaangnCommuteStation(
         name=nearest.station_name,
-        lines=nearest.line_number,
+        lines=[line for line in nearest.line_number if line],
         walk_minutes=nearest.walking_minutes_to_station,
     )
-    return nearest, workplace
 
 
 def _reachable_stations(
     client: DaangnClient,
-    nearest: DaangnNearestCommuteStationModel,
+    workplace_name: str,
     property_filter: DaangnPropertyFilterModel,
     max_minutes: int,
 ) -> _Reachable:
-    """회사 역에서 갈 수 있는 역 전부(`commuteStations`, 요청 1회)에서 지하철 `max_minutes` 분 안 역을 시간 짧은 순으로 모은다.
+    """회사 역(`workplace_name`)에서 갈 수 있는 역 전부(`commuteStations`, 요청 1회)에서 지하철 `max_minutes` 분 안 역을 시간 짧은 순으로 모은다.
 
     서버는 매물 조건(`propertyFilter`)에 맞는 매물이 있는 역만 준다 (2026-11-13 실측: 강남역 조건 없음 411곳, 아파트 전세 285곳
     (양재시민의숲역 빠짐), 연세 0곳). 그래서 역 수와 '역이 없다' 는 늘 조건에 맞는 매물이 있는 역 기준이다.
@@ -377,13 +395,16 @@ def _reachable_stations(
         FeedQueryRejectedError: 웹이 출퇴근 쿼리를 바꿨을 때.
     """
     response = client.run_request_commute_stations(
-        DaangnCommuteStationsRequestPayloadModel(from_station_name=nearest.station_name, property_filter=property_filter)
+        DaangnCommuteStationsRequestPayloadModel(from_station_name=workplace_name, property_filter=property_filter)
     )
     reachable: list[DaangnCommuteReachableStationModel] = unwrap_graphql(
         response, response.data.commute_stations if response.data else None, '출퇴근 역',
         conditions=not is_empty_property_filter(property_filter),
     )
-    reachable = [node for node in reachable if node.station]
+    # 역 정보나 역 이름이 없는 항목은 어느 역인지 몰라 쓸 수 없다. 빈 원소처럼 세어 역 수를 모른다고 알린다
+    usable = [node for node in reachable if node.station and node.station.station_name]
+    unusable_stations = len(reachable) - len(usable)
+    reachable = usable
     unknown_time_count = sum(1 for node in reachable if node.duration_minutes is None)
     timed = sorted(
         (node for node in reachable if node.duration_minutes is not None and node.duration_minutes <= max_minutes),
@@ -394,26 +415,26 @@ def _reachable_stations(
     # 같은 요청이라, 시간순으로 세운 뒤 setdefault 로 가장 짧은 시간의 경로 하나를 남기는 것이 그 요청과 맞다. 서버는 같은 이름 역을
     # 노선 꼬리로 갈라 준다 (2026-11-13 왕십리역: 서울5호선 '양평역' 34분, 경의중앙선 '양평역(경의중앙선)' 58분)
     first_routes: dict[str, _Station] = {}
-    dropped_waypoints = 0
     for node in timed:
-        assert node.station is not None and node.duration_minutes is not None
-        # 경유역 목록에서 빈 항목을 빼고 읽었으면 어느 역이 빠졌는지 몰라 경로를 짐작하지 않는다 (null)
+        assert node.station is not None and node.station.station_name is not None and node.duration_minutes is not None
+        # 경유역 목록에서 빈 항목을 빼고 읽었으면 어느 역이 빠졌는지 몰라 경로를 짐작하지 않는다 (null). 안내는 결과에 나가는 역만 세어야 해서
+        # 빈 항목 수를 역에 남기고 `search_commute` 가 찾아본 역의 것만 합친다
         dropped = node.null_items('route_waypoints')
-        dropped_waypoints += dropped
         first_routes.setdefault(
             node.station.station_name,
             _Station(
                 node.station.station_name, node.duration_minutes, node.transfer_count,
-                None if dropped else _route(node.route_waypoints, nearest.station_name, node.station.station_name),
+                None if dropped else _route(node.route_waypoints, workplace_name, node.station.station_name),
+                dropped,
             ),
         )
     feed_notes: list[str] = []
-    # 갈 수 있는 역 목록에서 빈 항목을 뺐으면 가까운 역을 고르는 목록이 모자라고 갈 수 있는 역 수(total)를 알 수 없다
-    dropped_stations = response.data.null_items('commute_stations') if response.data else 0
+    # 갈 수 있는 역 목록에서 빈 항목을 뺐으면 가까운 역을 고르는 목록이 모자라고 갈 수 있는 역 수(total)와 더 먼 역이 있는지(has_more)를 알 수 없다.
+    # has_more 는 찾아본 역보다 많은 것이 이미 보이면 true 라 모를 때만 안내한다
+    dropped_stations = (response.data.null_items('commute_stations') if response.data else 0) + unusable_stations
     if dropped_stations:
-        feed_notes.append(null_items_note('당근 출퇴근 역', dropped_stations, ('total',)))
-    if dropped_waypoints:
-        feed_notes.append(null_items_note('당근 출퇴근 경로 역', dropped_waypoints, ('route',)))
+        unknown = ('total',) if len(first_routes) > COMMUTE_MAX_STATIONS else ('total', 'has_more')
+        feed_notes.append(null_items_note('당근 출퇴근 역', dropped_stations, unknown))
     if max_minutes > COMMUTE_SERVER_MAX_MINUTES:
         feed_notes.append(note(
             '범위',
@@ -442,6 +463,7 @@ def _station_articles(
     unpaged_stations: set[str] = set()
     has_more_by_station: dict[str, bool | None] = {}
     stopped_stations: set[str] = set()
+    capped_stations: set[str] = set()
     notes: list[str] = []
     unknown_stations: set[str] = set()
     for station in searched:
@@ -467,11 +489,12 @@ def _station_articles(
             return connection
 
         try:
-            edges, has_more, _, stopped, dropped, unpaged = connection_edges(fetch, limit, STATION_PAGE_SIZE)
+            edges, has_more, cursor, stopped, dropped, unpaged = connection_edges(fetch, limit, STATION_PAGE_SIZE)
         except _StationArticlesUnknown:
             unknown_stations.add(station[0])
             continue
-        empty = sum(1 for edge in edges if edge.node is None or edge.node.article is None)
+        # node 가 null 이거나 article 이 null 이거나 매물 ID 가 없는 카드는 가리킬 수 없어 빈 항목으로 센다 (`edge_article`)
+        empty = sum(1 for edge in edges if edge_article(edge) is None)
         if dropped + empty:
             # 맨 위 total(갈 수 있는 역 수)이 아니라 items 안 이 역의 total 이 null 이 된다 (search locations 의 칸 경로와 같은 까닭, 2026-11-29)
             notes.append(_station_note(station[0], null_items_note('당근 매물', dropped + empty, ('items 안 이 역의 total',))))
@@ -484,16 +507,19 @@ def _station_articles(
         has_more_by_station[station[0]] = has_more
         if stopped:
             stopped_stations.add(station[0])
+        # 쪽 수 상한에 닿으면 더 있고 커서가 남는데 받은 자리가 limit 보다 적다 (예산을 다 채워 끝나면 받은 자리 >= limit)
+        elif has_more is True and cursor is not None and len(edges) + dropped < limit:
+            capped_stations.add(station[0])
         seen: set[str] = set()
         for edge in edges:
-            article = edge.node.article if edge.node else None
-            if article is not None and article.original_id not in seen:
+            article = edge_article(edge)
+            if article is not None and article.original_id is not None and article.original_id not in seen:
                 seen.add(article.original_id)
                 articles_by_id.setdefault(article.original_id, article)
                 ids_by_station.setdefault(station[0], []).append(article.original_id)
     return _StationArticles(
         articles_by_id, ids_by_station, inspected_by_station, dropped_by_station, has_more_by_station, stopped_stations, notes,
-        unknown_stations, empty_by_station, unpaged_stations,
+        unknown_stations, empty_by_station, unpaged_stations, capped_stations,
     )
 
 

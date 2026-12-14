@@ -38,9 +38,9 @@ class DaangnSearchRegionNodeModel(DaangnRegionModel):
     """
 
     name: Annotated[
-        str,
-        Field(description='지역 이름 (동은 동 이름, 구는 name2, 시·도는 name1)')
-    ]
+        str | None,
+        Field(description='지역 이름 (동은 동 이름, 구는 name2, 시·도는 name1). null 이어도 이 항목만 쓰지 않고 목록 전체를 읽는다 (jibsa 는 name1~3 을 쓴다)')
+    ] = None
     map_view_default_zoom_level: Annotated[
         int | None,
         Field(description='웹 지도가 이 지역을 열 때의 레벨. 줌은 19 에서 이 값을 뺀다 (동 5 → 14, 구 7 → 12, 시·도 9 → 10)', alias='mapViewDefaultZoomLevel')
@@ -60,9 +60,9 @@ class DaangnSearchRegionConnectionModel(DaangnBaseResponseModel):
     """지역 연결."""
 
     edges: Annotated[
-        list[DaangnSearchRegionEdgeModel],
-        Field(description='지역 (시·도 → 구 → 동, 각각 가나다순)')
-    ] = []
+        list[DaangnSearchRegionEdgeModel] | None,
+        Field(description='지역 (시·도 → 구 → 동, 각각 가나다순). null 이거나 키가 없으면 목록이 있는지 모른다 (빈 목록 []과 다르다)')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')

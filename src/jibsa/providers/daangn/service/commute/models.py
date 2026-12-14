@@ -124,7 +124,7 @@ class DaangnCommuteResult(Page[DaangnCommuteStationListings]):
 
     `total`: 지하철 시간 상한 안에서 조건에 맞는 매물이 있는 역 수 (당근은 그런 역만 준다. 회사 역은 들지 않는다). 당근이 역 목록에 빈
     항목을 줘 빼고 읽었으면 null. `returned`: 돌려준 역 수. `limit`: null (`--limit` 은 역마다 걸린다). `has_more`: 갈 수 있는 역이
-    찾아본 역(가까운 몇 곳)보다 많은지.
+    찾아본 역(가까운 몇 곳)보다 많은지. 많은 것이 이미 보이면 true, 아니면 빈 항목을 빼고 읽어 빠진 자리에 더 먼 역이 있었을 수 있을 때 null, 그 밖에는 false.
     `items`: 찾아본 역마다의 매물 (지하철 시간 짧은 순).
     `notes`: 찾아본 역 범위·조회 한도·제외 안내. CLI 가 결과 위에 붙인다
     """

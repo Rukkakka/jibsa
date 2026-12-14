@@ -67,9 +67,9 @@ class DaangnAreaGroupModel(DaangnBaseResponseModel):
         Field(description='묶음의 세대수', alias='totalCnt')
     ] = None
     py_infos: Annotated[
-        list[DaangnPyInfoModel],
-        Field(description='평형', alias='pyInfos')
-    ] = []
+        list[DaangnPyInfoModel] | None,
+        Field(description='평형. null 이면 모름', alias='pyInfos')
+    ] = None
 
 
 class DaangnSubwayInfoModel(DaangnBaseResponseModel):
@@ -210,29 +210,29 @@ class DaangnProptierDanjiModel(DaangnBaseResponseModel):
         Field(description='주소', alias='doroAddrs')
     ] = []
     area_groups: Annotated[
-        list[DaangnAreaGroupModel],
-        Field(description='전용면적 묶음과 평형', alias='exclusiveAreaGroups')
-    ] = []
+        list[DaangnAreaGroupModel] | None,
+        Field(description='전용면적 묶음과 평형. null 이면 모름', alias='exclusiveAreaGroups')
+    ] = None
     supply_pyeong_area_groups: Annotated[
-        list[DaangnAreaGroupModel],
-        Field(description='공급 평 묶음과 평형 (아파트형 단지. 웹은 아파트형이면 이 묶음으로 평형을 고른다)', alias='supplyPyeongAreaGroups')
-    ] = []
+        list[DaangnAreaGroupModel] | None,
+        Field(description='공급 평 묶음과 평형 (아파트형 단지. 웹은 아파트형이면 이 묶음으로 평형을 고른다). null 이면 모름', alias='supplyPyeongAreaGroups')
+    ] = None
     subways: Annotated[
-        list[DaangnSubwayInfoModel],
-        Field(description='가까운 지하철역')
-    ] = []
+        list[DaangnSubwayInfoModel] | None,
+        Field(description='가까운 지하철역. null 이면 모름')
+    ] = None
     assigned_schools: Annotated[
-        list[DaangnNearbySchoolModel],
-        Field(description='배정 초등학교', alias='assignedSchools')
-    ] = []
+        list[DaangnNearbySchoolModel] | None,
+        Field(description='배정 초등학교. null 이면 모름', alias='assignedSchools')
+    ] = None
     middle_schools: Annotated[
-        list[DaangnNearbySchoolModel],
-        Field(description='가까운 중학교', alias='middleSchools')
-    ] = []
+        list[DaangnNearbySchoolModel] | None,
+        Field(description='가까운 중학교. null 이면 모름', alias='middleSchools')
+    ] = None
     high_schools: Annotated[
-        list[DaangnNearbySchoolModel],
-        Field(description='가까운 고등학교', alias='highSchools')
-    ] = []
+        list[DaangnNearbySchoolModel] | None,
+        Field(description='가까운 고등학교. null 이면 모름', alias='highSchools')
+    ] = None
 
 
 class DaangnComplexModel(DaangnBaseResponseModel):
@@ -243,9 +243,9 @@ class DaangnComplexModel(DaangnBaseResponseModel):
         Field(description='숫자 단지 ID', alias='originalId')
     ]
     name: Annotated[
-        str,
+        str | None,
         Field(description='단지 이름')
-    ]
+    ] = None
     type: Annotated[
         str | None,
         Field(description='APARTMENT, OFFICETEL, MIXED_USE(주상복합), LIVING_ACCOMMODATION, REDEVELOPMENT')

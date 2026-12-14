@@ -38,8 +38,10 @@ from jibsa.providers.daangn.service.common.location import coordinate_point
 from jibsa.providers.daangn.service.common.models import DaangnRegionComplex
 from jibsa.providers.daangn.service.common.response import (
     code_label,
+    known_page_info,
     next_cursor,
     stalled_page,
+    text_or_none,
     unwrap_graphql,
 )
 from jibsa.providers.daangn.service.school.constants import (
@@ -66,9 +68,13 @@ def _searchable(nodes: list[DaangnSchoolSearchNodeModel]) -> list[DaangnSchoolSe
 def _school_page(
     client: DaangnClient, name: str, after: str | None = None
 ) -> tuple[list[DaangnSchoolSearchNodeModel], DaangnPageInfoModel | None, int]:
-    """이름이 들어간 학교 한 쪽 (`searchSchools`, 요청 1회). 좌표 없는 학교도 섞여 있고, 쪽 정보는 그대로 돌려준다.
+    """이름이 들어간 학교 한 쪽 (`searchSchools`, 요청 1회). 좌표 없는 학교도 섞여 있다.
 
-    셋째 값은 응답에서 빼고 읽은 빈 항목 수다 (응답 모델이 뺀 빈 edge 와 node 가 null 인 edge).
+    쪽 정보는 `known_page_info` 로 읽어 다음 쪽 여부(`hasNextPage`)가 null 이면 없는 것(None)으로 돌려준다.
+    셋째 값은 응답에서 빼고 읽은 빈 항목 수다 (응답 모델이 뺀 빈 edge, node 가 null 인 edge, 학교 코드가 없는 node).
+
+    Raises:
+        ValueError: 학교 목록(`edges`)이 null 일 때.
     """
     response = client.run_request_search_schools(
         DaangnSearchSchoolsRequestPayloadModel(
@@ -76,8 +82,11 @@ def _school_page(
         )
     )
     found = unwrap_graphql(response, response.data.search_schools if response.data else None, '학교 검색', conditions=False)
-    nodes = [edge.node for edge in found.edges if edge.node]
-    return nodes, found.page_info, found.null_items('edges') + len(found.edges) - len(nodes)
+    if found.edges is None:
+        raise ValueError('학교 검색 결과에 목록이 없습니다 (null)')
+    # 학교 코드가 없는 학교는 고를 수도 가리킬 수도 없어 빈 항목으로 센다
+    nodes = [edge.node for edge in found.edges if edge.node and edge.node.sch_cd]
+    return nodes, known_page_info(found.page_info), found.null_items('edges') + len(found.edges) - len(nodes)
 
 
 def search_school_candidates(
@@ -91,7 +100,7 @@ def search_school_candidates(
     다음 쪽이 있으면 더 본다 (`_confirm_unique_name`). 잘렸는지는 두 번째 값으로 알린다.
 
     Returns:
-        (좌표가 있는 후보, 서버에 후보가 더 있는지(페이지 정보가 없으면 None. 서버가 끝이라고 한 것이 아니라 알 수 없어 끝낸 것이다),
+        (좌표가 있는 후보, 서버에 후보가 더 있는지(페이지 정보가 없거나 다음 쪽 여부가 null 이면 None. 서버가 끝이라고 한 것이 아니라 알 수 없어 끝낸 것이다),
         좌표 없는 학교를 빼기 전 받은 학교 수, 빼고 읽은 빈 항목 수). 후보는 첫 `SCHOOL_CANDIDATE_LIMIT` 곳까지다.
     """
     nodes, page_info, dropped = _school_page(client, name)
@@ -109,7 +118,8 @@ def _confirm_unique_name(
 
     같은 이름이 둘 이상 나오면 바로 멈추고(True. 호출부가 여럿으로 다룬다), `candidates` 에 받은 학교를 더한다. 검색어마다 첫 쪽
     포함 `SCHOOL_NAME_CHECK_MAX_PAGES` 쪽까지만 보고, 그래도 다음 쪽이 남았거나 다음이 있다면서 커서가 없거나·되풀이되거나·빈
-    쪽이거나 쪽 정보가 없으면(`next_cursor`·`stalled_page`) 다 보지 못한 것이라 False 다. 요청이 실패하면 첫 쪽과 같게 올린다.
+    쪽이거나 쪽 정보가 없으면(`next_cursor`·`stalled_page`) 다 보지 못한 것이라 False 다. 이어 받은 쪽에서 빈 항목을 뺐어도 False 다
+    (빈 항목이 같은 이름 학교였을 수 있어 하나뿐이라고 정할 수 없다). 요청이 실패하면 첫 쪽과 같게 올린다.
 
     Args:
         pending: 다음 쪽이 있다던 검색어와 그 첫 쪽의 쪽 정보, 그 쪽에서 받은 학교 수.
@@ -120,7 +130,7 @@ def _confirm_unique_name(
             cursor = next_cursor(page_info, after, received=received)
             if cursor is None:
                 return False
-            nodes, page_info, _ = _school_page(client, query, cursor)
+            nodes, page_info, dropped = _school_page(client, query, cursor)
             if stalled_page(page_info, cursor):
                 return False
             after, received = cursor, len(nodes)
@@ -128,6 +138,8 @@ def _confirm_unique_name(
             candidates += [school for school in _searchable(nodes) if school.sch_cd not in seen]
             if sum(school.sch_nm == name for school in candidates) > 1:
                 return True
+            if dropped:
+                return False
             if not (page_info and page_info.has_next_page):
                 break
         else:
@@ -160,11 +172,13 @@ def resolve_school(client: DaangnClient, name: str) -> str:
 
     이름이 똑같은 학교가 하나뿐이어도 검색 결과에 다음 쪽이 있으면 뒤쪽에 같은 이름 학교가 또 있을 수 있어, 다음 쪽을 이어 받아
     세고(`_confirm_unique_name`, 검색어마다 첫 쪽 포함 `SCHOOL_NAME_CHECK_MAX_PAGES` 쪽까지) 하나뿐일 때만 정한다. 같은 이름이 더
-    나오면 여럿으로 알리고, 쪽 상한까지 봐도 다음 쪽이 남으면 고르지 않는다 (2026-11-20 사용자 결정).
+    나오면 여럿으로 알리고, 쪽 상한까지 봐도 다음 쪽이 남으면 고르지 않는다 (2026-11-20 사용자 결정). 응답에서 빈 항목을 뺐으면 그것이 같은 이름 학교였을 수 있어 하나도 고르지 않고
+    후보 수는 '이상' 이다. 후보가 없는데 빈 항목을 뺐으면 못 찾은 것이 아니다.
 
     Raises:
         JibsaError: 학교를 찾지 못했을 때 (NOT_FOUND), 여럿일 때 (REGION_AMBIGUOUS. 지역 후보와 같은 코드라 에이전트가 같은 방법으로
-            고르고, `candidates` 에는 학교마다 이름·주소·학교 코드가 있다).
+            고르고, `candidates` 에는 학교마다 이름·주소·학교 코드가 있다), 빈 항목만 와서 고를 수 없을 때 (UPSTREAM_ERROR).
+        ValueError: 학교 검색 결과의 목록이 null 일 때 (CLI 는 PARSE_ERROR).
     """
     # 앞뒤·사이 공백을 정리한다. 웹 검색창도 trim 해서 보내고, 공백이 붙으면 학교 코드 판정(fullmatch)과 이름 비교(==·endswith)가
     # 틀어진다 (' B100000749' 가 NOT_FOUND, '도곡초등학교 ' 가 줄임 검색·정확 일치 실패). 비면 못 찾은 것과 같다
@@ -182,6 +196,8 @@ def resolve_school(client: DaangnClient, name: str) -> str:
     candidates: list[DaangnSchoolSearchNodeModel] = []
     # 후보가 다 오지 않았거나 다 왔는지 모르면 True ('N곳 이상')
     truncated = False
+    # 응답에서 빼고 읽은 빈 항목이 있었는지. 빈 항목이 같은 이름 학교였을 수 있어 후보 수는 '이상' 이고 하나라도 고르지 않는다
+    skipped = False
     # 첫 쪽 페이지 정보(pageInfo)가 없던 검색어가 있었는지. 당근은 끝 쪽도 늘 hasNextPage=False 를 줘 pageInfo 가 null 이면 끝이 아니라
     # 모르는 것이고, 다음 쪽 커서도 없어 이어 받아 셀 수 없다 (2026-11-29 리뷰·재현: '중앙초등학교' 첫 쪽 pageInfo 를 null 로, 같은
     # 이름 학교 1곳만 남기니 다음 쪽을 확인하지 않고 골랐다)
@@ -189,22 +205,30 @@ def resolve_school(client: DaangnClient, name: str) -> str:
     # 다음 쪽이 있던 검색어: (검색어, 첫 쪽의 쪽 정보, 첫 쪽에서 받은 학교 수). 이름이 같은 학교가 하나일 때 `_confirm_unique_name` 이 본다
     pending: list[tuple[str, DaangnPageInfoModel | None, int]] = []
     for query in queries:
-        nodes, page_info, _ = _school_page(client, query)
+        nodes, page_info, dropped = _school_page(client, query)
         has_more = bool(page_info and page_info.has_next_page)
         if has_more:
             pending.append((query, page_info, len(nodes)))
         seen = {school.sch_cd for school in candidates}
         candidates += [school for school in _searchable(nodes) if school.sch_cd not in seen]
         unpaged = unpaged or page_info is None
-        truncated = truncated or has_more or page_info is None
+        skipped = skipped or bool(dropped)
+        truncated = truncated or has_more or page_info is None or bool(dropped)
         # 이름이 같은 학교가 하나면 그 학교라 줄인 이름으로 더 찾지 않는다. 여럿이면 후보 목록이 되므로 줄인 이름으로만 나오는
         # 학교('서울도곡초등학교')까지 넣는다 (2026-11-13 리뷰: 여럿일 때도 멈춰 후보에서 빠졌다)
         if sum(school.sch_nm == name for school in candidates) == 1:
             break
     if not candidates:
+        if skipped:
+            # 빈 항목이 학교였을 수 있어 없다고 할 수 없다
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message=f"당근 학교 검색이 '{name}' 에 빈 항목만 줘 학교를 고를 수 없습니다",
+                hint=f'API 가 바뀌었을 수 있습니다. {UPDATE_MAYBE_NEEDED}',
+            )
         raise _school_not_found(name)
     # 이름이 똑같은 학교가 하나뿐이라도 다음 쪽에 같은 이름이 더 있을 수 있어 다음 쪽이 있던 검색어는 이어 받아 센다 (2026-11-20 사용자 결정)
-    checked = not unpaged
+    checked = not unpaged and not skipped
     if checked and pending and sum(school.sch_nm == name for school in candidates) == 1:
         checked = _confirm_unique_name(client, name, pending, candidates)
     # 같은 이름 학교를 맨 앞에 둔다 (이어 받은 쪽에서 나온 학교가 후보 10곳 밖으로 밀리지 않게). 서버도 같은 이름을 앞에 준다
@@ -213,13 +237,16 @@ def resolve_school(client: DaangnClient, name: str) -> str:
     # 이름이 같은 학교가 하나면 다음 쪽까지 확인했을 때만, 이름이 같지 않은 후보 하나(줄임 검색으로만 나온 학교)면 검색 결과에 다음 쪽이
     # 남지 않았을 때만 고른다 (남았으면 다른 후보가 더 있을 수 있다)
     if (len(exact) == 1 and checked) or (not exact and len(candidates) == 1 and not truncated):
-        return (exact or candidates)[0].sch_cd
+        chosen = (exact or candidates)[0].sch_cd
+        # `_school_page` 가 학교 코드 없는 학교를 걸러 늘 참이다 (타입을 좁히는 검사)
+        if chosen is not None:
+            return chosen
     shown = [
         {'name': school.sch_nm, 'address': school.sch_addr, 'school_code': school.sch_cd}
         for school in candidates[:SCHOOL_AMBIGUOUS_SHOWN]
     ]
     if len(exact) == 1:
-        # 같은 이름이 하나뿐이지만 쪽 상한에 닿거나 쪽 넘김이 멈추거나 첫 쪽 페이지 정보(pageInfo)가 없어 뒤에 같은 이름이 더 있는지 알 수 없다. 고르면 엉뚱한 학교일 수 있다
+        # 같은 이름이 하나뿐이지만 쪽 상한에 닿거나 쪽 넘김이 멈추거나 첫 쪽 페이지 정보(pageInfo)가 없거나 빈 항목을 뺐어 뒤에 같은 이름이 더 있는지 알 수 없다. 고르면 엉뚱한 학교일 수 있다
         raise JibsaError(
             code='REGION_AMBIGUOUS',
             message=(
@@ -247,7 +274,7 @@ def get_school(
     household_min: int | None = None,
     limit: int = 120,
 ) -> DaangnSchoolResult:
-    """학교 정보와 그 학교에 배정되는 단지를 받는다 (`searchSchools` → `schoolByCode`, 요청 2회. 학교 찾기 요청 수는 `resolve_school`).
+    """학교 정보와 그 학교에 배정되는 단지를 받는다 (`searchSchools` → `schoolByCode`, 요청 보통 2~3회: 학교 찾기 1~2회 + 학교 1회. 이름이 같은 학교 하나에 다음 쪽이 있으면 검색어마다 최대 2회 더, 학교 코드면 1회. 자세한 것은 `resolve_school`).
 
     배정 단지는 초등학교에만 있다 (중·고등학교는 학교군 배정). 당근 웹 학교 화면(SchoolDetail)처럼 서버가 준 순서 그대로
     보여 주고, 단지마다 최근 매매 실거래는 취소되지 않은 첫 1건이다 (ComplexListItem). 예전에는 세대수 많은 순으로 다시 세우고
@@ -308,7 +335,7 @@ def get_school(
             unknown_count += 1
             unknown_columns.update(unknown)
             continue
-        if node.original_id is None:
+        if not node.original_id:
             no_id_count += 1
             continue
         with holding_unread_dates() as dates:
@@ -364,7 +391,7 @@ def get_school(
             name=detail.sch_nm,
             school_type=code_label(SCHOOL_TYPE_LABELS, detail.sch_type),
             address=normalize_address(detail.sch_addr),
-            foundation=detail.fond_sch_cd,
+            foundation=text_or_none(detail.fond_sch_cd),
             coed=code_label(COEDU_LABELS, detail.coedu),
             students=detail.tot_std_cnt,
             students_per_class=detail.cls_std_cnt,

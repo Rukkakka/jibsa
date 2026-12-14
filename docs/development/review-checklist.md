@@ -23,6 +23,7 @@
    네이버 `scan_pages` 가 `hasNextPage` true·`lastInfo` null 인 쪽의 커서를 `next` 로 내 이어 받기가 첫 쪽을 다시 받았다 (`providers/naver/service/search/listings.py` `cursor_position`, 2026-12-09).
    네이버 `scan_pages` 는 커서가 없는 쪽에서 `next` 만 지우고 `[일부]` 가 `--limit` 을 늘리라고 남아, 따라 하면 같은 실행에서 첫 쪽을 다시 받아 멈췄다 (`providers/naver/service/common/paging.py` `scan_pages`, 2026-12-10).
    확인(추가): 안내가 권하는 행동(`--limit` 늘리기)을 그대로 해 보면 더 받는가.
+   `pageInfo` 는 왔는데 `hasNextPage` 만 null 인 쪽을 `bool(page_info.has_next_page)` 로 읽어 끝으로 본 것도 같은 경우다 (`known_page_info` 로 읽어 `pageInfo` null 과 같게 다룬다. 당근 `connection_edges`·`collect_pages`·`search_complex_candidates` 등 호출부 아홉 곳, 2026-12-11).
    언제: 쪽을 넘기는 루프(커서·offset·`has_next`·`hasMore`)나 그 `break` 를 바꾼 diff, 이어 받기 위치(`next`)를 만드는 줄.
 2. **"더 있음" 을 무엇으로 정하나.** `has_more`·`[일부]` 는 받은(확인한) 수 `inspected`·`received` 로 정한다. 뺀 뒤 돌려준 수나
    뺀 것까지 센 `total` 과 견주지 않는다. 서버가 준 총수(`total`·`count`)가 받은 수보다 커도 서버가 더 줄 것이 없으면(마지막 쪽이
@@ -65,10 +66,14 @@
      못했는데도 골랐다, 2026-11-22).
    - 거른 후보(쓸 수 없는 후보)를 같은 이름 수에 세는 처리가, 남은 후보가 0일 때도 닿는가. 남은 후보가 있는 갈래 안에서만 세면, 0일 때
      다음 갈래가 "이름이 같은 곳이 없다" 고 한다. 예: `providers/daangn/service/region/area.py` `resolve_area` (쓸 수 없는 같은 이름 동뿐이면
-     '비슷한 지역' 으로 내려갔다, 2026-11-22).
+     '비슷한 지역' 으로 내려갔다, 2026-11-22). 쓸 수 없는 후보를 같은 이름을 고르기 **전에** 빼면 웹이 고르는 첫 후보 대신 다음 후보를 고르기도 한다.
+     예: `providers/daangn/service/region/station.py` `find_station` (ID 없는 첫 '양평' 역을 빼고 둘째 역을 골랐다, 2026-12-14).
    - 빈 항목(null)을 빼고 읽었거나 다음 쪽 표시를 주지 않은 목록에서 '하나뿐' 을 고르지 않는가. 빠진 자리가 같은 이름일 수 있다.
      예: `providers/naver/service/region/common.py` `pick_complex` (2026-12-09). 이름이 정확히 맞는 갈래(같은 이름 수만 세는 갈래)도, 그 까닭으로 멈출 때 `message` 끝의 이유도 모든 갈래에 닿는가.
      예: `providers/naver/service/region/search.py` `_find_subway_station` (역만 빈 항목에도 골랐다)·`_find_legal_division` (하나뿐인지 확인 못 한 갈래만 이유가 없었다)·`_check_ga_dongs` (`○가` 동 한 곳을 고르지 않는 갈래도 이유가 없었다), 2026-12-10.
+   - 같은 이름이 빠졌을 수 있다고 세는 수(`dropped`)에는 이름을 몰라 같은 이름일 수 있는 항목만 넣는가. 이름이 다른 줄 아는 항목은 ID·위치가 없어도
+     찾는 곳이 아니라, 세면 거짓 `[모호]`·'빠졌을 수 있습니다' 힌트가 나간다. 예: `providers/daangn/service/region/station.py` `find_station`
+     ('강남' 검색의 ID 없는 '강남구청' 하나를 세었다, 2026-12-14).
 
    확인: 후보 목록에 걸린 `len(...) == 1`·`break`·`next(...)`·`[0]` 자리마다 그 목록이 어디서 왔는지 거슬러 본다.
    예: `providers/naver/service/region/search.py:141`·`:145`·`:170` (2026-11-16), `providers/daangn/service/school/school.py:206`.
@@ -104,6 +109,8 @@
    받은 첫 쪽이 비거나 null 일 때 "다 받음" 으로 끝내지 않는가. 확인: `resumed` 갈래마다 첫 쪽·이어 받은 쪽을 따라간다.
    예: `providers/daangn/service/search/map.py:305`, `providers/dabang/service/common/paging.py:97`.
    다방 `fetch_pages` 가 새로 받은 첫 쪽 null 을 끝으로 읽어 여섯 명령이 '0건' 이었다 (2026-11-29 diff 리뷰·실측: 다방은 0건이면 빈 목록을 준다).
+   한 호출 안의 쪽 사이 상태(짐작으로 낸 '더 있음' 표시 등)로 판정을 바꾸면 그 상태가 이어 받기 표에 없어 `--next` 로 나눠 받을 때와 결과가 갈린다.
+   예: `providers/daangn/service/common/nearby.py` `connection_edges` (`guessed`, 2026-12-14).
    언제: `resumed`·`--next`·커서 이어 받기(`cli/common/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
 9. **실패·취소 경로 (주로 `core/`).** 예외·Ctrl+C·다른 프로세스와 겹칠 때 브라우저·잠금·쿠키 파일을 정리하는가, 다른 프로세스가
    새로 쓴 파일을 덮지 않는가, 잠깐의 실패에 오래 남는 상태를 만들지 않는가. 예: `core/browser/errors.py:123`·`core/browser/transport.py:516`·`core/browser/proxy.py:78`.
@@ -159,6 +166,7 @@
 20. **응답 객체 목록의 길이·합으로 계산하거나 자리를 세는 코드가 뺀 빈 항목을 보는가.** 기반 모델이 목록 안 null 원소를 빼고 칸마다 센다 (`null_items`). 그 목록으로 합계·평균·개수·순위·대표 고르기를 하는 코드는 계산한 값을 `null`(모름)로 두고, 쪽 넘김·`--limit` 자리를 세는 코드는 `len(목록)` 에 뺀 수를 더하며, 둘 다 `null_items_note` 로 `[제외]` 안내를 붙인다. 안 보면 적은 합계가 완전한 값처럼 나가거나 다음 쪽에서 같은 항목을 다시 받는다. 확인: 목록 길이를 쓰는 `len(`·`sum(`·`enumerate(`·`[0]`·`== 1`·빈 쪽 판정마다 빈 항목 하나를 섞은 응답을 넣어 본다. 목록을 그대로 보여 주기만 하면 보지 않아도 되고, 자리별 안내가 없어도 `emit` 의 공통 안내(`null_items_total_note`)가 뺀 수를 알리니 자리별 안내를 요구하지 않는다.
     예: `providers/dabang/service/neighborhood/info.py` `_type_counts` (유형 목록에서 빈 항목을 뺀 합계는 모름이다, 2026-11-21).
     파서가 HTML·스토어에서 목록을 직접 만들어 모델에 넘기면, 파서가 null 원소를 미리 버려 모델이 세지 못한다 (null 도 넘겨 `null_items` 로 세게 한다).
+    Relay 스토어의 null 참조나 없는 참조(`__ref`·`__refs`)를 말없이 버리는 것도 같다 (`providers/daangn/api/relay.py` `resolve` 가 None 원소로 자리를 지키게 했다, 2026-12-11).
     네이버 평당가 `base_date`(지역 목록에서 뺐으면 가장 늦은 날을 알 수 없다)와 `group_pyeong_numbers`(평형 목록에서 뺐으면 묶음 번호를 알 수 없다)도 같다 (2026-12-09).
     같은 함수 안에서 다른 이유(연월 없음·평균 없음)로 뺀 항목도 빈 항목과 같은 모름이다. 예: `providers/daangn/api/parser.py`
     `parse_map_reviews_html` (null 단지를 버려 상한 20곳 판정이 19곳으로 빗나갔다), `providers/daangn/service/real_price/trend.py`
@@ -215,6 +223,7 @@
 30. **공통 빈 항목 빼기가 닿지 않는 모양의 칸이 있는가.** `drop_null_items` 는 바로 아래 `list[모델]` 칸만 다뤄 `dict[str, list[모델]]` 같은 칸의 null 원소는 명령 전체를 `PARSE_ERROR` 로 깬다.
     확인: 응답 모델에 dict 안 목록 칸이 있으면 그 칸에 null 원소를 넣어 검증한다.
     예: 직방 `ZigbangDanjisRtPricesResponseModel.pyeongs` (2026-12-08, 칸 검증기로 빼고 합에 더한다).
+    객체가 아닌 목록(`list[str]`·`list[dict]`)의 null 원소도 같다: 당근 `DaangnSubwayStationModel.line_number`(`list[str]`)·`invisible_infos`·`DaangnLivedReviewPreviewModel.edges`(`list[dict]`)에 null 원소가 오면 명령 전체가 `PARSE_ERROR` 였다 (원소 타입에 `| None` 을 허용하고 쓰는 쪽이 건너뛴다, 2026-12-11).
     언제: 객체 목록을 dict 값이나 중첩 모양으로 담는 응답 모델 칸을 더한 diff.
 31. **유형 코드 하나로 칸 뜻을 가를 때 짝 유형도 보는가.** 예: 오피스텔 A02 만 계약면적으로 읽어 오피스텔분양권 B02 의 계약면적이 `supply_area_m2` 로 나갔다 (`providers/naver/service/listing/detail.py`, 2026-12-09).
     확인: `== 코드` 로 칸 뜻을 가르는 줄마다 분양권·단지형 같은 짝 유형을 실제 매물로 본다.
@@ -425,6 +434,9 @@
     `[실패]` 로 바꾸기 전에 웹이 그 응답을 어떻게 다루는지와 유형마다 실측한다. 확인: 유형(상가·토지·아파트)을 바꿔 그 엔드포인트를 불러 false 가 오는지 본다.
     예: `providers/naver/service/common/response.py` `result_with_null_items` (상가·토지 관리비에 거짓 `[실패]`, 웹은 `article/oldMaintenanceFee` 로 넘어간다, 2026-11-24).
     언제: 봉투의 `isSuccess` 를 검사하거나 실패 안내로 바꾸는 `+` 줄.
+12. **웹이 값을 지우는 칸을 jibsa 가 읽어 갈래를 만들지 않았는가.** 웹 번들이 어떤 칸을 항상 null·빈 값으로 두는데 jibsa 가 그 칸으로 분기하면 그 갈래는 웹에서 늘 거짓이다. 확인: 갈래의 조건 칸을 번들에서 grep 해 값이 실제로 채워지는지 본다.
+    예: 당근 `_web_school_card` 의 '5곳 이하면 자동 배정 40분 안 학교' (번들 `je`/`Ne` 에서 중·고등학교 `allocationMethod` 가 null 이라 늘 거짓이었다, 2026-12-11).
+    언제: 응답 칸 값에 따라 출력 값을 가르는 `+` 줄, 웹 화면의 분기를 옮긴 줄.
 
 ## `requests` 요청 수·차단 위험
 

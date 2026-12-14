@@ -17,28 +17,28 @@ from typing import Annotated
 class DaangnLivableSigunguModel(DaangnBaseResponseModel):
     """추천 지역 시·군·구."""
 
-    code: Annotated[str, Field(description='SGIS 시·군·구 코드 (예: 11230)')]
-    name: Annotated[str, Field(description='이름 (예: 강남구)')]
+    code: Annotated[str | None, Field(description='SGIS 시·군·구 코드 (예: 11230). null 이면 모름')] = None
+    name: Annotated[str | None, Field(description='이름 (예: 강남구). null 이면 모름')] = None
 
 
 class DaangnLivableSidoModel(DaangnBaseResponseModel):
     """추천 지역 시·도."""
 
-    code: Annotated[str, Field(description='SGIS 시·도 코드 (예: 11)')]
-    name: Annotated[str, Field(description='이름 (예: 서울특별시)')]
+    code: Annotated[str | None, Field(description='SGIS 시·도 코드 (예: 11). null 이면 모름')] = None
+    name: Annotated[str | None, Field(description='이름 (예: 서울특별시). null 이면 모름')] = None
     sigungus: Annotated[
-        list[DaangnLivableSigunguModel],
-        Field(description='시·군·구')
-    ] = []
+        list[DaangnLivableSigunguModel] | None,
+        Field(description='시·군·구. null 이면 모름')
+    ] = None
 
 
 class DaangnLivableRegionScopesDataModel(DaangnBaseResponseModel):
     """GraphQL `data`."""
 
     livable_region_scopes: Annotated[
-        list[DaangnLivableSidoModel],
-        Field(description='시·도 (17곳)', alias='livableRegionScopes')
-    ] = []
+        list[DaangnLivableSidoModel] | None,
+        Field(description='시·도 (17곳). null 이면 모름', alias='livableRegionScopes')
+    ] = None
 
 
 class DaangnLivableRegionScopesResponseModel(DaangnGraphQLResponseModel):

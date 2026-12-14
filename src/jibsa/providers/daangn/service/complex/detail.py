@@ -20,21 +20,23 @@ from jibsa.providers.daangn.api.models.request.complex.detail import (
     DaangnComplexesRequestParameterModel,
 )
 from jibsa.providers.daangn.api.models.response.complex.detail import (
-    DaangnAreaGroupModel,
     DaangnComplexModel,
     DaangnNearbySchoolModel,
     DaangnProptierDanjiModel,
 )
 from jibsa.providers.daangn.service.common.complex import (
     complex_not_found,
-    uses_supply_pyeong,
+    select_pyeong_groups,
 )
 from jibsa.providers.daangn.service.common.constants import (
     COMPLEX_TYPE_LABELS,
     COMPLEX_URL,
 )
 from jibsa.providers.daangn.service.common.location import station_name
-from jibsa.providers.daangn.service.common.response import code_label
+from jibsa.providers.daangn.service.common.response import (
+    code_label,
+    text_or_none,
+)
 from jibsa.providers.daangn.service.complex.constants import NEAREST_SCHOOLS
 from jibsa.providers.daangn.service.complex.models.detail import (
     DaangnComplex,
@@ -76,11 +78,12 @@ def _web_school_order(items: list[DaangnNearbySchoolModel], assigned: bool) -> l
 
 
 def _web_school_card(items: list[DaangnNearbySchoolModel]) -> list[DaangnNearbySchoolModel]:
-    """당근 웹 단지 학군 카드에 보이는 중·고등학교 (ComplexSchoolSection `Ve(list).slice(0,2)`).
+    """당근 웹 단지 학군 카드에 보이는 중·고등학교 (ComplexSchoolSection `je(list).slice(0,2)`).
 
     웹 순서로 세운 뒤 도보 20분 안 학교(없으면 도보 시간·거리 순으로 가장 가까운 한 곳. 둘 다 모르면 첫 학교), 이 단지 주민이
-    다니는 학교, 학교가 5곳 이하면 자동 배정에 도보 40분 안 학교만 남겨 앞 `NEAREST_SCHOOLS` 곳이다. 분은 웹처럼 반올림해 견준다
-    (`He`·`Ue` 의 `Math.round`). 예전에는 도보 가까운 2곳이라 주민이 많이 다니는 먼 학교나 20분 안에 학교가 없는 단지에서 웹과
+    다니는 학교만 남겨 앞 `NEAREST_SCHOOLS` 곳이다. 분은 웹처럼 반올림해 견준다 (`Me` 의 `Math.round`, 2026-12-14 번들). 웹 번들의 `je` 는
+    자동 배정 40분 안 학교를 더하는 갈래도 갖지만 중·고등학교의 allocationMethod 를 null 로 둬 웹에서 늘 거짓이라 두지 않는다
+    (2026-12-11 번들 대조). 예전에는 도보 가까운 2곳이라 주민이 많이 다니는 먼 학교나 20분 안에 학교가 없는 단지에서 웹과
     달랐다 (#215, 2026-11-12 번들 대조).
     """
     ordered = _web_school_order(items, assigned=False)
@@ -95,10 +98,6 @@ def _web_school_card(items: list[DaangnNearbySchoolModel]) -> list[DaangnNearbyS
         item for item in ordered
         if id(item) in near
         or _resident_count(item) > 0
-        or (
-            len(items) <= 5 and item.allocation_method == '자동'
-            and (walk := walks[id(item)]) is not None and web_minutes(walk) <= 40
-        )
     ]
     return kept[:NEAREST_SCHOOLS]
 
@@ -115,41 +114,44 @@ def _school(item: DaangnNearbySchoolModel, assigned: bool = False) -> str | None
     return f'{item.school.name} ({", ".join(details)})' if details else item.school.name
 
 
-def _pyeong_groups(complex_type: str | None, danji: DaangnProptierDanjiModel) -> tuple[bool, list[DaangnAreaGroupModel]]:
-    """단지 평형을 묶는 평형 묶음과, 그것이 공급 평 묶음인지 (`complex_pyeongs`)."""
-    supply = uses_supply_pyeong(complex_type, danji.supply_pyeong_area_groups)
-    return supply, danji.supply_pyeong_area_groups if supply else danji.area_groups
-
-
-def complex_pyeongs(complex_type: str | None, danji: DaangnProptierDanjiModel) -> list[DaangnPyeong]:
-    """단지 평형 목록. 당근 웹처럼 아파트형 단지는 공급 평 묶음으로, 그 밖은 전용면적 묶음으로 묶는다 (utils `n()`).
+def complex_pyeongs(complex_type: str | None, danji: DaangnProptierDanjiModel) -> list[DaangnPyeong] | None:
+    """단지 평형 목록. 당근 웹처럼 공급 평 묶음이 있는 아파트형 단지는 공급 평 묶음으로, 그 밖은 전용면적 묶음으로 묶는다 (utils `n()`).
 
     공급 평 묶음의 평형은 같은 타입 코드(ptpCd)가 든 전용면적 묶음도 함께 적는다 (어느 전용면적 묶음의 평형인지 보이게).
-    `--area-group` 은 아파트형이 아닌 단지만 받아(`choose_pyeong`) 아파트형은 `pyeong` 으로 고른다 (2026-11-12 실측: 헬리오시티
-    real-price·price-trend --area-group 84 는 INVALID_ARGUMENT). 예전에는 늘 전용면적 묶음이라 헬리오시티 84㎡ 묶음에 32평·33평이
-    섞였다 (#215, 2026-11-12 실측).
+    `--area-group` 은 공급 평 묶음이 없는 단지만 받아(`choose_pyeong`) 공급 평 묶음이 있는 단지는 `pyeong` 으로 고른다 (2026-11-12
+    실측: 헬리오시티 real-price·price-trend --area-group 84 는 INVALID_ARGUMENT). 예전에는 늘 전용면적 묶음이라 헬리오시티 84㎡
+    묶음에 32평·33평이 섞였다 (#215, 2026-11-12 실측).
+
+    Returns:
+        평형 목록. 쓸 묶음 목록이나 그 안의 평형 목록이 null 이거나, 아파트형 단지의 공급 평 묶음 목록이 null 이면 모른다(None).
     """
+    supply, groups = select_pyeong_groups(complex_type, danji.supply_pyeong_area_groups, danji.area_groups)
+    if groups is None:
+        return None
+    # 전용면적 묶음은 공급 평 평형의 보조 칸(area_group)에만 쓰여 모르면 그 칸만 null 이다
     exclusive_by_code = {
-        info.ptp_cd: group.label for group in danji.area_groups for info in group.py_infos if info.ptp_cd is not None
+        info.ptp_cd: group.label for group in danji.area_groups or [] for info in group.py_infos or [] if info.ptp_cd is not None
     }
-    supply, groups = _pyeong_groups(complex_type, danji)
-    return [
-        DaangnPyeong(
-            area_m2=info.exclusive_area,
-            area_pyeong=m2_to_pyeong(info.exclusive_area),
-            supply_area_m2=info.supply_area,
-            supply_area_pyeong=m2_to_pyeong(info.supply_area),
-            room_count=info.room_count,
-            bathroom_count=info.bathroom_count,
-            # 평형에서 빈 항목을 뺐으면 묶음의 평형이 하나였는지 알 수 없어 세대수도 모른다 (null)
-            household_count=group.total_count if len(group.py_infos) == 1 and not group.null_items('py_infos') else None,
-            pyeong=group.label if supply else None,
-            representative=bool(group.is_representative),
-            area_group=(exclusive_by_code.get(info.ptp_cd) if info.ptp_cd is not None else None) if supply else group.label,
-        )
-        for group in groups
-        for info in group.py_infos
-    ]
+    pyeongs: list[DaangnPyeong] = []
+    for group in groups:
+        if group.py_infos is None:
+            return None
+        for info in group.py_infos:
+            pyeongs.append(DaangnPyeong(
+                area_m2=info.exclusive_area,
+                area_pyeong=m2_to_pyeong(info.exclusive_area),
+                supply_area_m2=info.supply_area,
+                supply_area_pyeong=m2_to_pyeong(info.supply_area),
+                room_count=info.room_count,
+                bathroom_count=info.bathroom_count,
+                # 평형에서 빈 항목을 뺐으면 묶음의 평형이 하나였는지 알 수 없어 세대수도 모른다 (null)
+                household_count=group.total_count if len(group.py_infos) == 1 and not group.null_items('py_infos') else None,
+                pyeong=group.label if supply else None,
+                supply=supply,
+                representative=bool(group.is_representative),
+                area_group=(exclusive_by_code.get(info.ptp_cd) if info.ptp_cd is not None else None) if supply else group.label,
+            ))
+    return pyeongs
 
 
 def complex_to_summary(complex_: DaangnComplexModel) -> DaangnComplex:
@@ -160,9 +162,10 @@ def complex_to_summary(complex_: DaangnComplexModel) -> DaangnComplex:
     danji = complex_.proptier_danji
     address = danji.addresses[0] if danji and danji.addresses else None
     region = complex_.region
-    pyeongs = complex_pyeongs(complex_.type, danji) if danji else []
-    schools = []
-    if danji:
+    pyeongs = complex_pyeongs(complex_.type, danji) if danji else None
+    # 세 학교 목록 중 하나라도 null 이면 빠진 종류가 '없음' 으로 읽히므로 학교 전체를 모른다
+    schools: list[str | None] | None = None
+    if danji and danji.assigned_schools is not None and danji.middle_schools is not None and danji.high_schools is not None:
         schools = [_school(item, assigned=True) for item in _web_school_order(danji.assigned_schools, assigned=True)]
         schools += [_school(item) for item in _web_school_card(danji.middle_schools)]
         schools += [_school(item) for item in _web_school_card(danji.high_schools)]
@@ -173,7 +176,9 @@ def complex_to_summary(complex_: DaangnComplexModel) -> DaangnComplex:
     ] if review_count else []
     # 평형이 하나뿐인 묶음에서 빈 항목을 빼고 읽었으면 그 묶음의 세대수를 모른다 (`complex_pyeongs`)
     dropped = sum(
-        group.null_items('py_infos') for group in _pyeong_groups(complex_.type, danji)[1] if len(group.py_infos) == 1
+        group.null_items('py_infos')
+        for group in (select_pyeong_groups(complex_.type, danji.supply_pyeong_area_groups, danji.area_groups)[1] or [])
+        if group.py_infos is not None and len(group.py_infos) == 1
     ) if danji else 0
     if dropped:
         notes.append(null_items_note('당근 단지 평형', dropped, ('pyeongs 의 household_count',)))
@@ -181,7 +186,7 @@ def complex_to_summary(complex_: DaangnComplexModel) -> DaangnComplex:
     # 웹은 같을 때 거리도 견주지만 jibsa 가 받는 단지 응답의 역(`DaangnSubwayInfoModel`)에는 거리 칸이 없다. 웹과 달리 같은 이름 역을 합치거나
     # 앞 2곳으로 자르지 않고 (역, 노선)마다 모두 낸다.
     nearby_stations: list[str] | None = None
-    if danji:
+    if danji and danji.subways is not None:
         nearby_stations = []
         for subway_item in sorted(danji.subways, key=lambda subway: _or_inf(subway.walking_time_min)):
             if not subway_item.station_name:
@@ -204,19 +209,20 @@ def complex_to_summary(complex_: DaangnComplexModel) -> DaangnComplex:
         dong_count=danji.dong_count if danji and danji.dong_count is not None else complex_.building_count,
         approved_date=read_date(complex_.approval_date, '사용승인일'),
         building_floor_range=number_range(danji.min_floor, danji.max_floor) if danji else None,
-        construction_company=danji.constructor_name if danji else None,
+        construction_company=text_or_none(danji.constructor_name) if danji else None,
         parking_count=danji.parking_count if danji else None,
         parking_per_household=danji.parking_per_household if danji else None,
-        # 값이 없는 방식·연료는 모름(null)이다 (빈 글자도 같다)
-        heating=(danji.heating_method or None) if danji else None,
-        heating_fuel=(danji.heating_fuel or None) if danji else None,
+        # 값이 없는 시공사·방식·연료는 모름(null)이다 (빈 글자나 - 도 같다)
+        heating=text_or_none(danji.heating_method) if danji else None,
+        heating_fuel=text_or_none(danji.heating_fuel) if danji else None,
         floor_area_ratio_percent=danji.floor_area_ratio if danji else None,
         building_coverage_ratio_percent=danji.building_coverage_ratio if danji else None,
         listing_count=complex_.live_article_count.total if complex_.live_article_count else None,
         # 단지 공공 정보가 없으면 평형·역·학교는 모른다 (null). 2026-10-10 실측: 아파트·오피스텔·주상복합·도시형 13곳 모두 있었다
-        pyeongs=sorted(pyeongs, key=lambda pyeong: pyeong.area_m2 or 0) if danji else None,
+        # 면적을 모르는 평형은 맨 뒤다
+        pyeongs=sorted(pyeongs, key=lambda pyeong: _or_inf(pyeong.area_m2)) if pyeongs is not None else None,
         nearby_stations=nearby_stations,
-        schools=[school for school in schools if school] if danji else None,
+        schools=[school for school in schools if school] if schools is not None else None,
         review_count=review_count,
         url=url,
         notes=notes,

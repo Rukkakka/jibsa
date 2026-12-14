@@ -21,10 +21,12 @@ from jibsa.providers.daangn.service.common.complex import (
     pyeong_groups,
     truncation_notes,
 )
+from jibsa.providers.daangn.service.common.constants import APARTMENT_COMPLEX_TYPES
 from jibsa.providers.daangn.service.common.response import (
     T,
     code_label,
     cursor_stopped_note,
+    known_page_info,
     next_cursor,
     stalled_page,
     unpaged_note,
@@ -88,15 +90,6 @@ def site_note(url: str) -> str:
     return f'당근에서 직접 확인하세요: {url}'
 
 
-def is_rent_type(monthly_rent: int | None, trade_type: str) -> bool:
-    """전월세 거래가 고른 유형(전세·월세)인지. 당근이 전세·월세를 섞어 주므로 웹 카드가 전세·월세 표시를 가르는 월세로 가른다.
-
-    월세가 0 보다 크면 월세, 아니면(0·없음) 전세다. 단지·매물 실거래와 지역 실거래가 같은 식을 쓴다 (서버 `type` 은 보지 않는다).
-    """
-    monthly = (monthly_rent or 0) > 0
-    return monthly if trade_type == '월세' else not monthly
-
-
 def collect_pages(
     fetch: PageFetch[T],
     matches: Callable[[T], bool],
@@ -150,6 +143,8 @@ def collect_pages(
     for pages in range(1, REAL_PRICE_MAX_PAGES + 1):
         size = min(REAL_PRICE_PAGE_SIZE, limit - len(collected)) if buy else REAL_PRICE_PAGE_SIZE
         fetched, page_info, empty_items = fetch(size, after)
+        # 다음 쪽 여부(hasNextPage)가 null 인 페이지 정보는 없는 것과 같다 (첫 쪽이면 `page_info_missing`, 이어 받는 쪽이면 `stalled_page` 멈춤)
+        page_info = known_page_info(page_info)
         if fetched is None:
             if after is None:
                 # 첫 쪽부터 주지 않았으면 거래가 없는 것이 아니라 모르는 것이다 (빈 결과로 내면 '없음' 으로 읽힌다)
@@ -256,10 +251,10 @@ def _supply_choice(column: DaangnCompareComplexModel, group: DaangnCompareAreaGr
     (2026-11-12 리뷰에서 물러서라고 했으나 그대로 둔다).
 
     Raises:
-        JibsaError: 묶음에 평형 타입 코드가 하나도 없을 때 (UPSTREAM_ERROR). 빈 코드로 보내면 평형을 거르지 않은 전체
+        JibsaError: 묶음에 평형 타입 코드가 하나도 없거나 평형 목록(`pyInfos`)이 null 일 때 (UPSTREAM_ERROR). 빈 코드로 보내면 평형을 거르지 않은 전체
             평형 값에 그 평형 이름이 붙는다 (2026-11-12 리뷰).
     """
-    ptp_cds = [info.ptp_cd for info in group.py_infos if info.ptp_cd is not None]
+    ptp_cds = [info.ptp_cd for info in group.py_infos or [] if info.ptp_cd is not None]
     if not ptp_cds:
         raise JibsaError(
             code='UPSTREAM_ERROR',
@@ -279,15 +274,27 @@ def choose_pyeong(
     """`--pyeong`·`--area-group` 으로 평형을 고른다. 둘 다 없고 `representative` 면 웹처럼 대표 평형 묶음(없으면 첫 묶음)이다.
 
     None 이면 평형으로 거르지 않는다 (real-price 는 모든 평형의 거래, price-trend 는 웹처럼 그래프 없음). 평형 묶음이 없거나 대표
-    묶음에 평형 값(`label`)이 없으면 고를 평형을 알 수 없어 None 이다. 예전에는 값 없는 평형을 골라 거르지 않으면서 '대표
+    묶음에 평형 값(`label`)이 없으면 고를 평형을 알 수 없어 None 이다. 당근이 평형 묶음 목록을 주지 않았을 때(모름)도 옵션이 없으면
+    None 인데, price-trend 는 이 경우를 웹처럼 그래프 없음으로 읽지 않고 호출부가 먼저 갈라 알린다. 예전에는 값 없는 평형을 골라 거르지 않으면서 '대표
     평형(None㎡)' 이라고 알렸다 (2026-11-12 리뷰. 실측 응답에서 label 이 빈 묶음은 아직 보지 못했다).
 
     Raises:
-        JibsaError: 평형 묶음이 없는 단지에 `pyeong`·`area_group` 을, 아파트형이 아닌 단지에 `pyeong` 을, 아파트형(공급 평
-            묶음) 단지에 `area_group` 을 주거나, 단지에 없는 평형·묶음이면 INVALID_ARGUMENT. 고른 공급 평 묶음에 평형 타입
-            코드가 없으면 UPSTREAM_ERROR.
+        JibsaError: 평형 묶음이 없는 단지에 `pyeong`·`area_group` 을, 공급 평 묶음이 없는 단지(아파트형이 아닌 단지 등)에 `pyeong` 을,
+            공급 평 묶음이 있는 아파트형 단지에 `area_group` 을 주거나, 단지에 없는 평형·묶음이면 INVALID_ARGUMENT. 고른 공급 평 묶음에 평형 타입
+            코드가 없으면 UPSTREAM_ERROR. 당근이 평형 묶음 목록을 주지 않았는데(모름) `pyeong`·`area_group` 을 주면 UPSTREAM_ERROR.
     """
     supply, groups = pyeong_groups(column)
+    if groups is None:
+        if pyeong is not None or area_group is not None:
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message=f'당근이 단지 {column.original_id} 의 평형 묶음 목록을 주지 않아 평형을 고를 수 없습니다',
+                hint=(
+                    'real-price 는 --pyeong·--area-group 을 빼면 모든 평형의 거래를 봅니다. price-trend 는 옵션을 빼도 대표 평형을 정할 수 없어 '
+                    f'시세 그래프를 받지 못합니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'
+                ),
+            )
+        return None
     if (pyeong is not None or area_group is not None) and not any(group.label is not None for group in groups):
         # 고를 묶음이 없으면 아래 '있는 평형' 안내가 빈 목록이라 다시 줄 값이 없었다 (2026-11-12 리뷰). 웹도 평형 탭이 없어
         # 고를 수 없다. 옵션을 빼면 real-price 는 전체 평형이지만 price-trend 는 웹처럼 그래프가 없어 명령마다 알린다
@@ -300,7 +307,11 @@ def choose_pyeong(
         if not supply:
             raise JibsaError(
                 code='INVALID_ARGUMENT',
-                message=f'아파트형이 아닌 단지 {column.original_id} 에는 공급 평형(--pyeong)이 없습니다',
+                message=(
+                    f'단지 {column.original_id} 에는 당근에 공급 평 묶음이 없어 공급 평형(--pyeong)으로 고를 수 없습니다'
+                    if column.type in APARTMENT_COMPLEX_TYPES
+                    else f'아파트형이 아닌 단지 {column.original_id} 에는 공급 평형(--pyeong)이 없습니다'
+                ),
                 hint=f'jibsa daangn complex {column.original_id} 의 pyeongs[].area_group 을 --area-group 으로 주세요',
             )
         group = next((group for group in groups if group.label == pyeong), None)

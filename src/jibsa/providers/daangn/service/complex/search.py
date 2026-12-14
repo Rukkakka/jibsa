@@ -43,6 +43,7 @@ from jibsa.providers.daangn.service.common.models import (
 )
 from jibsa.providers.daangn.service.common.response import (
     cursor_stopped_note,
+    known_page_info,
     next_cursor,
     stalled_page,
     unpaged_note,
@@ -130,6 +131,7 @@ def list_region_complexes(
         FeedQueryRejectedError: 웹이 단지 목록 쿼리를 바꿨을 때.
         JibsaError: 그 밖의 GraphQL 에러 (UPSTREAM_ERROR).
     """
+    _require_sort(sort)
     conditions = conditions or DaangnComplexConditions()
     trade_type = conditions.trade_type or DEFAULT_COMPLEX_TRADE_TYPE
     region, notes = resolve_realsale_region(client, query)
@@ -165,6 +167,12 @@ def list_region_complexes(
         items=complexes,
         notes=notes,
     )
+
+
+def _require_sort(sort: str) -> None:
+    """정렬 이름이 아니면 ValueError (그대로 쓰면 KeyError 가 난다)."""
+    if sort not in COMPLEX_SORT_BY_LABEL:
+        raise ValueError(f"정렬은 {', '.join(COMPLEX_SORT_BY_LABEL)} 중 하나입니다")
 
 
 def _exclusive_use_area(conditions: DaangnComplexConditions) -> DaangnExclusiveUseAreaModel | None:
@@ -228,7 +236,7 @@ def _collect_complexes(
         nodes = [edge.node for edge in connection.edges if edge.node]
         empty_nodes += len(connection.edges) - len(nodes)
         for node in nodes:
-            if node.original_id is None:
+            if not node.original_id:
                 no_id_count += 1
                 continue
             with holding_unread_dates() as dates:
@@ -237,7 +245,7 @@ def _collect_complexes(
                 seen.add(complex_.complex_id)
                 complexes.append(complex_)
                 held[complex_.complex_id] = dates
-        page_info = connection.page_info
+        page_info = known_page_info(connection.page_info)
         unpaged = page_info is None
         has_more = bool(page_info and page_info.has_next_page)
         if inspected >= limit or not has_more:
@@ -299,6 +307,7 @@ def list_bounds_complexes(
         FeedQueryRejectedError: 웹이 단지 목록 쿼리를 바꿨을 때.
         JibsaError: 그 밖의 GraphQL 에러 (UPSTREAM_ERROR).
     """
+    _require_sort(sort)
     conditions = conditions or DaangnComplexConditions()
     trade_type = conditions.trade_type or DEFAULT_COMPLEX_TRADE_TYPE
     complex_filter = complex_filter_of(conditions)

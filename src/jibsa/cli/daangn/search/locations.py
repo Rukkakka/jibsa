@@ -45,6 +45,7 @@ from jibsa.providers.daangn.service.region.constants import (
 from jibsa.providers.daangn.service.region.station import (
     search_stations_counted,
     station_label,
+    station_search_word,
 )
 from jibsa.providers.daangn.service.region.university import (
     search_universities,
@@ -82,7 +83,13 @@ def region_command(
                 region = region_by_coordinate(client, lat, lng)
             except FeedQueryRejectedError:
                 raise map_query_rejected_error('search locations', by='좌표') from None
-            emit({'lat': lat, 'lng': lng, 'regions': _page([region.model_dump()], total=1, has_more=False)}, pretty)
+            # 이름 경로의 지역 항목과 같은 칸·순서다. 당근이 시·도를 주지 않으면(`region_by_coordinate` 가 빈 글자로 채운 것) 모름이라 null 이다
+            item: dict[str, Any] = {
+                'level': '동', **region_name_parts(region.sido, region.sigungu, region.dong), 'region_id': region.region_id,
+            }
+            if not region.sido:
+                item['sido'] = None
+            emit({'lat': lat, 'lng': lng, 'regions': _page([item], total=1, has_more=False)}, pretty)
             return
         # 좌표가 없으면 require_one_place 가 이름을 요구했다
         assert query is not None
@@ -117,7 +124,7 @@ def region_command(
         elif more_areas is None:
             notes.append(unpaged_note('지역 후보', f'{len(areas) + unusable_areas}곳'))
         if unusable_areas:
-            notes.append(note('제외', f'위치·ID·시·도 이름이 없거나 단계를 몰라 이름으로 찾을 수 없는 지역 후보 {unusable_areas}곳은 뺐습니다'))
+            notes.append(note('제외', f'위치·ID·이름이 없거나 단계를 몰라 이름으로 찾을 수 없는 지역 후보 {unusable_areas}곳은 뺐습니다'))
         if empty_areas:
             notes.append(null_items_note('당근 지역 검색', empty_areas, ('regions.total',)))
         # 지역 칸 말고는 덤 후보라, 한 칸이 실패해도 다른 칸과 받은 후보는 돌려주고 notes 로 알린다 (search_complexes 와 같다).
@@ -231,9 +238,10 @@ def _station_candidates(client: DaangnClient, query: str, notes: list[str]) -> d
     if len(found) + dropped >= STATION_CANDIDATES:
         # 당근 역 검색은 받을 수·다음 쪽 인자가 없고 50곳이 최대라 더 받을 길이 없다. 알리지 않으면 잘린 목록이 전부로 읽힌다 (2026-11-29 리뷰·재현:
         # '서'·'대' 모두 50곳). 빈 항목도 당근이 준 한 자리로 센다. 대학 칸처럼 has_more 는 false 고 [일부] 가 아니라 [참고] 다
+        # 당근에 보내는 검색어는 '역' 을 뗀 글자라(`station_search_word`) 입력이 아니라 그 글자가 들어간 역을 센다
         notes.append(note(
             '참고',
-            f"당근 역 검색은 {STATION_CANDIDATES}곳까지만 줘서 {quoted(query, '이/가')} 들어간 역을 당근 순서로 앞 {STATION_CANDIDATES}곳만 "
+            f"당근 역 검색은 {STATION_CANDIDATES}곳까지만 줘서 {quoted(station_search_word(query), '이/가')} 들어간 역을 당근 순서로 앞 {STATION_CANDIDATES}곳만 "
             '봤습니다. 찾는 역이 없으면 역 이름을 더 길게 주어 다시 찾으세요',
         ))
     located = [station for station in found if has_location(station)]

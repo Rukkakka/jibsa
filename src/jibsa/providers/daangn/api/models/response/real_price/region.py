@@ -127,9 +127,9 @@ class DaangnRealsaleFeedModel(DaangnBaseResponseModel):
     """지역 실거래 피드 연결."""
 
     edges: Annotated[
-        list[DaangnRealsaleFeedEdgeModel],
-        Field(description='피드 칸')
-    ] = []
+        list[DaangnRealsaleFeedEdgeModel] | None,
+        Field(description='피드 칸. null 이면 모름')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')

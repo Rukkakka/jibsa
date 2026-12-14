@@ -42,9 +42,9 @@ class DaangnCompareArticleModel(DaangnBaseResponseModel):
     """호가 매물 하나 (거래 조건만)."""
 
     trades: Annotated[
-        list[DaangnCompareTradeModel],
-        Field(description='거래 조건')
-    ] = []
+        list[DaangnCompareTradeModel] | None,
+        Field(description='거래 조건 (null 이면 모름)')
+    ] = None
 
 
 class DaangnCompareArticleEdgeModel(DaangnBaseResponseModel):
@@ -60,9 +60,9 @@ class DaangnCompareArticleConnectionModel(DaangnBaseResponseModel):
     """호가 매물 연결 (아파트 매물 앞 30건)."""
 
     edges: Annotated[
-        list[DaangnCompareArticleEdgeModel],
-        Field(description='매물')
-    ] = []
+        list[DaangnCompareArticleEdgeModel] | None,
+        Field(description='매물. null 이면 모름')
+    ] = None
 
 
 class DaangnCompareBuildingModel(DaangnBaseResponseModel):
@@ -328,9 +328,9 @@ class DaangnCompareAreaGroupModel(DaangnBaseResponseModel):
         Field(description='세대수', alias='totalCnt')
     ] = None
     py_infos: Annotated[
-        list[DaangnComparePyInfoModel],
-        Field(description='평형', alias='pyInfos')
-    ] = []
+        list[DaangnComparePyInfoModel] | None,
+        Field(description='평형. null 이면 모름', alias='pyInfos')
+    ] = None
 
 
 class DaangnCompareDanjiModel(DaangnBaseResponseModel):
@@ -361,21 +361,21 @@ class DaangnCompareDanjiModel(DaangnBaseResponseModel):
         Field(description='최고 층', alias='maxFloor')
     ] = None
     assigned_schools: Annotated[
-        list[DaangnAssignedSchoolModel],
-        Field(description='배정 학교', alias='assignedSchools')
-    ] = []
+        list[DaangnAssignedSchoolModel] | None,
+        Field(description='배정 학교. null 이면 모름', alias='assignedSchools')
+    ] = None
     subway_info: Annotated[
-        list[DaangnCompareSubwayModel],
-        Field(description='주변 역', alias='subwayInfo')
-    ] = []
+        list[DaangnCompareSubwayModel] | None,
+        Field(description='주변 역. null 이면 모름', alias='subwayInfo')
+    ] = None
     exclusive_area_groups: Annotated[
-        list[DaangnCompareAreaGroupModel],
-        Field(description='전용면적 묶음별 평형', alias='exclusiveAreaGroups')
-    ] = []
+        list[DaangnCompareAreaGroupModel] | None,
+        Field(description='전용면적 묶음별 평형. null 이면 모름', alias='exclusiveAreaGroups')
+    ] = None
     supply_pyeong_area_groups: Annotated[
-        list[DaangnCompareAreaGroupModel],
-        Field(description='공급 평 묶음별 평형 (아파트형 단지)', alias='supplyPyeongAreaGroups')
-    ] = []
+        list[DaangnCompareAreaGroupModel] | None,
+        Field(description='공급 평 묶음별 평형 (아파트형 단지). null 이면 모름', alias='supplyPyeongAreaGroups')
+    ] = None
 
 
 class DaangnCompareComplexModel(DaangnBaseResponseModel):

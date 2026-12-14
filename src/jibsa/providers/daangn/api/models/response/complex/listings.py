@@ -29,9 +29,9 @@ class DaangnArticleConnectionModel(DaangnBaseResponseModel):
     """매물 연결."""
 
     edges: Annotated[
-        list[DaangnArticleEdgeModel],
-        Field(description='매물')
-    ] = []
+        list[DaangnArticleEdgeModel] | None,
+        Field(description='매물. null 이면 단지 매물을 모른다 (0건이 아니다)')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')

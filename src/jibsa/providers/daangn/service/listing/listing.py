@@ -88,18 +88,22 @@ def needs_update(exc: Exception) -> bool:
 def _describe_trade(trade: DaangnTradeModel) -> str:
     """거래 조건 한 줄 표기 ('월세 500/50', 연세는 웹 카드처럼 보증금/1년치 '연세 1000/1400').
 
-    당근은 거래 유형마다 금액을 늘 주어 None 을 따로 다루지 않는다 (2026-10-11 실측: 역삼역·신림역·오산역 주변 매물
-    580건의 거래 600개 모두 매매가·보증금·월세가 있었다).
+    당근은 거래 유형마다 금액을 늘 주었다 (2026-10-11 실측: 역삼역·신림역·오산역 주변 매물 580건의 거래 600개 모두
+    매매가·보증금·월세가 있었다). 그래도 모델이 None 을 허용해 None 이면 '모름' 으로 쓴다 ('월세 모름/50').
     """
     # 이 표기는 아는 거래(`trades_preferred_first`)에만 쓰지만 `type` 이 null 일 수 있는 모델이라 빈 글자로 받는다
     label = TRADE_TYPE_BY_TRADE.get(trade.type or '', '')
+
+    def amount(value: int | None) -> str:
+        return '모름' if value is None else f'{value}'
+
     if trade.type == 'BUY':
-        return f'{label} {trade.price}'
+        return f'{label} {amount(trade.price)}'
     if trade.type in MONTHLY_TRADES:
-        return f'{label} {trade.deposit}/{trade.monthly_pay}'
+        return f'{label} {amount(trade.deposit)}/{amount(trade.monthly_pay)}'
     if trade.type == 'YEAR':
-        return f'{label} {trade.deposit}/{trade.yearly_pay}'
-    return f'{label} {trade.deposit}'
+        return f'{label} {amount(trade.deposit)}/{amount(trade.yearly_pay)}'
+    return f'{label} {amount(trade.deposit)}'
 
 
 def _nearby_subways(article: DaangnArticleModel) -> list[str]:
@@ -196,11 +200,14 @@ def detail_to_listing(
             NO_TRADE_INFO 로 막혔다 (2026-11-13 연세 지원 전: 웹에서는 판매중인 5014421).
     """
     article = response.article
+    # 응답 매물에 ID 가 없으면 `get_listing` 이 요청한 ID 로 채워 넘긴다. 직접 부르는 쪽이 채우지 않은 채 넘기면 가리킬 수 없다
+    if not article.original_id:
+        raise ValueError('매물 ID 가 없는 응답은 요청한 ID 로 채워 넘겨야 합니다')
     if not is_available(article):
         # 노출 제한은 `invisibleReason` 대신 `invisibleInfos` 로만 올 수 있어 그 종류(`__typename`)도 사유로 쓴다. 없으면 진행 중
         # 매물이 왜 안 되는지 사유가 null 로 나갔다
         restriction = next(
-            (str(info['__typename']) for info in article.invisible_infos or [] if info.get('__typename')), None,
+            (str(info['__typename']) for info in article.invisible_infos or [] if info and info.get('__typename')), None,
         )
         raise ListingUnavailableError(
             'daangn',
@@ -264,7 +271,10 @@ def detail_to_listing(
         notes.append(null_items_note(
             '당근 관리비 항목', article.null_items('manage_cost_options'), ('manage_cost_includes', 'manage_cost_excludes'),
         ))
-    direct_deal = article.writer_type is not None and article.writer_type != 'BROKER'
+    # 작성자 유형이 null·빈 글자·'-' 면 직거래인지 모른다. 직거래가 아니라고 보고 중개보수를 찾는다 (없으면 broker_fee_manwon 은 null).
+    # 직거래(BROKER 가 아닌 알려진 값)일 때만 중개보수 칸을 지운다
+    writer_type = (article.writer_type or '').strip()
+    direct_deal = writer_type not in ('', '-', 'BROKER')
 
     # 보여 주는 거래 조건의 중개보수 (부가세 포함, 만원)
     commission = None if direct_deal else next(
@@ -324,6 +334,9 @@ def get_listing(
         if exc.response.status_code == 404:
             raise ListingUnavailableError('daangn', original_id) from None
         raise
+    # 응답 매물에 ID 가 없거나 빈 글자면 요청한 ID 를 쓴다 (결과 id·url·ListingUnavailableError 가 모두 그 값을 쓴다)
+    if not response.article.original_id:
+        response = response.model_copy(update={'article': response.article.model_copy(update={'original_id': str(original_id)})})
     return detail_to_listing(response, trade_type)
 
 
@@ -374,7 +387,7 @@ def attach_details(client: DaangnClient, listings: list[ListingT]) -> tuple[list
         update = {
             'manage_cost_manwon': detail.manage_cost_manwon,
             'registered_date': detail.registered_date,
-            'address': detail.address,
+            'address': detail.address or listing.address,
             'approved_date': detail.approved_date,
             'room_type': detail.room_type,
             'status': detail.status,

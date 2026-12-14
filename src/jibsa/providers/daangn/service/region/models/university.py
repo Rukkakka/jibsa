@@ -42,7 +42,7 @@ class DaangnUniversity(BaseModel):
     ]
     cut: Annotated[
         bool,
-        Field(exclude=True, description='대학 검색이 후보 상한에서 잘려 이름이 같은 캠퍼스가 더 있을 수 있다 (안내에 쓴다)')
+        Field(exclude=True, description='대학 검색이 후보 상한에서 잘리거나 빈 항목을 빼고 읽어 이름이 같은 캠퍼스가 더 있을 수 있다 (안내에 쓴다)')
     ] = False
 
 
