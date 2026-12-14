@@ -29,8 +29,8 @@ def school_command(
     limit: Annotated[int, typer.Option(min=1, max=COMPLEX_LIST_MAX_LIMIT, help='최대 단지 수')] = 120,
     pretty: PrettyOption = None,
 ) -> None:
-    """학교 정보와 그 학교에 배정되는 단지 (초등학교만, 당근 웹과 같은 순서). 요청 2회, 이름이 '○○초등학교' 처럼 끝나면 3회,
-    학교 코드면 1회.
+    """학교 정보와 그 학교에 배정되는 단지 (초등학교만, 당근 웹과 같은 순서). 요청 보통 2~3회 (학교 찾기 1~2회 + 학교 1회. 이름이 같은 학교
+    하나에 다음 쪽이 있으면 검색어마다 최대 2회 더), 학교 코드면 1회.
 
     예: jibsa daangn school 역삼초등학교 -t 아파트 --household-min 100
     """

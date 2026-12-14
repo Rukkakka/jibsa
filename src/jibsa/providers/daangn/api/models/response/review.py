@@ -111,8 +111,8 @@ class DaangnLivedReviewsConnectionModel(DaangnBaseResponseModel):
     """동네 후기 연결. 본문은 읽지 않고 있는지만 본다."""
 
     edges: Annotated[
-        list[dict[str, Any]],
-        Field(description='후기 (읽지 않는다)')
+        list[dict[str, Any] | None],
+        Field(description='후기 (읽지 않는다. 빈 항목(null)은 그대로 둔다)')
     ] = []
     page_info: Annotated[
         DaangnPageInfoModel | None,

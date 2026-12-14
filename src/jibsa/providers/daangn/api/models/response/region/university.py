@@ -15,13 +15,13 @@ class DaangnSchoolPoiModel(DaangnBaseResponseModel):
     """대학 검색 결과 하나 (캠퍼스 하나)."""
 
     id: Annotated[
-        str,
-        Field(description='대학 ID (universityArticleConnection 의 schoolPoiId 로 넘긴다)')
-    ]
+        str | None,
+        Field(description='대학 ID (universityArticleConnection 의 schoolPoiId 로 넘긴다). null 이면 쓸 수 없는 항목이라 빈 항목처럼 센다 (`search_universities`)')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='대학 이름. 캠퍼스가 여럿이면 모두 같다 (예: 연세대학교)')
-    ]
+        str | None,
+        Field(description='대학 이름. 캠퍼스가 여럿이면 모두 같다 (예: 연세대학교). null 이면 쓸 수 없는 항목이라 빈 항목처럼 센다 (`search_universities`)')
+    ] = None
     full_name: Annotated[
         str | None,
         Field(description='캠퍼스까지 붙인 이름 (예: 연세대학교 신촌캠퍼스). 캠퍼스가 하나뿐이면 null 이기도 하다', alias='fullName')
@@ -49,9 +49,9 @@ class DaangnSchoolPoiConnectionModel(DaangnBaseResponseModel):
     """대학 연결."""
 
     edges: Annotated[
-        list[DaangnSchoolPoiEdgeModel],
-        Field(description='대학')
-    ] = []
+        list[DaangnSchoolPoiEdgeModel] | None,
+        Field(description='대학. null 이거나 키가 없으면 목록이 있는지 모른다 (빈 목록 []과 다르다)')
+    ] = None
 
 
 class DaangnSearchSchoolPoisDataModel(DaangnBaseResponseModel):

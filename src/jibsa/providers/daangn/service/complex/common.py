@@ -20,6 +20,7 @@ from jibsa.providers.daangn.service.common.constants import (
 from jibsa.providers.daangn.service.common.response import (
     code_label,
     cursor_stopped_note,
+    known_page_info,
     next_cursor,
     partial_failure_note,
     stalled_page,
@@ -119,13 +120,15 @@ def search_complex_candidates(
         if stalled_page(result.page_info, after):
             stopped = True
             break
-        nodes = [edge.node for edge in result.edges if edge.node]
+        # ID 없는 후보는 빈 항목으로 센다 (찾을 수 없어 이어서 쓸 수 없다)
+        nodes = [edge.node for edge in result.edges if edge.node and edge.node.original_id]
         # 서버가 준 자리로 센다. 응답 모델이 뺀 빈 edge 도 한 자리다 (빼고 세면 --limit 까지 받지 못한 채 계속 요청한다)
         served = len(result.edges) + result.null_items('edges')
         dropped += served - len(nodes)
         inspected += served
         for node in nodes:
-            if node.original_id not in seen:
+            # 위에서 ID 없는 노드를 뺐다 (mypy 가 알도록 다시 검사한다)
+            if node.original_id and node.original_id not in seen:
                 buildings = [edge.node for edge in (node.buildings.edges if node.buildings else []) if edge.node]
                 # 건물의 지번 주소를 먼저, 없으면 도로명 주소를 쓴다
                 address = next((building.jibun_address for building in buildings if building.jibun_address), None)
@@ -137,7 +140,7 @@ def search_complex_candidates(
                     address=normalize_address(address),
                 ))
                 seen.add(node.original_id)
-        page = result.page_info
+        page = known_page_info(result.page_info)
         unpaged = page is None
         # 서버가 first 보다 많이 주면 자른 만큼을 '더 있음' 으로 센다 (COMPLEX_PAGE_SIZE 주석)
         if len(candidates) > limit:

@@ -55,16 +55,20 @@ def list_popular_listings(
         )
     )
     ranking = unwrap_graphql(response, response.data.get_view_ranking_articles if response.data else None, '인기 매물', conditions=False)
+    if ranking.articles is None:
+        raise ValueError('인기 매물 목록이 없습니다 (null)')
     articles = ranking.articles[:limit]
+    # 매물 ID 가 없는 카드는 가리킬 수 없어 빈 항목처럼 뺀다
+    usable = [article for article in articles if article.original_id]
     # 서버는 빈 항목(null)도 한 순위로 세어 limit 건까지 준다. 빼고 읽은 수를 받은 자리에 더하고, 순위는 자리를 알 수 없어 모두 모른다 (null)
-    dropped = ranking.null_items('articles')
+    dropped = ranking.null_items('articles') + (len(articles) - len(usable))
     # 순위는 그 동이 속한 구 안이라 카드는 모두 그 구 매물이다. 구 이름은 그 동의 시·도로 미리 채워 시·도를 따로 찾지 않는다
     # (`search_dong` 과 같다). 예전에는 카드마다 구 이름으로 찾아 여러 시·도에 있는 구 이름이면 그 이름 검색을 끝까지 받았다
     # (2026-11-13 리뷰·실측: '서울 중구 명동2가' 가 요청 5회. 도움말은 2회). 세종은 구가 없어(sigungu '') `with_center_sido` 가 채운다
     sido_cache: dict[tuple[str, str], str | None] = {(region.sigungu, ''): region.sido} if region.sigungu else {}
     listings: list[DaangnRankedListing] = []
     shown: list[DaangnArticleModel] = []
-    for rank, article in enumerate(articles, start=1):
+    for rank, article in enumerate(usable, start=1):
         if not is_available(article):
             continue
         listing = article_to_listing(with_center_sido(client, article, region, sido_cache), None)
@@ -74,11 +78,11 @@ def list_popular_listings(
     # 서버가 순위를 limit 건에서 잘라 주므로 limit 건을 다 받았으면 뒤 순위가 남아 있다 (2026-10-14 실측: 역삼동
     # --limit 30 에서 30건을 받고 1건을 빼자 '더 조회할 매물이 없습니다' 라고 했다). 웹 순위 끝(30위)까지 받았으면 더 없다.
     # `[일부]` 안내(`listing_budget_notes`)와 `has_more` 가 같은 값을 쓴다
-    has_more = len(articles) + dropped >= limit and limit < POPULAR_MAX_LIMIT
+    has_more = len(usable) + dropped >= limit and limit < POPULAR_MAX_LIMIT
     return DaangnPopularListingsResult(
         region=region,
         # 더 있을 수 있거나 빈 항목을 뺐으면 순위 수를 알 수 없다
-        total=None if has_more or dropped else len(articles),
+        total=None if has_more or dropped else len(usable),
         total_approximate=False,
         limit=limit,
         has_more=has_more,
@@ -90,12 +94,12 @@ def list_popular_listings(
             else note('범위', f'구가 없는 지역이라 순위는 {region.dong} 안 조회수 기준입니다')
         ]
         + listing_budget_notes(
-            limit, len(articles) + dropped, len(listings), max_limit=POPULAR_MAX_LIMIT,
+            limit, len(usable) + dropped, len(listings), max_limit=POPULAR_MAX_LIMIT,
             has_more=has_more, narrow=None, dropped=dropped,
         )
         # 아는 거래(매매·전세·월세·단기임대·연세)가 없는 매물만 빠진다. 예전에는 연세를 빼 제주 순위가 크게 비었다 (2026-11-12 실측:
         # 연동 30위 중 12건이 연세만 있어 빠졌다)
-        + no_trade_notes(articles)
+        + no_trade_notes(usable)
         + complex_building_notes(shown)
         + ([null_items_note('당근 인기 매물', dropped, ('rank', 'total'))] if dropped else []),
     )

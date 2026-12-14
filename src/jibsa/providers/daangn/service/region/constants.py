@@ -62,3 +62,5 @@ STATION_CANDIDATES: int = 50
 
 # 위치(좌표)가 없는 후보를 이름 목록에 보일 때 붙이는 말. 그 후보는 `--station`·`--university` 로 고를 수 없다
 NO_LOCATION: str = ' (위치 정보 없음)'
+# 역 ID 가 없는 같은 이름 역을 이름 목록에 보일 때 붙이는 말. 그 역은 `--station` 으로 고를 수 없다 (`find_station`)
+NO_STATION_ID: str = ' (역 ID 없음)'

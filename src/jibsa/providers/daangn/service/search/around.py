@@ -25,6 +25,8 @@ from jibsa.providers.daangn.service.common.models import (
 )
 from jibsa.providers.daangn.service.common.nearby import (
     connection_edges,
+    edge_article,
+    needs_center_region,
     walk_minutes_to,
 )
 from jibsa.providers.daangn.service.common.response import unwrap_graphql
@@ -80,17 +82,17 @@ def _around_listings(
 
     요청당 100건이고, 받은 카드 수로 예산을 세며 뺀 매물은 다시 채우지 않는다. 카드에는 시·도가 없어 지역 검색으로 채운다
     (`with_center_sido`). 검색 중심이 속한 동(`getRegionByCoordinate`)은 그때 세종 매물에만 쓰여, 못 찾아도 매물은 보여 줄 수
-    있다. 받은 매물이 없으면 묻지 않는다. `region`·`sidos` 는 앞 결과가 찾은 동과 시·도다 (주면 다시 찾지 않는다). 예전에는 두
+    있다. 시·도가 없는 세종 동 매물이 있을 때만 묻는다 (`needs_center_region`). `region`·`sidos` 는 앞 결과가 찾은 동과 시·도다 (주면 다시 찾지 않는다). 예전에는 두
     검색이 이 흐름을 따로 두었다 (2026-11-12 리뷰).
     """
     edges, has_more, cursor, stopped, null_edges, unpaged = connection_edges(fetch, limit, STATION_PAGE_SIZE, after=after)
-    articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    articles = [article for edge in edges if (article := edge_article(edge)) is not None]
     # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이다
     empty = null_edges + len(edges) - len(articles)
     edge_notes = [null_items_note('당근 매물', empty, ('total',))] if empty else []
     # 당근은 전체 수를 주지 않는다. 이어 받기(--next)는 앞 쪽 수를 모르고, 빈 항목을 뺐거나 끝까지 받지 못했어도 모른다
     complete = after is None and not (has_more or stopped or unpaged or empty)
-    if region is None and articles:
+    if region is None and needs_center_region(articles):
         region = region_or_none(client, *center)
     sido_cache = sido_cache_from_rows(sidos)
     converted = to_listings(client, articles, conditions, center, region, sido_cache)

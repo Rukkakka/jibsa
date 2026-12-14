@@ -12,7 +12,7 @@ from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
     with_floor_number,
 )
-from jibsa.core.result import Page
+from jibsa.core.result import OptionalPage
 from jibsa.providers.daangn.service.region.models.area import DaangnRealsaleRegion
 
 from typing import (
@@ -99,7 +99,7 @@ class DaangnRegionRealPrice(BaseModel):
     ] = None
     new_high: Annotated[
         bool | None,
-        Field(description="이 거래가 이 단지·평형의 신고가인지 (매매만, 당근 웹 카드의 '신고가' 배지. 해제된 거래는 false)")
+        Field(description="이 거래가 이 단지·평형의 신고가인지 (매매만, 당근 웹 카드의 '신고가' 배지. 해제된 거래는 false). 당근이 비교 자료(priceInsight)를 주지 않으면 null")
     ] = None
     prev_high_manwon: Annotated[
         float | None,
@@ -154,11 +154,11 @@ class DaangnRealsaleSummary(BaseModel):
     ] = None
 
 
-class DaangnRegionRealPriceResult(Page[DaangnRegionRealPrice]):
+class DaangnRegionRealPriceResult(OptionalPage[DaangnRegionRealPrice]):
     """동·구의 최근 실거래 또는 신고가.
 
-    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`.
-    `items`: 실거래.
+    `total`: 당근은 전체 수를 주지 않는다. 조건에 맞는 거래를 다 받았고(더 없음·첫 쪽 페이지 정보 있음) 빈 항목을 빼지 않았으면 그 수, 아니면 `null`. `has_more`: 당근이 실거래 목록을 주지 않았으면 null (모름).
+    `items`: 실거래. 없으면 [], 당근이 목록을 주지 않아 모르면 null.
     `notes`: 지역을 고른 방법, 넘겨 본 범위 안내. CLI 가 결과 위에 붙인다
     """
 

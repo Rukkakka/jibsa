@@ -34,6 +34,7 @@ from jibsa.providers.daangn.api.models.response.real_price.complex import (
 from jibsa.providers.daangn.service.common.complex import (
     compare_column,
     complex_not_found,
+    is_rent_type,
 )
 from jibsa.providers.daangn.service.common.constants import ARTICLE_URL, COMPLEX_URL
 from jibsa.providers.daangn.service.common.response import (
@@ -45,7 +46,6 @@ from jibsa.providers.daangn.service.real_price.common import (
     choose_pyeong,
     collect_pages,
     contract_type_of,
-    is_rent_type,
     site_note,
 )
 from jibsa.providers.daangn.service.real_price.constants import (
@@ -182,15 +182,15 @@ def get_real_prices(
     웹 시세 그래프에서 달을 눌렀을 때처럼 그 달 계약만 서버에 묻는다 (`tradeYearMonth`, 2026-11-12 실측: 역삼래미안 202608 →
     8월 계약 3건). 둘은 함께 쓰지 않는다 (CLI 가 막는다). 평형을 주지 않으면 모든
     평형이다 (거래마다 면적이 있어 섞여도 헷갈리지 않고, 웹처럼 평형마다 따로 부르지 않아도 된다. 2026-11-12 사용자 결정).
-    `pyeong` 은 당근 웹처럼 아파트형 단지의 공급 평형 묶음이고 그 평형 타입 코드(ptpCds)로 거른다 (단지 비교 칸 요청 1회 더).
+    `pyeong` 은 당근 웹처럼 공급 평 묶음이 있는 아파트형 단지의 공급 평형 묶음이고 그 평형 타입 코드(ptpCds)로 거른다 (단지 비교 칸 요청 1회 더).
     웹은 `exclusiveUseAreaGroup: 84` 같은 전용면적 묶음을 아파트형에 쓰지 않아 jibsa 도 막는다. 84㎡ 묶음은 32평·33평이 섞여
-    웹의 32평 목록과 달랐다 (2026-11-12 실측: 헬리오시티 매매 50건 중 28건이 33평, #215). `area_group` 은 아파트형이 아닌 단지의
-    전용면적 묶음이다. 당근이 거래 연결(또는 그 `edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `items`·`has_more` 를
+    웹의 32평 목록과 달랐다 (2026-11-12 실측: 헬리오시티 매매 50건 중 28건이 33평, #215). `area_group` 은 공급 평 묶음이 없는
+    단지(아파트형이 아닌 단지 등)의 전용면적 묶음이다. 당근이 거래 연결(또는 그 `edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `items`·`has_more` 를
     null 로 내고 알린다 (정말 0건이면 `[]`).
 
     Raises:
-        JibsaError: 없는 단지면 NOT_FOUND, 아파트형 단지에 `area_group` 을 주거나 단지에 없는 평형·묶음이면 INVALID_ARGUMENT,
-            그 밖의 GraphQL 에러면 UPSTREAM_ERROR.
+        JibsaError: 첫 쪽에서 단지가 없으면 NOT_FOUND, 공급 평 묶음이 있는 아파트형 단지에 `area_group` 을 주거나 단지에 없는 평형·묶음이면 INVALID_ARGUMENT,
+            평형을 줬는데 당근이 평형 묶음 목록을 주지 않았으면 UPSTREAM_ERROR (`choose_pyeong`), 그 밖의 GraphQL 에러면 UPSTREAM_ERROR.
         FeedQueryRejectedError: 웹이 실거래가 쿼리를 바꿨을 때.
     """
     buy = trade_type == '매매'
@@ -213,10 +213,17 @@ def get_real_prices(
                 trade_year_month=month.replace('-', '') if month else None,
             )
         )
-        result = unwrap_graphql(
-            response, response.data.complex_by_original_id if response.data else None, '실거래가', conditions=False
-        )
+        outer = response.data.complex_by_original_id if response.data else None
+        # 바깥이 null 인 것도 안의 단지가 null 인 것과 같은 없는 단지다 (`nearby-complexes` 와 같다). GraphQL errors 가 있으면 그 에러가 먼저다.
+        # 이어 받는 쪽에서 단지가 null 이면 없는 단지가 아니라 그 쪽을 주지 않은 것이라, 받은 쪽을 지키고 멈춘다 (단지 매물 목록과 같다)
+        if outer is None and not response.errors:
+            if after is not None:
+                return DaangnComplexTransactionsModel()
+            raise complex_not_found(complex_id)
+        result = unwrap_graphql(response, outer, '실거래가', conditions=False)
         if result.complex is None:
+            if after is not None:
+                return DaangnComplexTransactionsModel()
             raise complex_not_found(complex_id)
         return result.complex
 
@@ -285,12 +292,12 @@ def get_listing_real_prices(
         )
         if any((error.extensions or {}).get('code') == 'recordNotFound' for error in response.errors):
             raise ListingUnavailableError('daangn', original_id)
-        return unwrap_graphql(
-            response,
-            response.data.article_by_original_article_id if response.data else None,
-            '매물 실거래가',
-            conditions=False,
-        )
+        article = response.data.article_by_original_article_id if response.data else None
+        # 이어 받는 쪽에서 매물이 null 이면 그 쪽을 주지 않은 것이라, 받은 쪽을 지키고 멈춘다 (`get_real_prices` 와 같다).
+        # GraphQL errors 가 있으면 그 에러가 먼저고, 첫 쪽의 null 은 지금처럼 `unwrap_graphql` 이 UPSTREAM_ERROR 로 낸다
+        if article is None and after is not None and not response.errors:
+            return DaangnComplexTransactionsModel()
+        return unwrap_graphql(response, article, '매물 실거래가', conditions=False)
 
     since = years_ago(today or datetime.now(KST).date(), years) if years is not None else None
     found = _collect_transactions(
@@ -309,7 +316,7 @@ def get_listing_real_prices(
         notes.append(note('실패', f'당근이 이 건물의 {trade_type} 거래 목록을 주지 않았습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     elif (empty := _empty_result_note(found, trade_type, since)) is not None:
         notes.append(empty)
-    elif not found.items and found.has_more is False:
+    elif found.total == 0:
         notes.append(
             f'이 매물 건물의 {trade_type} 실거래가 없습니다. 당근이 매물의 건물을 찾은 경우(오피스텔·아파트 등)에만 '
             '나오며 빌라·주택은 대부분 없습니다. 주변 시세는 daangn search listings 의 비슷한 매물로 비교하세요'

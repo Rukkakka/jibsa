@@ -18,7 +18,7 @@ def nearby_complexes_command(
     limit: Annotated[int, typer.Option(min=1, max=NEARBY_COMPLEXES_MAX, help='최대 단지 수')] = 50,
     pretty: PrettyOption = None,
 ) -> None:
-    """기준 단지와 같은 동의 다른 단지 (세대수·거래 유형별 현재 매물 수, 세대수 많은 순). 요청 3회.
+    """기준 단지와 같은 동의 다른 단지 (세대수·거래 유형별 현재 매물 수, 세대수 많은 순). 요청 3회 (당근이 시·도를 비워 주면 지역 검색이 더 든다).
 
     예: jibsa daangn nearby-complexes 10697092 --limit 20
     """

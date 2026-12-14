@@ -20,12 +20,12 @@ class DaangnNearestCommuteStationModel(DaangnBaseResponseModel):
     """회사에서 가장 가까운 역."""
 
     station_name: Annotated[
-        str,
-        Field(description="역 이름 ('역' 까지)", alias='stationName')
-    ]
+        str | None,
+        Field(description="역 이름 ('역' 까지). null 이면 출퇴근을 할 수 없어 응답이 바뀐 것으로 본다 (`_workplace_station`)", alias='stationName')
+    ] = None
     line_number: Annotated[
-        list[str],
-        Field(description='노선', alias='lineNumber')
+        list[str | None],
+        Field(description='노선. null 원소는 빼고 읽는다', alias='lineNumber')
     ] = []
     walking_minutes_to_station: Annotated[
         int | None,
@@ -55,12 +55,12 @@ class DaangnCommuteStationModel(DaangnBaseResponseModel):
     """`commuteStations` 항목의 역 (`DaangnCommuteReachableStationModel.station`)."""
 
     station_name: Annotated[
-        str,
-        Field(description="역 이름 ('역' 까지)", alias='stationName')
-    ]
+        str | None,
+        Field(description="역 이름 ('역' 까지). null 이면 쓸 수 없는 항목이라 빈 항목처럼 센다 (`_reachable_stations`)", alias='stationName')
+    ] = None
     line_number: Annotated[
-        list[str],
-        Field(description='노선', alias='lineNumber')
+        list[str | None],
+        Field(description='노선. null 원소는 빼고 읽는다', alias='lineNumber')
     ] = []
 
 

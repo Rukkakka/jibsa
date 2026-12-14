@@ -202,7 +202,9 @@ def resolve(store: RelayStore, value: Any, depth: int = 4) -> Any:
     """`__ref` / `__refs` 참조를 실제 레코드로 바꿔 중첩 dict 로 만든다.
 
     Relay 정규화 스토어는 순환 참조(Region → parentRegion ...)가 있으므로
-    `depth` 단계까지만 펼치고 그 아래 참조는 None 으로 둔다.
+    `depth` 단계까지만 펼치고, 그 아래에서 `__ref` 는 None, `__refs` 는 빈 목록으로 둔다.
+    `__refs` 안의 null 참조나 스토어에 없는 참조는 목록의 자리를 지켜 None 원소로 둔다 (객체 목록 모델이 null 원소를 빼며
+    세어 `[제외]` 로 알린다. 조용히 빼면 목록이 짧아진 것을 알 수 없다).
     """
     if isinstance(value, dict):
         if '__ref' in value:
@@ -214,9 +216,8 @@ def resolve(store: RelayStore, value: Any, depth: int = 4) -> Any:
             if depth <= 0:
                 return []
             return [
-                resolve(store, store[ref], depth - 1)
+                resolve(store, store[ref], depth - 1) if isinstance(ref, str) and ref in store else None
                 for ref in value['__refs']
-                if ref in store
             ]
         return {
             key: resolve(store, item, depth)

@@ -26,11 +26,11 @@ def price_trend_command(
     ],
     pyeong: Annotated[
         int | None,
-        typer.Option('--pyeong', min=1, help='공급 평형 묶음 (complex 결과의 pyeongs[].pyeong, 예: 32). 아파트형 단지만. 기본 대표 평형')
+        typer.Option('--pyeong', min=1, help='공급 평형 묶음 (complex 결과의 pyeongs[].pyeong, 예: 32). 공급 평 묶음이 있는 아파트형 단지만. 기본 대표 평형')
     ] = None,
     area: Annotated[
         int | None,
-        typer.Option('--area-group', min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 대표 평형')
+        typer.Option('--area-group', min=1, help='공급 평 묶음이 없는 단지(아파트형이 아닌 단지 등)의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 공급 평 묶음이 있는 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 대표 평형')
     ] = None,
     trade: Annotated[
         str,

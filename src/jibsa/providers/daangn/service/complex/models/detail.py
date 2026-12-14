@@ -54,22 +54,26 @@ class DaangnPyeong(BaseModel):
     ] = None
     pyeong: Annotated[
         int | None,
-        Field(description='공급 평형 묶음 (예: 32. 아파트형 단지만, real-price·price-trend --pyeong 에 넘긴다)')
+        Field(description='공급 평형 묶음 (예: 32. 공급 평 묶음이 있는 아파트형 단지만, real-price·price-trend --pyeong 에 넘긴다). 아파트형 단지에서 당근이 묶음 평을 주지 않으면 null')
     ] = None
+    supply: Annotated[
+        bool,
+        Field(exclude=True, description='공급 평 묶음의 평형인지 (직렬화하지 않는다). 공급 평 묶음이 아니면 pyeong 은 해당 없음이라 키를 뺀다')
+    ] = False
     representative: Annotated[
         bool,
-        Field(description='당근 웹이 처음 보여 주는 대표 평형 묶음인지 (price-trend 의 기본 평형)')
+        Field(description='당근이 대표로 표시한 평형 묶음인지. 대표 표시가 없는 단지는 모두 false')
     ] = False
     area_group: Annotated[
         int | None,
-        Field(description='전용면적 묶음. 아파트형이 아닌 단지만 real-price·price-trend --area-group 에 넘긴다 (아파트형은 pyeong 을 --pyeong 에)')
+        Field(description='전용면적 묶음. 공급 평 묶음이 없는 단지(아파트형이 아닌 단지 등)만 real-price·price-trend --area-group 에 넘긴다 (공급 평 묶음이 있는 아파트형 단지는 pyeong 을 --pyeong 에)')
     ] = None
 
     @model_serializer(mode='wrap')
     def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # 공급 평형 묶음은 아파트형 단지에만 있어 그 밖에는 해당 없음이라 키를 뺀다
+        # 공급 평형 묶음은 아파트형 단지에만 있어 그 밖에는 해당 없음이라 키를 뺀다. 공급 평 묶음인데 묶음 평이 없으면 모름이라 null 로 남긴다
         data: dict[str, Any] = handler(self)
-        if self.pyeong is None:
+        if not self.supply:
             data.pop('pyeong', None)
         return data
 
@@ -89,9 +93,9 @@ class DaangnComplex(Result):
         Field(description='단지 ID')
     ]
     name: Annotated[
-        str,
-        Field(description='단지 이름')
-    ]
+        str | None,
+        Field(description='단지 이름. 당근이 주지 않으면 null')
+    ] = None
     complex_type: Annotated[
         str | None,
         Field(description='단지 유형 (아파트, 오피스텔, 주상복합 ...)')

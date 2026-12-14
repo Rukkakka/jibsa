@@ -260,7 +260,7 @@ class DaangnRegionComplex(BaseModel):
 
     complex_id: Annotated[
         str,
-        Field(description='당근 단지 ID (complex·items·real-price 에 넘긴다)')
+        Field(description='당근 단지 ID (complex·search listings --complex·real-price 에 넘긴다)')
     ]
     name: Annotated[
         str | None,

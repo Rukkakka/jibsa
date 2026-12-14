@@ -89,8 +89,8 @@ class DaangnSubwayStationModel(DaangnBaseResponseModel):
         Field(description='역 이름', alias='stationName')
     ] = None
     line_number: Annotated[
-        list[str],
-        Field(description='노선', alias='lineNumber')
+        list[str | None],
+        Field(description='노선. 목록 안의 null 원소는 그 자리의 노선을 모르는 것이라 그대로 둔다', alias='lineNumber')
     ] = []
 
 
@@ -291,8 +291,8 @@ class DaangnLivedReviewPreviewModel(DaangnBaseResponseModel):
     """단지 목록 카드의 거주 후기 미리보기. 본문은 내보내지 않으므로 있는지만 본다."""
 
     edges: Annotated[
-        list[dict[str, Any]] | None,
-        Field(description='후기 (웹은 1건만 받는다). null 이거나 키가 없으면 후기가 있는지 모르는 것이고(없으면 []), 빈 목록으로 바꾸지 않는다')
+        list[dict[str, Any] | None] | None,
+        Field(description='후기 (웹은 1건만 받는다). null 이거나 키가 없으면 후기가 있는지 모르는 것이고(없으면 []), 빈 목록으로 바꾸지 않는다. 목록 안의 null 원소는 그대로 두고, 원소가 모두 null 이면 있는지 모르는 것으로 본다 (`region_complex_of`)')
     ] = None
 
 
@@ -447,9 +447,9 @@ class DaangnArticleModel(DaangnBaseResponseModel):
     """
 
     original_id: Annotated[
-        str,
-        Field(description='숫자 매물 ID. 상세 URL /articles/{originalId}', alias='originalId')
-    ]
+        str | None,
+        Field(description='숫자 매물 ID. 상세 URL /articles/{originalId}. null 이면 가리킬 수 없는 카드라 목록에서 빈 항목으로 센다 (`edge_article`)', alias='originalId')
+    ] = None
     area: Annotated[
         LooseFloat,
         Field(description='전용면적 (㎡)')
@@ -495,8 +495,8 @@ class DaangnArticleModel(DaangnBaseResponseModel):
         Field(description='노출 제한 사유 (예: CHECK_DENY). 있으면 거래할 수 없는 매물', alias='invisibleReason')
     ] = None
     invisible_infos: Annotated[
-        list[dict[str, Any]] | None,
-        Field(description='노출 제한 정보 (GraphQL 피드). 비어 있지 않으면 거래할 수 없는 매물', alias='invisibleInfos')
+        list[dict[str, Any] | None] | None,
+        Field(description='노출 제한 정보 (GraphQL 피드). 비어 있지 않으면 거래할 수 없는 매물이다. null 원소도 노출 제한 항목이 온 것으로 본다 (거래할 수 없는 매물로 본다)', alias='invisibleInfos')
     ] = None
     writer_type: Annotated[
         str | None,

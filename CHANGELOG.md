@@ -21,12 +21,24 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 네이버 `region-trend` 의 `listing_count_trend.weeks`·`trade_count_trend.weeks` 가 네이버가 주별 값을 주지 않으면 `[]` 가 아니라 `null`(모름)이다
 - 네이버 `regions` 의 리(세종 읍·면 아래 117곳)처럼 네이버가 좌표를 0,0 으로 주는 곳은 `lat`·`lng` 가 `0` 이 아니라 `null`(모름)이다. 다른 명령의 좌표 칸도 0,0 이면 `null` 이다
 - 네이버 파이썬 API 의 `NaverRegion.lat`·`lng` 가 `float | None` 이다 (`resolve_search_region` 이 좌표 없는 동·단지를 돌려줄 수 있다)
+- 당근 파이썬 API 의 단지 검색 조건 `DaangnComplexConditions` 가 거래 유형에 없는 가격 조건(`trade_type` 없이(매매) `deposit_*`·`rent_*`, 매매가 아닌 거래에 `price_*`, 월세가 아닌 거래에 `rent_*`)과 매매·전세·월세가 아닌 `trade_type` 을 받지 않고 `ValidationError` 를 낸다 (전에는 받고 당근이 그 조건을 무시했다. CLI 는 전처럼 `INVALID_ARGUMENT`)
+- 당근이 값을 비워 줘도 명령이 실패하지 않고 `null`(모름)로 나가는 칸이 늘었다. 값이 있다고 가정하던 쪽은 `null` 을 모름으로 처리한다: `search listings --complex`(단지의 매물 목록·`edges` 가 `null` 이면 `items`·`total`·`has_more` 와 `[실패]`), `region-real-price`(첫 쪽의 피드 목록(`edges`)이 `null` 이면 `items`·`total`·`has_more` 가 `null` 과 `[실패]`. 매매 거래의 `new_high` 는 당근이 비교 자료 `priceInsight` 를 주지 않으면 `false` 가 아니라 `null`), `compare` 의 `asking_averages`(호가 매물 목록이 없거나 빈 항목이 섞이면 `null` 과 `[제외]`)·`schools`·`stations`(당근이 그 목록을 주지 않으면 `[]` 가 아니라 `null`)·`pyeong`(평형 묶음 목록이나 묶음의 평형 목록을 주지 않으면 `null`)와 `pyeong.pyeong`(공급 평 묶음의 평형인데 묶음 평을 모르면 키를 빼지 않고 `null`), `price-trend` 의 `months`·`total_trade_count`(`--pyeong`·`--area-group` 없이 부를 때 당근이 평형 묶음 목록을 주지 않으면 `null` 과 `[실패]`. 전에는 '웹도 그래프 없음' `[참고]` 와 `[]`·0건), `complex` 의 `pyeongs`·`nearby_stations`·`schools`(목록이 `null` 이면 `null`. 아파트형 단지가 공급 평 묶음을 주지 않아도 `pyeongs` 는 `null`)와 `pyeongs[].pyeong`(공급 평 묶음의 평형인데 묶음 평을 모르면 `null`, 공급 평 묶음이 아닌 평형은 키 없음)·`name`(단지 이름 `null`)·`construction_company`·`heating`·`heating_fuel`(빈 글자·`-` 는 `null`), `trending-complexes` 의 `latest_trades`(평형 목록을 모르면 `{"sale": null}`, 평형이 없으면 `{}`)·`rank`·`total`(단지 ID 없는 항목을 빼면 `null`), `search commute` 의 바깥 `has_more`(갈 수 있는 역 목록에 빈 항목이 섞여 더 먼 역이 있는지 모르면 `null`)
+- 당근 `real-price`·`price-trend` 의 `--pyeong`·`--area-group` 을 줬는데 당근이 단지의 평형 묶음 목록(공급 평 묶음·쓸 전용면적 묶음)을 주지 않으면 `INVALID_ARGUMENT`(공급 평 묶음이 없어) 대신 `UPSTREAM_ERROR`('당근이 단지 N 의 평형 묶음 목록을 주지 않아 평형을 고를 수 없습니다')다. 에러 코드로 갈라 처리하던 쪽은 `UPSTREAM_ERROR` 도 처리한다. 평형을 주지 않은 `real-price` 는 전처럼 모든 평형이다
+- 당근 `search listings` 의 동·지도 범위·역·대학 주변 목록이 한 번에 최대 6쪽까지만 받는다. 서버가 요청한 수보다 적게 주면서 다음 쪽이 있다고 해 쪽이 늘어도 6쪽에서 끝내고 `has_more`·`next` 로 이어 받게 한다
+- 당근 `search commute` 의 역별 매물도 6쪽까지만 받는다. 이어 받기(`--next`)가 없어, 6쪽에 닿고 받은 매물이 `--limit` 보다 적으면 그 역에 `[일부] 당근이 쪽마다 요청한 수보다 적게 줘 쪽 수 상한(6쪽)에서 멈췄습니다. --limit 을 늘려도 더 받지 못하니 조건을 좁혀 다시 찾으세요` 를 붙이고 그 역의 `has_more`(`items[].has_more`)는 `true` 다
+- 당근 `search locations` 좌표 검색의 `regions.items[]` 가 이름 검색과 같은 칸·순서로 나간다. `level` 이 늘었고, 당근이 시·도를 주지 않으면 `sido` 가 빈 글자가 아니라 `null` 이다
+- 당근 `nearby-complexes` 의 `region.sido` 가 시·도를 정하지 못하면 빈 글자가 아니라 `null` 이다 (지역 검색 요청이 실패했으면 `[실패]`, 그 밖은 `[참고]` 로 알린다)
+- 당근 `search complexes` 의 거래 유형·가격 조건 어긋남(`--trade` 없이 보증금·월세 조건, 매매가 아닌 거래에 매매가 조건 등) 에러가 `message` 는 `보증금 조건은 거래 유형이 전세 또는 월세일 때만 씁니다` 꼴로, `hint` 는 `가격 조건에 맞는 --trade 를 주세요: --price-min/--price-max 는 --trade 매매, …` 로 고칠 옵션을 알리고, 에러에 `command` 키 대신 `source` 키가 든다 (`INVALID_ARGUMENT`·exit 2 는 그대로). 에러를 `command` 키로 읽던 쪽은 `source` 키를 읽는다
+- 네이버 이름 해석(동·역·단지·재개발 구역)이 자동완성에 빈 항목이 섞였거나 다음 쪽이 있는지 알려 주지 않으면 후보가 하나뿐이어도 고르지 않고 `REGION_AMBIGUOUS` 로 멈춘다 (`message` 끝에 이유, `candidate_count` 는 모르면 `null`. 이름이 정확히 같은 역도 역 자동완성에 빈 항목이 섞였거나 다음 쪽을 모르면 후보에 `--lat/--lng` 를 붙여 멈추고, 동 이름 전체 확인을 못 한 경우와 `regions` 가 다음 쪽을 모르는 경우에도 이유가 붙는다). 후보가 모두 빈 항목이면 `UPSTREAM_ERROR` 다. 에러 코드로 갈라 처리하던 쪽은 후보가 하나뿐인 `REGION_AMBIGUOUS` 와 `UPSTREAM_ERROR` 도 처리한다
+- 네이버 `search listings --redevelopment <없는 구역 번호>` 가 0건 대신 `NOT_FOUND` 다 (매물이 0건일 때만 구역 정보 요청 1회가 더 든다). 0건으로 읽던 쪽은 `NOT_FOUND` 를 처리한다
+- 당근 지역·학교·동네 이름 고르기가 빈 항목이나 `hasNextPage` 가 `null` 인 쪽처럼 더 있는지 모르는 응답이면 후보가 하나뿐이어도 고르지 않고 `REGION_AMBIGUOUS`('N곳 이상', `candidate_count` 는 모르면 `null`)로 멈춘다: 시·도·구를 붙이지 않은 동·구 이름과 시·도만 붙인 동 이름(`서울 신사동`. 같은 시·도 안 다른 구에 같은 이름 동이 있을 수 있다)(`search listings`·`search commute` 등 지역 이름을 받는 명령). 동만 받는 명령(`region-popular-listings`)에 구 이름을 주면 그 구의 동을 후보로 주는데, 지역 검색에 빈 항목이나 위치 없는 그 구의 동이 섞이면 끝까지 받았어도 `candidate_count` 가 `null` 이다, 주소(정확히 같은 주소가 아니면), 학교 이름(`school`), 시·도를 앞에 주지 않은 시·군·구 이름(`good-neighborhoods --region`. 시·도 목록이 덜 오면 `경상`·`충청` 같은 시·도 앞글자도 하나만 맞아 시·도 이름을 다 쓰라는 안내로 멈추고, 구가 있는 시는 구를 다 받았는지 몰라 남은 구만 찾지 않고 구를 시·도까지 붙여 하나씩 주라고 한다. `서울`·`경상남도` 같은 정식 이름·줄임말은 그대로 고른다. 앞글자가 맞지 않아 정식 이름으로 맞추는 줄임말(`전남`·`충북`)은 시·도 목록이 덜 오면, 경기도 광주시이기도 한 `광주시` 는 시·군·구 목록이 덜 와도 받은 시·도를 후보로 멈춘다). 동을 받지 않는 `trending-complexes` 는 동 이름이 하나뿐이어도 지역 검색 첫 쪽을 다 받지 못했으면 `REGION_AMBIGUOUS` 가 아니라 `INVALID_ARGUMENT`('이름이 같은 동이 N곳 이상', `candidate_count` `null`, `hint` 가 그 동의 구)다. 대학은 이름·ID 가 없는 캠퍼스를 빼고 읽어도 `[모호]` 안내가, 역은 같은 경우 `[모호]` 안내가 붙고, 이름이 같은 첫 역에 당근이 역 ID 를 주지 않으면 위치 없는 첫 역처럼 다른 역을 고르지 않고 `REGION_NOT_FOUND`('당근이 '…' 의 역 ID 를 주지 않아 주변 매물을 찾을 수 없습니다')다. 이름이 같은 역이 없는데 역 검색에 빈 항목이 있었으면 `REGION_NOT_FOUND` 의 `hint` 가 '이름이 같은 지하철역이 없습니다' 대신 빈 항목 N곳이 있어 빠졌을 수 있다고 알린다. 후보 목록 칸이 `null` 이면 PARSE_ERROR, `search locations` 의 역·대학·학교 칸은 `null` 과 `[실패]` 다. 에러 코드로 갈라 처리하던 쪽은 후보가 하나뿐인 `REGION_AMBIGUOUS` 와 `INVALID_ARGUMENT`·`PARSE_ERROR` 도 처리한다
+- 당근 `search commute` 가 회사 근처 역 이름을 빈 글자로 받으면 `INVALID_ARGUMENT` 가 아니라 `PARSE_ERROR` 다. 에러 코드로 갈라 처리하던 쪽은 `PARSE_ERROR` 도 처리한다
+- 당근 `real-price` 가 바깥 단지가 `null` 인 응답을 거래 없음이 아니라 없는 단지(`NOT_FOUND`)로 낸다 (`--limit` 이 커 둘째 쪽 이후를 받을 때 단지가 `null` 이면 받은 거래를 남기고 `[참고]` 멈춤 안내와 `has_more: true` 로 끝난다. `--listing` 의 건물 실거래도 둘째 쪽 이후에 매물이 `null` 이면 `UPSTREAM_ERROR` 대신 같게 끝난다). 거래 없음으로 읽던 쪽은 `NOT_FOUND` 를 처리한다
+- 당근 `school` 의 학교 검색 목록에 빈 항목이나 학교 코드 없는 항목이 있으면 같은 이름 학교를 고르지 않고 멈추고(빈 항목뿐이면 `UPSTREAM_ERROR`), `region-popular-listings` 는 순위 목록이 `null` 이면 `PARSE_ERROR` 다. 에러 코드로 갈라 처리하던 쪽은 `UPSTREAM_ERROR`·`PARSE_ERROR` 도 처리한다
 
 ### 변경
 
 - 네이버 안내 문구가 바뀌었다: 서버가 끝이라 했는데 센 수보다 적게 받으면 '이 N건이 전부입니다' 와 '네이버가 센 수는 M건이지만…' 이 함께 나가던 것이 뒤의 것 하나로, 이어 받을 수 있는 요청 상한 안내가 `[일부]` 대신 `[참고]` 한 줄로, 재개발 구역 목록의 `[제외]` 사유가 '중복이거나 … 수를 모르는' 꼴로, `real-price` 빌라 `--period 3개월` 이 상한에 걸리면 '더 줄일 수 없습니다' 로 나간다
-- 네이버 이름 해석(동·역·단지·재개발 구역)이 자동완성에 빈 항목이 섞였거나 다음 쪽이 있는지 알려 주지 않으면 후보가 하나뿐이어도 고르지 않고 `REGION_AMBIGUOUS` 로 멈춘다 (`message` 끝에 이유, `candidate_count` 는 모르면 `null`. 이름이 정확히 같은 역도 역 자동완성에 빈 항목이 섞였거나 다음 쪽을 모르면 후보에 `--lat/--lng` 를 붙여 멈추고, 동 이름 전체 확인을 못 한 경우와 `regions` 가 다음 쪽을 모르는 경우에도 이유가 붙는다). 후보가 모두 빈 항목이면 `UPSTREAM_ERROR` 다.
-- 네이버 `search listings --redevelopment <없는 구역 번호>` 가 0건 대신 `NOT_FOUND` 다 (매물이 0건일 때만 구역 정보 요청 1회가 더 든다)
 - 네이버 `school --complex` 의 단지 정보가 실패 응답이면 `UPSTREAM_ERROR` 다
 - 네이버 `region-trend` 가 법정동 코드가 있는 동·단지 후보면 네이버가 좌표를 주지 않아도 받는다 (검색 명령은 지금처럼 `REGION_NOT_FOUND`)
 - 네이버 단지형 빌라 매물의 `nearby_development` 가 단지 기준(웹과 같은 `development/villa`)으로 나가 거리가 웹과 같아졌다 (홍대입구역 1041m → 1040m)
@@ -40,6 +52,20 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 응답에서 뺀 빈 항목의 `[제외]` 공통 안내가 자리별 안내가 있는 결과에도 붙는다 (`… 응답 전체에서 뺀 빈 항목은 모두 N개입니다 (위 안내의 것과 겹칠 수 있습니다)`)
 - 1억 이상 금액이 원 단위 소수뿐인 결과에도 억 환산 예시가 붙는다 (정수 금액이 있으면 전처럼 정수 값만 쓴다)
 - 덤 조회가 CORS 로 막히면 `[실패]` 안내에 업데이트 안내가 붙고, 프록시·인증서 실패면 설정 안내가 붙는다 (전에는 '잠시 뒤 다시 시도하세요'). 여러 매물의 상세를 받는 `--details` 에서 서버 오류와 프록시·인증서 실패가 섞이면 설정 안내를 고른다
+- 당근 `search listings` 동 이름 검색의 `total`(동 거품 수)을 알 수 없으면 `[실패]`(거품 목록을 주지 않음)나 `[참고]`(그 동이 목록에 없음)로 알리고, 받은 매물이 `total` 보다 적은데 당근이 끝이라고 하면 '이 N건이 전부' 대신 `[참고]` 를 낸다. `--details` 를 줘도 상세에 관리비가 없어 `null` 인 매물이 있으면 관리비 안내가 붙는다. 매물 ID 가 없는 카드는 빈 항목으로 세어 `[제외]` 로 알린다. 역·대학 주변 목록은 세종 동 매물이 있을 때만 시·도를 채우려고 동을 묻는다
+- 당근 `listing` 이 `other_trades` 금액이 비면 `모름`, 작성자 유형이 비면 직거래가 아닌 것으로 보고 중개보수를 찾고(못 찾으면 `broker_fee_manwon` 은 `null`), `--details` 의 `address` 는 상세에 없으면 목록 값을 둔다
+- 당근 `search listings --complex` 가 둘째 쪽 이후에 `edges` 나 단지가 `null` 이면 앞 쪽 매물을 지키고 `[일부]` 로 멈춘다
+- 당근 `search locations` 좌표 검색의 역 후보 `[참고]` 가 당근에 실제로 보낸 검색어('역' 을 뗀 글자)를 인용한다
+- 당근 `search commute` 가 갈 수 있는 역 목록에 빈 항목이 섞이면 `total`·`has_more` 를 `null` 로 내고 '조건에 맞는 매물이 있는 역이 없습니다' 안내를 내지 않는다. 경로(`items[].route`)의 빈 경유역 안내는 결과에 나가는 역의 것만 센다. 도움말이 `--household-min/max`·`--parking-min` 이 없다고 알린다.
+- 당근 동 이름·지도 범위 검색의 집계 수 `total` 이 받은 자리(빈 항목 포함)보다 클 때만 `[참고] … 당근 목록은 N건(빈 항목이 있으면 N자리(빈 항목 M개 포함))에서 끝났습니다` 를 낸다 (전에는 빈 항목을 뺀 수와 견줬다)
+- 당근 쓸 수 없는 지역 후보의 사유가 `위치·ID·시·도 이름이 없거나` 에서 `위치·ID·이름이 없거나`(동 이름이 빈 동·구 이름이 빈 구도 뺀다)로 바뀌었다: `search locations` 의 `[제외]` 안내와, 지역 이름을 받는 명령의 `REGION_AMBIGUOUS`·`REGION_NOT_FOUND` `message`
+- 당근 `search listings --rent-includes-manage-cost --details` 에서 관리비가 `null` 인 매물이 있으면 `상세를 붙였는데 null 이면 당근 상세에도 관리비가 없는 매물입니다. 관리비 금액은 상세를 붙이지 못한 매물(위 [실패]·[참고] 안내)이면 jibsa daangn listing <id> 로 봅니다` 로 안내한다
+- 당근 `trending-complexes` 가 받은 수가 50곳이면 `[참고] 당근 웹 인기 급상승 단지 목록처럼 앞 50곳까지만 봅니다 …` 를 붙이고(`has_more` 는 `false`), 단지 ID 없는 항목은 빼고 `[제외]` 로 알린다 (받은 항목을 모두 뺐으면 '당근이 … 인기 급상승 단지를 주지 않았습니다' 안내는 내지 않는다)
+- 당근 `real-price`·`price-trend` 의 `--pyeong`·`--area-group` 이 '공급 평 묶음이 있는/없는 단지' 기준으로 설명되고, 공급 평 묶음이 없는 아파트형 단지에 `--pyeong` 을 주면 그 사실을 알리는 에러 문구가 나온다. `complex`·`compare` 의 `representative` 는 당근이 대표로 표시한 평형 묶음(표시가 없으면 모두 `false`)이고, 면적을 모르는 평형은 `pyeongs` 맨 뒤에 둔다
+- 당근 `nearby-complexes` 가 단지 카드의 시·도가 비어 오면 지역 검색으로 채우고(구 이름 검색 1회, 같은 이름 구가 여러 시·도면 몇 회 더. 그래도 정하지 못하면 에러가 아니라 목록을 내고 `region.sido` 가 `null` 이다. 지역 검색 요청이 실패했으면 `[실패] 당근 지역 검색 요청이 실패해 기준 단지 동의 시·도를 받지 못했습니다 … region.sido 는 null 입니다`, 찾지 못했거나 같은 이름 구가 여러 시·도면 `[참고] 당근이 기준 단지 동의 시·도를 주지 않았고 지역 검색으로도 정하지 못해 region.sido 는 null 입니다` 가 붙는다), 당근이 일부 단지의 카드를 주지 않으면 그 단지를 빼고 `total` 을 `null` 로 내며 `[제외]` 로 알린다
+- 당근 `listing` 은 응답에 매물 ID 가 없으면 요청한 ID 로 채워 낸다
+- 당근 `school` 의 도움말의 요청 수가 '보통 2~3회, 학교 코드면 1회' 로 고쳐졌다. `preschools` 의 근처 시설 정보 없음 안내가, 학군 정보는 있는데 시설 목록만 없으면 `[참고]` 에서 `[실패]`(업데이트 안내 포함)로 바뀌고(학군 정보가 없는 단지는 전처럼 `[참고]`), `preschool` 의 `operating_hours`·`establishment_type`·`authority` 의 빈 글자·`-` 는 `null` 이다. `region-reviews` 의 동으로 좁히라는 안내가 '… 명령으로 보세요' 꼴이다. `region-popular-listings` 는 매물 ID 가 없는 카드를 뺀다(순위·`total` 은 `null`)
+- 당근 `complex` 의 학군 카드에서 '5곳 이하면 자동 배정 40분 안 학교' 갈래를 지웠다 (웹은 중·고등학교의 배정 방식을 비워 늘 거짓이었다)
 
 ### 수정
 
@@ -59,6 +85,9 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 네이버 주소 검색이 지번·도로명 묶음을 줬는데 목록이 비어 있으면 못 찾은 것(`REGION_NOT_FOUND`)으로 내던 문제와, 그 전체 수(`totalCount`)가 `null` 이면 `PARSE_ERROR` 로 실패하던 문제 (이제 둘 다 `UPSTREAM_ERROR` `네이버 주소 검색 응답에 목록이 없습니다`)
 - 네이버 이름 해석(동·역·단지·재개발 구역)이 자동완성 후보 목록 칸을 `null` 로 받으면 후보 없음으로 읽어 동 대신 같은 이름의 역·단지로 넘어가거나 `NOT_FOUND` 를 내던 문제 (이제 `UPSTREAM_ERROR`)
 - 네이버 단독·다가구 목록 매물의 `floor`·`building_floor` 가 층 범위 글자(`-1/3`)를 해당 층으로 읽던 문제
+- 당근이 단지·매물 하나의 ID 를 `null` 이나 빈 글자로 줘도 목록 전체가 `PARSE_ERROR` 나 '이 N건이 전부' 안내로 끝나지 않는다 (그 항목만 빼고 `[제외]` 로 알린다). 같은 커서를 되풀이하거나 `hasNextPage` 만 `null` 인 쪽은 세기 전에 멈추고, 참조가 없거나 `null` 인 relay 항목도 빈 항목으로 센다. 단지 유형이 `null` 이면 '단지 유형 모름' 으로(그 매물은 단지 건물로 보지 않는 기타 유형일 수도 있다고 덧붙인다), 표에 없는 단지 유형 코드는 그 코드로 안내한다 (전에는 둘 다 알리지 않았다. 기타 유형 `ETC` 는 전처럼 알리지 않는다)
+- 당근 매물 카드의 시·도 채우기가 같은 이름 구가 여러 시·도에 있는 구(`중구` 등)에서 지역 검색에 빈 항목이나 위치 없는 지역이 섞이면 다른 시·도의 같은 이름 동을 놓치고 남은 시·도로 채우던 문제 (대구 중구 태평로2가 매물이 서울특별시로 나올 수 있었다. 이제 동 이름으로 다시 찾고, 그래도 정하지 못하면 시·도를 채우지 않는다)
+- 당근 `--station` 이 역 검색에 이름이 다른 역(예: '강남' 검색의 '강남구청')이 역 ID 없이 섞이면 거짓 `[모호] … 이름이 같은 역이 더 있을 수 있습니다` 를 붙이거나, 이름이 같은 역이 없을 때 `REGION_NOT_FOUND` 의 `hint` 가 그 역이 빠졌을 수 있다고 하던 문제. 이름이 같은데 역 ID 가 없는 다른 역은 `[모호]` 의 다른 곳 목록에 `(역 ID 없음)` 을 붙여 알린다
 
 ## 0.13.0 — 2026-12-07
 

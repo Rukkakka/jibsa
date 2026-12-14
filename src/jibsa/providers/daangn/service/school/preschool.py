@@ -5,6 +5,7 @@ from jibsa.core.dates import read_date
 from jibsa.core.errors import JibsaError
 from jibsa.core.geo import haversine_km
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -21,6 +22,7 @@ from jibsa.providers.daangn.service.common.constants import COMPLEX_URL
 from jibsa.providers.daangn.service.common.location import coordinate_point
 from jibsa.providers.daangn.service.common.response import (
     code_label,
+    text_or_none,
     unwrap_graphql,
 )
 from jibsa.providers.daangn.service.school.constants import (
@@ -57,7 +59,8 @@ def list_preschools(client: DaangnClient, complex_id: int) -> DaangnPreschoolsRe
     danji = result.complex.proptier_danji
     origin = (coordinate_point(danji.coordinate) if danji else None) or coordinate_point(result.complex.coordinate)
     # 학군 정보(proptierDanji)나 근처 시설 목록이 null 이면 모름이다. 웹(ComplexSchoolSection `nearbyPreschools??[]`)은 빈 목록과
-    # 똑같이 유치원 탭을 비우지만, 출력은 complex·compare 의 학교처럼 모름(null)과 빈 목록([])을 나눈다
+    # 똑같이 유치원 탭을 비우지만, 출력은 complex·compare 의 학교처럼 모름(null)과 빈 목록([])을 나눈다.
+    # 학군 정보가 없는 단지는 [참고], 학군 정보는 있는데 목록만 null 이면 응답 이상이라 [실패] 다
     nearby = danji.nearby_preschools if danji else None
     # (웹이 견주는 미터 정수 거리, 시설). 출력의 distance_m 도 그 미터 거리다
     rows: list[tuple[int | None, DaangnPreschoolSummary]] = []
@@ -84,8 +87,13 @@ def list_preschools(client: DaangnClient, complex_id: int) -> DaangnPreschoolsRe
     notes: list[str] = []
     # 서버는 빈 항목(null)도 한 자리로 세어 20곳까지 준다. 빼고 읽은 수를 받은 자리에 더한다
     dropped = danji.null_items('nearby_preschools') if danji else 0
-    if nearby is None:
-        notes.append(note('참고', '당근이 이 단지 근처 어린이집·유치원 정보를 주지 않았습니다. 시설이 없다는 뜻은 아닙니다'))
+    if danji is None:
+        notes.append(note('참고', '당근에 이 단지의 학군 정보가 없어 근처 어린이집·유치원 정보도 주지 않습니다. 시설이 없다는 뜻은 아닙니다'))
+    elif nearby is None:
+        notes.append(note(
+            '실패',
+            f'당근이 이 단지 근처 어린이집·유치원 정보를 주지 않았습니다. 시설이 없다는 뜻은 아닙니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}',
+        ))
     elif not preschools and not dropped:
         notes.append(note('참고', f'당근에 이 단지에서 {PRESCHOOL_SERVER_RADIUS_KM:g}km 안 어린이집·유치원이 없습니다'))
     elif len(preschools) + dropped >= PRESCHOOL_SERVER_MAX:
@@ -136,11 +144,11 @@ def get_preschool(client: DaangnClient, preschool_id: int) -> DaangnPreschool:
         # 어린이집 주소는 옛 시·도 이름으로 온다 (2026-10-11 실측: 동구푸른길어린이집 '광주광역시 동구 …')
         address=normalize_address(preschool.addr),
         region=' '.join(part for part in (region.name2, region.name3) if part) or None if region else None,
-        operating_hours=preschool.open_time,
-        establishment_type=preschool.estbshm_type,
+        operating_hours=text_or_none(preschool.open_time),
+        establishment_type=text_or_none(preschool.estbshm_type),
         established_date=read_date(preschool.estbshm_date, '설립일'),
         opened_date=read_date(preschool.open_date, '개원일'),
-        authority=preschool.jrsdt_admnstrt,
+        authority=text_or_none(preschool.jrsdt_admnstrt),
         # 당근 웹은 childCnt 를 '정원' 으로 보여 준다 (PreschoolDetailPanel). 예전 이름 children 은 다니는 원아 수로 읽혔다 (#215)
         capacity=preschool.child_cnt,
         classes=preschool.class_cnt,

@@ -186,11 +186,15 @@ class DaangnComparePyeong(BaseModel):
 
     pyeong: Annotated[
         int | None,
-        Field(description='공급 평형 묶음 (아파트형 단지, real-price·price-trend --pyeong). 아니면 키가 없다')
+        Field(description='공급 평형 묶음 (공급 평 묶음이 있는 아파트형 단지, real-price·price-trend --pyeong). 공급 평 묶음인데 당근이 묶음 평을 주지 않으면 null, 공급 평 묶음이 아니면 키가 없다')
     ] = None
+    supply: Annotated[
+        bool,
+        Field(exclude=True, description='공급 평 묶음의 평형인지 (직렬화하지 않는다). 공급 평 묶음이 아니면 pyeong 은 해당 없음이라 키를 뺀다')
+    ] = False
     area_group: Annotated[
         int | None,
-        Field(description='전용면적 묶음. 아파트형이 아닌 단지만 real-price·price-trend --area-group 에 넘긴다 (아파트형은 pyeong 을 --pyeong 에)')
+        Field(description='전용면적 묶음. 공급 평 묶음이 없는 단지(아파트형이 아닌 단지 등)만 real-price·price-trend --area-group 에 넘긴다 (공급 평 묶음이 있는 아파트형은 pyeong 을 --pyeong 에)')
     ] = None
     representative: Annotated[
         bool,
@@ -228,7 +232,7 @@ class DaangnComparePyeong(BaseModel):
     def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # 공급 평형 묶음은 아파트형 단지에만 있다
         data: dict[str, Any] = handler(self)
-        if self.pyeong is None:
+        if not self.supply:
             data.pop('pyeong', None)
         return data
 
@@ -282,10 +286,10 @@ class DaangnComplexComparison(BaseModel):
         Field(description='현재 매물 수')
     ] = None
     asking_averages: Annotated[
-        dict[str, DaangnAskingAverage],
+        dict[str, DaangnAskingAverage] | None,
         Field(description=(
             "현재 호가 매물(아파트 매물 앞 30건)의 거래별 평균 (당근 웹 비교 화면의 '평균 호가'). 거래 키(sale·jeonse·wolse)이고 월세는 웹처럼 보증금 평균이다. "
-            '매물이 없는 거래는 키가 없고 세 거래 모두 없으면 {}'
+            '매물이 없는 거래는 키가 없고 세 거래 모두 없으면 {}. 당근이 호가 매물을 주지 않았거나 빈 항목이 섞여 평균을 낼 수 없으면 null'
         ))
     ] = {}
     manage_cost_manwon: Annotated[
@@ -306,15 +310,15 @@ class DaangnComplexComparison(BaseModel):
     ] = None
     schools: Annotated[
         list[DaangnCompareSchool] | None,
-        Field(description='배정 학교. 단지 공공 정보가 없으면 null (모름)')
+        Field(description='배정 학교. 단지 공공 정보가 없거나 당근이 그 목록을 주지 않으면 null (모름)')
     ] = None
     stations: Annotated[
         list[DaangnCompareSubway] | None,
-        Field(description='주변 역. 단지 공공 정보가 없으면 null (모름)')
+        Field(description='주변 역. 단지 공공 정보가 없거나 당근이 그 목록을 주지 않으면 null (모름)')
     ] = None
     pyeong: Annotated[
         DaangnComparePyeong | None,
-        Field(description='비교한 평형의 시세·실거래 (첫 단지는 대표 평형, 나머지는 그 전용면적과 가장 비슷한 평형). 단지 공공 정보가 없으면 null (모름)')
+        Field(description='비교한 평형의 시세·실거래 (첫 단지는 대표 평형, 나머지는 그 전용면적과 가장 비슷한 평형). 단지 공공 정보가 없거나 당근이 평형 묶음 목록을 주지 않으면 null (모름)')
     ] = None
     url: Annotated[str, Field(description='당근 단지 페이지')]
 

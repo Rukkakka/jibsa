@@ -3,6 +3,7 @@ import sys
 from collections.abc import (
     Generator,
     Mapping,
+    Sequence,
 )
 from contextlib import contextmanager
 from difflib import get_close_matches
@@ -17,6 +18,7 @@ from pydantic import (
     BaseModel,
     ValidationError,
 )
+from pydantic_core import ErrorDetails
 from typer._click.exceptions import (  # Typer 가 내장한 Click 의 예외. 비공개 경로라 Typer 업그레이드 시 확인 필요.
     ClickException,
 )
@@ -339,6 +341,19 @@ def emit_error(code: str, message: str, hint: str | None = None, /, details: dic
     typer.echo(_dumps({'error': error}, sys.stderr.isatty()), err=True)
 
 
+def request_validation_message(errors: Sequence[ErrorDetails]) -> str:
+    """요청 모델 검증 오류의 에러 `message`. 검증 함수가 던진 ValueError 는 pydantic 이 붙이는 'Value error, ' 를 뗀다.
+
+    `handle_errors` 와, 같은 문구에 hint 만 바꿔 내는 명령(당근 `search complexes` 의 가격 조건)이 같이 쓴다.
+    """
+    return '; '.join(
+        str(error['ctx']['error'])
+        if error.get('type') == 'value_error' and 'error' in error.get('ctx', {})
+        else error['msg']
+        for error in errors
+    )
+
+
 @contextmanager
 def handle_errors(source: str) -> Generator[None, None, None]:
     """예외를 `{"error": {...}}` JSON 으로 stderr 에 쓰고 exit code 1 (입력 검증 실패는 2) 로 끝낸다.
@@ -374,13 +389,7 @@ def handle_errors(source: str) -> Generator[None, None, None]:
         context = get_current_context(silent=True)
         emit_error(
             'INVALID_ARGUMENT',
-            # 요청 모델 검증 오류 문구. 검증 함수가 던진 ValueError 는 pydantic 이 붙이는 'Value error, ' 를 뗀다
-            '; '.join(
-                str(error['ctx']['error'])
-                if error.get('type') == 'value_error' and 'error' in error.get('ctx', {})
-                else error['msg']
-                for error in exc.errors()
-            ),
+            request_validation_message(exc.errors()),
             '옵션 값을 확인하세요' if context is None else f"'{context.command_path} --help' 로 사용법을 확인하세요",
             source=source,
         )

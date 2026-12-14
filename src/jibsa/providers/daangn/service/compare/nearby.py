@@ -26,6 +26,7 @@ from jibsa.providers.daangn.service.common.constants import COMPLEX_TYPE_LABELS
 from jibsa.providers.daangn.service.common.models import DaangnRegion
 from jibsa.providers.daangn.service.common.response import (
     code_label,
+    partial_failure_note,
     unwrap_graphql,
 )
 from jibsa.providers.daangn.service.compare.constants import (
@@ -36,10 +37,14 @@ from jibsa.providers.daangn.service.compare.models.nearby import (
     DaangnNearbyComplex,
     DaangnNearbyComplexesResult,
 )
+from jibsa.providers.daangn.service.region.area import (
+    relay_id,
+    sido_of,
+)
 
 
 def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int = 50) -> DaangnNearbyComplexesResult:
-    """기준 단지와 같은 동의 다른 단지를 세대수 많은 순으로 (요청 3회: 단지의 동 → 동 단지 → 단지 카드).
+    """기준 단지와 같은 동의 다른 단지를 세대수 많은 순으로 (요청 3회: 단지의 동 → 동 단지 → 단지 카드. 단지 카드의 시·도가 비어 오면 지역 검색이 더 든다, `sido_of`).
 
     당근 웹 단지 화면에서 이 칸은 '함께 본 단지' 추천(실험 기능)으로 바뀌었고, 같은 동 단지 목록(`ComplexNearbySectionQuery`)은
     단지 페이지의 검색 엔진용 본문에만 남았다 (2026-11-12 번들 대조). 그 본문(ComplexTopicPanel `to`)은 300곳을 받아 기타 유형
@@ -70,7 +75,12 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
     # 헬리오시티 → 가락동 depth 3. 리뷰가 depth 가 늘 None 이라 모든 단지가 실패한다고 했으나 오탐)
     if dong is None or dong.original_id is None or dong.depth != 3 or not dong.name3:
         raise RegionNotFoundError(f'단지 {complex_id} 의 동', hint='jibsa daangn search complexes <동 이름> 으로 찾으세요')
-    full_name = join_address(dong.name1, dong.name2, dong.name3)
+    # 시·도가 비어 오면 지역 검색으로 채운다 (`sido_of`, 시·도가 있으면 요청이 늘지 않는다). 찾지 못하면 시·도 없이 이어 가고 region.sido 를 null 로 낸다.
+    # 지역 검색 요청이 실패해 못 정했으면 [실패], 받았는데 못 정했으면 [참고] 로 알린다 (`sido_failures`)
+    # `full_name` 과 [일부] 안내의 `search complexes '<시·구·동>'` 이 채운 시·도를 쓰도록 ETC 검사 전에 정한다
+    sido_failures: list[Exception] = []
+    sido = dong.name1 or sido_of(client, dong.name2 or '', dong.name3, {}, region_id=relay_id(dong), failures=sido_failures)
+    full_name = join_address(sido, dong.name2, dong.name3)
     if output.complex.type == 'ETC':
         raise JibsaError(
             code='INVALID_ARGUMENT',
@@ -79,7 +89,7 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
             ),
             hint=f"그 동의 단지는 jibsa daangn search complexes '{full_name}' 으로 찾으세요",
         )
-    region = DaangnRegion(sido=dong.name1 or '', sigungu=dong.name2 or '', dong=dong.name3 or '', region_id=dong.original_id)
+    region = DaangnRegion(sido=sido or '', sigungu=dong.name2 or '', dong=dong.name3 or '', region_id=dong.original_id)
     response = client.run_request_nearby_complexes(
         DaangnNearbyComplexesRequestPayloadModel(region3_id=region.region_id, first=NEARBY_COMPLEXES_FETCH)
     )
@@ -126,8 +136,10 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
         )
         # 단지 카드 목록에서 빈 항목을 뺐으면 같은 동 단지 수를 알 수 없다 (null)
         null_cards = cards_response.data.null_items('complexes_by_original_complex_ids') if cards_response.data else 0
-    # 같은 동 단지 수를 안다 = 끝까지 받았고(`full` 아님) 빈 항목을 빼지 않았다. 안내의 수와 `total` 이 늘 같도록 카드를 받은 뒤 한 번에 정한다
-    total_known = not (null_cards or null_edges or empty_nodes or full)
+    # 요청에 보낸 ID 보다 받은 카드(빈 항목으로 뺀 것 포함)가 적으면 당근이 카드를 주지 않은 단지가 목록에서 빠진 것이다
+    missing_cards = len(ids) - len(cards) - null_cards
+    # 같은 동 단지 수를 안다 = 끝까지 받았고(`full` 아님) 빈 항목을 빼지 않았고 빠진 카드가 없다. 안내의 수와 `total` 이 늘 같도록 카드를 받은 뒤 한 번에 정한다
+    total_known = not (null_cards or null_edges or empty_nodes or full or missing_cards > 0)
     # 리뷰 오탐 (2026-11-28): 유치원(서버가 늘 20곳까지 준다)·대학 후보(서버가 100곳까지 준다)는 당근이 더 주지 않는 한도라 has_more false·[참고] 지만,
     # 이 상한은 jibsa 가 정한 수라(서버는 20000 을 보내도 다 준다) 넘으면 has_more true·[일부] 다
     # 더 있다는 안내라 [일부] 다 (2026-11-10 리뷰: 태그가 없어 [참고] 로 나갈 뻔했다). 동 이름은 같은 이름의 동이 REGION_AMBIGUOUS 가 되지 않게
@@ -166,6 +178,19 @@ def list_nearby_complexes(client: DaangnClient, complex_id: int, *, limit: int =
         for what, count, unknown in (('당근 같은 동 단지', null_edges + empty_nodes, ('total',)), ('당근 단지 카드', null_cards, ('total',)))
         if count
     ]
+    if missing_cards > 0:
+        null_notes.append(note(
+            '제외',
+            f'당근이 같은 동 단지 {len(ids)}곳 중 {missing_cards}곳의 카드를 주지 않아 그 단지는 목록에서 빠졌습니다. total 을 알 수 없습니다',
+        ))
+    if not sido and sido_failures:
+        null_notes.append(note(
+            '실패',
+            # 단지 카드에 시·도가 없어 지역 검색으로 찾다 실패했다
+            partial_failure_note(sido_failures[-1], '지역 검색', '기준 단지 동의 시·도를') + '. region.sido 는 null 입니다',
+        ))
+    elif not sido:
+        null_notes.append(note('참고', '당근이 기준 단지 동의 시·도를 주지 않았고 지역 검색으로도 정하지 못해 region.sido 는 null 입니다'))
     return DaangnNearbyComplexesResult(
         complex_id=str(complex_id),
         region=region,

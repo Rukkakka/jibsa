@@ -1253,8 +1253,9 @@ def test_region_real_prices_mark_new_high_like_web_card_and_add_summary() -> Non
     with _realsale_feed_client(requests) as client:
         result = get_region_real_prices(client, '강남구 역삼동', limit=10)
     rows = [row.model_dump() for row in result.items]
-    # 웹 카드(MapShell `yc`): 신고가 배지는 isNewHigh 이고 해제되지 않은 거래, '직전 최고가 대비' 는 웹과 같은 비율의 소수 둘째 자리
-    assert [(row['new_high'], row.get('prev_high_diff_percent')) for row in rows] == [(True, 22.03), (False, -16.67), (False, None), (False, None)]
+    # 웹 카드(MapShell `yc`): 신고가 배지는 isNewHigh 이고 해제되지 않은 거래, '직전 최고가 대비' 는 웹과 같은 비율의 소수 둘째 자리.
+    # 넷째 줄은 priceInsight 가 null 이라 신고가인지 모른다 (null)
+    assert [(row['new_high'], row.get('prev_high_diff_percent')) for row in rows] == [(True, 22.03), (False, -16.67), (False, None), (None, None)]
     assert rows[0]['prev_high_manwon'] == 295000 and rows[0]['prev_high_date'] == '2025-05-09'
     assert 'renewal' not in rows[0] and 'contract_type' not in rows[0]
     assert result.summary is not None and result.summary.model_dump() == {'latest_published_date': '2026-11-12', 'sale_count': 4, 'new_high_count': 1}

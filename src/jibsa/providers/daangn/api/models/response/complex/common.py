@@ -54,13 +54,13 @@ class DaangnSearchComplexNodeModel(DaangnBaseResponseModel):
     """이름으로 찾은 단지."""
 
     original_id: Annotated[
-        str,
-        Field(description='숫자 단지 ID', alias='originalId')
-    ]
+        str | None,
+        Field(description='숫자 단지 ID. null 이면 그 단지를 후보에서 뺀다', alias='originalId')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='단지 이름')
-    ]
+        str | None,
+        Field(description='단지 이름. null 이면 모름')
+    ] = None
     type: Annotated[
         str | None,
         Field(description='APARTMENT, OFFICETEL, MIXED_USE ...')

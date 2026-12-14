@@ -52,9 +52,9 @@ class DaangnArticleFeedModel(DaangnBaseResponseModel):
     """`articleFeed` 연결. 최근 게시 순이다."""
 
     edges: Annotated[
-        list[DaangnArticleFeedEdgeModel],
-        Field(description='카드')
-    ] = []
+        list[DaangnArticleFeedEdgeModel] | None,
+        Field(description='카드. null 이면 목록이 비었는지 모른다 (`connection_edges` 가 첫 쪽이면 PARSE_ERROR, 이어 받은 쪽이면 멈춤)')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')
@@ -131,9 +131,9 @@ class DaangnArticleClusterModel(DaangnBaseResponseModel):
     """지도 지역 거품 하나."""
 
     original_id: Annotated[
-        str,
-        Field(description="클러스터 ID ('REGION:<동 ID>')", alias='originalId')
-    ]
+        str | None,
+        Field(description="클러스터 ID ('REGION:<동 ID>'). null 이면 어느 거품인지 몰라 동 매물 수를 찾을 때 건너뛴다", alias='originalId')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='지역 이름')
@@ -148,9 +148,9 @@ class DaangnArticleClustersDataModel(DaangnBaseResponseModel):
     """GraphQL `data`."""
 
     article_clusters: Annotated[
-        list[DaangnArticleClusterModel],
-        Field(description='범위 안 지역 거품', alias='articleClusters')
-    ] = []
+        list[DaangnArticleClusterModel] | None,
+        Field(description='범위 안 지역 거품. null 이면 거품을 받지 못한 것이라 동 매물 수를 모른다 (빈 목록은 거품이 없는 것)', alias='articleClusters')
+    ] = None
 
 
 class DaangnArticleClustersResponseModel(DaangnGraphQLResponseModel):

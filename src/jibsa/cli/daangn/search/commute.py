@@ -119,7 +119,7 @@ def commute_command(
     """회사까지 지하철로 갈 수 있는 역 주변 매물을 역별로 찾는다 (당근 웹 출퇴근 지도).
 
     회사에서 가장 가까운 역을 찾고, 그 역까지 --subway-minutes-max 안에 오는 역들 중 가까운 역부터 최대 10곳의
-    주변 매물을 모은다. 조건은 search listings 와 같고 당근 서버에서 건다.
+    주변 매물을 모은다. 조건은 당근 서버에서 건다 (search listings 의 --household-min/max·--parking-min 은 없다).
 
     예: jibsa daangn search commute --station 강남역 --subway-minutes-max 20 -t 원룸 --trade 월세 --rent-max 70
     예: jibsa daangn search commute --address '테헤란로 152' --subway-minutes-max 20 -t 원룸 --trade 월세

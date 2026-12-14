@@ -3,6 +3,7 @@
 import logging
 
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     note,
     null_items_note,
 )
@@ -33,7 +34,10 @@ from jibsa.providers.daangn.service.common.models import (
     DaangnListingConditions,
     DaangnRegion,
 )
-from jibsa.providers.daangn.service.common.nearby import connection_edges
+from jibsa.providers.daangn.service.common.nearby import (
+    connection_edges,
+    edge_article,
+)
 from jibsa.providers.daangn.service.common.response import (
     partial_failure_note,
     unwrap_graphql,
@@ -140,17 +144,28 @@ def count_dong_listings(
     )
     try:
         response = client.run_request_article_clusters(payload)
-        clusters = unwrap_graphql(
-            response, response.data.article_clusters if response.data else None, '지역 거품',
-            conditions=not is_empty_property_filter(property_filter),
-        )
+        data = unwrap_graphql(response, response.data, '지역 거품', conditions=not is_empty_property_filter(property_filter))
     except OPTIONAL_LOOKUP_ERRORS as exc:
         _count_failed(notes, exc, 'articleClusters', '조건에 맞는 동 매물 수를')
         return None
+    clusters = data.article_clusters
+    if clusters is None:
+        # 거품 목록 자체를 주지 않은 것은 거품이 없는 것이 아니라 모름이다. 응답이 바뀐 것이라 [실패] 로 알린다
+        failed = note('실패', f'당근이 동 매물 수(거품)를 주지 않아 total 을 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')
+        if failed not in notes:
+            notes.append(failed)
+        return None
     # 조건에 맞는 매물이 없는 동도 거품이 count 0 으로 와서 None(모름)이 아니라 0 이 된다 (2026-11-12 실측: 역삼동 매매 1만원
-    # 이하 → total 0). 응답에 그 동 거품이 없으면 None 이고 안내를 붙이지 않는다. 동 중심 화면이라 거품이 빠질 일이 없어서다
-    # (2026-11-12 리뷰 지적에 실측: 백령면·울릉읍·울릉 북면·연평면(0건)·흑산면·기린면·내면·수완동 8곳 모두 거품이 왔다)
-    return next((cluster.count for cluster in clusters if cluster.original_id == f'REGION:{area.region_id}'), None)
+    # 이하 → total 0). 목록은 왔는데 그 동 거품이 없으면(빈 항목으로 빠졌거나 응답에 없음) 모름이라 [참고] 로 알린다. 동 중심
+    # 화면이라 거품이 빠질 일은 없었다 (2026-11-12 리뷰 지적에 실측: 백령면·울릉읍·울릉 북면·연평면(0건)·흑산면·기린면·내면·수완동
+    # 8곳 모두 거품이 왔다)
+    cluster = next((item for item in clusters if item.original_id == f'REGION:{area.region_id}'), None)
+    if cluster is None:
+        missing = note('참고', f'당근 거품 목록에 이 동이 없어 total 을 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')
+        if missing not in notes:
+            notes.append(missing)
+        return None
+    return cluster.count
 
 
 def search_dong(
@@ -217,7 +232,7 @@ def search_dong(
         # 세면 매물이 남았는데 일찍 꺼 놓칠 수 있다. 빈 edge 가 오더라도 마지막에 빈 쪽을 한 번 더 받을 뿐이다 (2026-11-12 리뷰:
         # edge 로 세라는 지적에 놓치지 않는 쪽을 골랐다)
         known = count()
-        return known is None or received + sum(1 for edge in edges if edge.node and edge.node.article) < known
+        return known is None or received + sum(1 for edge in edges if edge_article(edge) is not None) < known
 
     # 동 목록(`articleByClusterId`)은 매물이 남았는데도 `hasNextPage` 를 false 로 준다 (2026-11-12 실측: 홍천군 내면은 거품
     # 26건인데 20건 쪽이 false 이고 커서로 이어 받으면 나머지가 왔다. 인제군 기린면 15건은 1·5건 쪽이 true, 7·14건 쪽이 false 로
@@ -225,7 +240,7 @@ def search_dong(
     edges, has_more, cursor, stopped, null_edges, _ = connection_edges(
         fetch, limit, FEED_PAGE_SIZE, after=after, full_page_more=full_page_more,
     )
-    articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    articles = [article for edge in edges if (article := edge_article(edge)) is not None]
     # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이라 한 줄로 알린다 (2026-11-29 리뷰·재현: 예전에는
     # `connection_edges` 가 빈 edge 만 알려 node·article 이 null 인 자리는 [제외] 가 없었다). `total` 은 목록이 아니라 따로 묻는
     # 거품 수라 빈 항목 때문에 모르게 되지 않아 `unknown` 을 주지 않는다 (`search_around` 는 total 을 목록으로 세서 준다)
@@ -251,6 +266,7 @@ def search_dong(
         items=[listing for _, listing in converted],
         notes=notes + listing_notes(
             limit, articles, shown, has_more=has_more, resumable=resumable, resumed=resumed, stopped=stopped, dropped=empty,
+            total=total,
         ),
     )
 
@@ -306,7 +322,7 @@ def search_map_area(
     # 내면 둘레 줌 10 은 20건씩 true 로 이어지고, 줌 12 는 13건 = 매물 수 13)
     notes: list[str] = []
     edges, has_more, cursor, stopped, null_edges, _ = connection_edges(fetch, limit, FEED_PAGE_SIZE, after=after)
-    articles = [edge.node.article for edge in edges if edge.node and edge.node.article]
+    articles = [article for edge in edges if (article := edge_article(edge)) is not None]
     # 빈 edge(null)와 node·article 이 null 인 edge 모두 내용이 빈 항목이라 한 줄로 알린다. `total` 은 목록이 아니라 `articlesCount`
     # 라 빈 항목 때문에 모르게 되지 않아 `unknown` 을 주지 않는다 (2026-11-29 리뷰·재현)
     empty = null_edges + len(edges) - len(articles)
@@ -316,6 +332,7 @@ def search_map_area(
     # 매물 수·동 이름은 안내와 시·도 채우기에만 쓰여 못 받아도 매물은 보여 준다. 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이
     # 되면 첫 화면 실패를 삼키고 본 조회가 브라우저를 다시 띄운다. 2026-11-10 리뷰)
     resumed = after is not None
+    # 리뷰 오탐 (2026-12-11): 첫 쪽에서 매물 수를 못 셌으면 이어 받는 쪽은 다시 세지 않아 total 이 null 이다. 지도 범위 매물 수는 안내에만 쓰여 요청을 늘리지 않고, --next 쪽의 total null 은 이어 받기 규칙과 같다 (동 목록은 예산에 써 다시 센다)
     if total is None and not resumed:
         total = count_listings(client, bounds, property_filter, notes=notes, resolution=resolution)
     # 동은 결과의 region 으로 나가 매물이 없어도 찾는다. null 은 '모름' 이라 찾지 않고 null 을 주면 당근이 위치를 못 찾은
@@ -354,6 +371,6 @@ def search_map_area(
         items=[listing for _, listing in converted],
         notes=notes + listing_notes(
             limit, articles, [article for article, _ in converted], has_more=has_more, resumable=resumable, resumed=resumed,
-            stopped=stopped, dropped=empty,
+            stopped=stopped, dropped=empty, total=total if total is not None and total < COUNT_CAP else None,
         ),
     )

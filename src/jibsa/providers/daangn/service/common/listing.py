@@ -33,7 +33,11 @@ from jibsa.providers.daangn.service.common.models import (
     DaangnListingConditions,
     DaangnNearbyListing,
 )
-from jibsa.providers.daangn.service.common.response import code_label, unpaged_note
+from jibsa.providers.daangn.service.common.response import (
+    code_label,
+    text_or_none,
+    unpaged_note,
+)
 
 
 def is_available(article: DaangnArticleModel) -> bool:
@@ -117,7 +121,11 @@ def article_to_listing(
     제목은 목록과 상세가 같도록 작성자 소개(`addressInfo`) → 건물 이름 →
     `fallback_title`(상세 페이지의 자동 요약) 순으로 고른다. `center` 를 주면 거리를 재고
     `DaangnNearbyListing` 으로 준다 (거리를 모르면 null).
+
+    매물 ID 가 없는 카드는 가리킬 수 없어, 부르는 쪽이 먼저 걸러 이 함수에 넘기지 않는다 (`article.original_id` 가 None·빈 글자면 ValueError).
     """
+    if not article.original_id:
+        raise ValueError('매물 ID 가 없는 카드는 걸러서 넘겨야 합니다')
     if trade is None:
         trades = trades_preferred_first(article)
         trade = trades[0] if trades else None
@@ -225,6 +233,7 @@ def listing_budget_notes(
     resumed: bool = False,
     dropped: int = 0,
     unpaged_count: bool = True,
+    total: int | None = None,
 ) -> list[str]:
     """조회한 원본은 제외 여부와 무관하게 예산에 포함한다.
 
@@ -245,11 +254,15 @@ def listing_budget_notes(
             조건이 없는 매물' 수에서는 뺀다 (빈 항목은 `null_items_note` 가 따로 알린다. 넣으면 빈 항목을 그 이유로 뺀 것처럼 읽힌다).
         unpaged_count: `has_more` 가 None 일 때 `unpaged_note` 에 받은 수를 넣을지. 출퇴근 역별 매물은 같은 안내를 역 이름을 붙여
             한 줄로 묶어 False 로 준다 (역마다 받은 수는 그 역 결과의 `returned` 에 있다).
+        total: 호출부가 아는 서버 집계 수 (동 거품 수, 지도 범위 `articlesCount`). 당근이 더 없다고 했는데(`has_more` False) 이어 받지
+            않은 첫 결과의 받은 자리 수(빈 항목 포함, `inspected`)보다 크면 목록과 집계가 어긋난 것이라 '이 N건이 전부' 라고 하지 않고 `[참고]` 로 알린다. 없으면 None.
     """
     notes: list[str] = []
     # 빈 항목을 뺀 실제로 받은 매물 수. 예산을 다 썼는지는 아래에서 `inspected` 로 본다
     received = inspected - dropped
     excluded = received - returned if eligible is None else received - eligible + min(eligible, limit) - returned
+    # 당근 목록은 끝났다는데 당근이 센 수가 더 크다. '이 N건이 전부' 와 더 큰 total 이 함께 나가지 않게 한다 (2026-12-11 리뷰)
+    mismatch = has_more is False and not resumed and total is not None and total > inspected
     if excluded > 0 and returned < limit:
         # 당근은 받은 매물을 조건으로 다시 거르지 않아(`trade_of`) 뺀 사유는 이 셋뿐이다. 예전 문구의 '조건 불일치' 는 #215
         # 뒤로 없는 사유라, 거래를 못 고른 매물만 빠진 결과도 서버가 조건에 안 맞는 매물을 준 것처럼 읽혔다 (2026-11-12 리뷰.
@@ -258,7 +271,7 @@ def listing_budget_notes(
         if has_more is None:
             notes.append(note('제외', head))
         else:
-            notes.append(note('제외', f'{head} (뺀 만큼 다시 채우지 않음)' if has_more else f'{head} (더 받을 매물 없음)'))
+            notes.append(note('제외', f'{head} (뺀 만큼 다시 채우지 않음)' if has_more else f'{head} ({"당근 목록 끝" if mismatch else "더 받을 매물 없음"})'))
     elif returned < limit and has_more is False and resumed:
         # 이어 받은 마지막 쪽에서 '이 N건이 전부' 라고 하면 앞 결과의 매물을 빼고 센 말이 된다 (2026-10-28 실측: 사근동 원룸
         # 월세 3쪽째 1건에 '이 1건이 전부입니다', 앞 두 쪽에서 6건을 받았다)
@@ -266,7 +279,7 @@ def listing_budget_notes(
             f'앞 결과에 이어 남은 매물 {returned}건을 받았고, 더 받을 매물은 없습니다'
             if returned else '앞 결과 뒤로 더 받을 매물이 없습니다'
         )
-    elif returned < limit and has_more is False:
+    elif returned < limit and has_more is False and not mismatch:
         if dropped:
             # 빈 항목을 빼고 읽었으면 서버가 센 전체 수를 모르는데 '전부' 라고 하면 뺀 자리까지 없는 것처럼 읽힌다 (2026-11-28 리뷰)
             notes.append(
@@ -276,6 +289,12 @@ def listing_budget_notes(
         else:
             # 0건이면 '이 0건이 전부입니다' 대신 없다고 한다 (2026-11-11 LLM 사용 시험: 출퇴근 '판교역: … 이 0건이 전부입니다')
             notes.append(f'조건에 맞는 매물은 이 {returned}건이 전부입니다' if returned else '조건에 맞는 매물이 없습니다')
+    if mismatch:
+        listed = f'{inspected}자리(빈 항목 {dropped}개 포함)' if dropped else f'{received}건'
+        notes.append(note(
+            '참고',
+            f'당근이 센 조건에 맞는 매물 수(total)는 {total}건인데 당근 목록은 {listed}에서 끝났습니다 (당근이 다음 페이지가 없다고 함)',
+        ))
     if has_more is None:
         notes.append(unpaged_note('매물 목록', f'{received}건' if unpaged_count else None))
     if not narrowable:
@@ -293,22 +312,32 @@ def listing_budget_notes(
 
 
 def complex_building_notes(articles: list[DaangnArticleModel]) -> list[str]:
-    """원룸·투룸으로 올렸지만 오피스텔·아파트 같은 단지에 있는 매물을 알린다. 매물은 빼지 않는다."""
+    """원룸·투룸으로 올렸지만 오피스텔·아파트 같은 단지에 있는 매물을 알린다. 매물은 빼지 않는다. 기타 유형(ETC) 단지는 단지 건물로 보지 않아 알리지 않는다.
+
+    단지 유형을 모르는 매물도 알리되, 기타 유형일 수도 있어 단지 건물이라고 단정하지 않는다 (2026-12-14 리뷰).
+    """
     found: list[str] = []
+    unknown = False
     for article in articles:
         if article.sales_type is None or article.sales_type.type not in ROOM_SALES_TYPES:
             continue
         complex_ = article.complex
-        building = COMPLEX_TYPE_LABELS.get(complex_.type or '') if complex_ else None
-        if complex_ is None or building is None:
+        if complex_ is None:
             continue
+        if text_or_none(complex_.type) == 'ETC':
+            continue
+        building = code_label(COMPLEX_TYPE_LABELS, complex_.type)
+        if building is None:
+            building = '단지 유형 모름'
+            unknown = True
         found.append(f'{article.original_id}({complex_.name or "단지 이름 없음"}, {building})')
     if not found:
         return []
     shown = ', '.join(found[:5]) + (f' 외 {len(found) - 5}건' if len(found) > 5 else '')
     return [
         f'원룸·투룸으로 올렸지만 단지 건물에 있는 매물 {len(found)}건: {shown}. '
-        'property_type 은 작성자가 고른 종류이고, 건물 종류는 이 안내와 listing 의 complex_type 으로 확인하세요'
+        + ('당근이 단지 유형을 주지 않은 매물은 단지 건물로 보지 않는 기타 유형일 수도 있습니다. ' if unknown else '')
+        + 'property_type 은 작성자가 고른 종류이고, 건물 종류는 이 안내와 listing 의 complex_type 으로 확인하세요'
     ]
 
 

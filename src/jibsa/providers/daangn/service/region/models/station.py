@@ -44,9 +44,13 @@ class DaangnStation(BaseModel):
         list[str],
         Field(
             exclude=True,
-            description="이름이 같아 고르지 않은 다른 역 ('서울5호선 양평역'). 위치 정보가 없는 역은 이름 뒤에 `NO_LOCATION` 이 붙는다. 안내에 쓴다",
+            description="이름이 같아 고르지 않은 다른 역 ('서울5호선 양평역'). 위치 정보가 없는 역은 이름 뒤에 `NO_LOCATION`, 역 ID 가 없는 역은 `NO_STATION_ID` 가 붙는다. 안내에 쓴다",
         )
     ] = []
+    dropped: Annotated[
+        int,
+        Field(exclude=True, description='역 검색에서 빼고 읽은 빈 항목과 이름이 없는 역의 수 (안내에 쓴다)')
+    ] = 0
 
 
 class DaangnStationResult(Result):

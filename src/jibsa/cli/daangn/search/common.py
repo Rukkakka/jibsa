@@ -125,7 +125,7 @@ def station_named(client: DaangnClient, name: str) -> DaangnStation:
 
     Raises:
         RegionNotFoundError: 이름이 같은 지하철역이 없을 때. 전에는 두 명령이 힌트를 따로 써 출퇴근 검색에는 역 후보를 보는
-            법이 빠져 있었다 (2026-11-12 리뷰). 고른 첫 역에 위치 정보가 없으면 `find_station` 이 같은 계열의 에러로 알린다.
+            법이 빠져 있었다 (2026-11-12 리뷰). 고른 첫 역에 위치 정보나 역 ID 가 없으면 `find_station` 이 같은 계열의 에러로 알린다.
     """
     found = find_station(client, name)
     if found is None:
@@ -139,17 +139,18 @@ def station_named(client: DaangnClient, name: str) -> DaangnStation:
     return found
 
 
-def manage_cost_filtered_note(how: str) -> str:
+def manage_cost_filtered_note(how: str, *, details: bool = False) -> str:
     """--rent-includes-manage-cost 결과에 관리비가 null 인 매물이 있을 때의 안내. `how` 는 관리비 금액을 보는 법.
 
+    `details` 는 `--details` 를 줬는지다. 주면 상세를 붙인 뒤에도 null 인 매물이 있으므로(상세를 못 붙였거나 당근 상세에도 없다) 문장을 그에 맞춘다.
     당근 서버가 월세+관리비로 걸렀지만 목록 카드에는 관리비가 없다 (docs/daangn.md). 2026-10-31 에이전트 검증: 관리비가 null 이라
     '월세+관리비를 확인할 수 없다' 며 조건에 맞는 매물을 모두 뺐다. 문서에만 있던 내용이라 결과 옆에 둔다
     """
-    return note(
-        '참고',
-        '--rent-includes-manage-cost 로 당근이 월세+관리비 기준으로 걸렀습니다. 목록에는 관리비가 없어 manage_cost_manwon 이 '
-        f'null 이어도 조건에는 맞습니다. 관리비 금액은 {how}',
+    middle = (
+        'manage_cost_manwon 이 null 인 매물도 조건에는 맞습니다. 상세를 붙였는데 null 이면 당근 상세에도 관리비가 없는 매물입니다'
+        if details else '목록에는 관리비가 없어 manage_cost_manwon 이 null 이어도 조건에는 맞습니다'
     )
+    return note('참고', f'--rent-includes-manage-cost 로 당근이 월세+관리비 기준으로 걸렀습니다. {middle}. 관리비 금액은 {how}')
 
 
 def require_one_place(name: str | None, lat: float | None, lng: float | None, param_hint: str, what: str) -> None:

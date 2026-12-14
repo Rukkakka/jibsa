@@ -40,6 +40,7 @@ from jibsa.providers.daangn.service.common.constants import OPTIONAL_LOOKUP_ERRO
 from jibsa.providers.daangn.service.common.location import coordinate_point
 from jibsa.providers.daangn.service.common.models import DaangnRegion
 from jibsa.providers.daangn.service.common.response import (
+    known_page_info,
     next_cursor,
     partial_failure_note,
     stalled_page,
@@ -89,7 +90,7 @@ class _AreaPage(NamedTuple):
     more: bool
     # 앞 쪽이 다음이 있다고 해서 받은 쪽이 셀 수 없는 쪽(pageInfo 없음·같은 커서 되풀이)인지 (`stalled_page`). 첫 쪽은 늘 False
     stalled: bool
-    # 위치·ID·시·도 이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못한 지역. 이름이 같은 지역 수에만 센다
+    # 위치·ID·이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못한 지역. 이름이 같은 지역 수에만 센다
     unusable: list[DaangnSearchRegionNodeModel]
     # 응답에서 빼고 읽은 빈 항목 수 (응답 모델이 뺀 빈 edge 와 node 가 null 인 edge)
     empty: int
@@ -113,19 +114,25 @@ def _search_area_page(client: DaangnClient, query: str, after: str | None = None
     다음 쪽이 없거나, 빈 쪽·커서 없음·같은 커서 되풀이면 커서는 None 이다 (`next_cursor`, 다른 목록과 같은 규칙. 예전에는 같은
     식을 따로 두어 빈 쪽 멈춤이 빠졌다, 2026-11-12 리뷰). 다음 쪽은 구 아래 동을 세는 에러 길과 같은 이름 구의 동을 모으는 시·도
     채우기(`_remaining_areas`)에서만 받고, 멈춘 까닭은 알리지 않는다. 되풀이된 쪽은 받는 쪽이 세기 전에 멈추도록 `stalled` 로 알린다.
+    페이지 정보는 다음 쪽 여부(`hasNextPage`)까지 있는 것만 읽는다 (`known_page_info`).
+
+    Raises:
+        ValueError: 지역 목록이 null 이거나 없을 때. 지역이 없다는 뜻이 아니라 응답이 바뀐 것이다 (PARSE_ERROR).
     """
     response = client.run_request_search_region(
         DaangnSearchRegionRequestPayloadModel(input=DaangnQueryInputModel(query=query), after=after)
     )
     connection = unwrap_graphql(response, response.data.search_region if response.data else None, '지역 검색', conditions=False)
-    page = connection.page_info
+    if connection.edges is None:
+        raise ValueError('지역 검색 결과에 목록이 없습니다 (null)')
+    page = known_page_info(connection.page_info)
     more = bool(page and page.has_next_page)
     received = sum(1 for edge in connection.edges if edge.node)
     cursor = next_cursor(page, after, received=received) if more else None
     areas: list[DaangnArea] = []
     unusable: list[DaangnSearchRegionNodeModel] = []
     empty = connection.null_items('edges')
-    # 단계·ID·중심·시·도 이름이 빠진 결과는 쓰지 않는다 (실측에는 없었다)
+    # 단계·ID·중심·시·도 이름이 빠진 결과와 동 이름·구 이름이 빈 동·구는 쓰지 않는다 (실측에는 없었다)
     for edge in connection.edges:
         node = edge.node
         if node is None:
@@ -133,7 +140,11 @@ def _search_area_page(client: DaangnClient, query: str, after: str | None = None
             continue
         level = AREA_LEVEL_BY_DEPTH.get(node.depth or 0)
         center = coordinate_point(node.center_coordinate)
-        if level is None or node.original_id is None or center is None or not node.name1:
+        # 동은 동 이름(name3), 구는 구 이름(name2)이 있어야 쓴다. 비면 이름이 같은 지역을 가릴 수 없다 (시·도는 name1 만 본다)
+        if (
+            level is None or node.original_id is None or center is None or not node.name1
+            or (level == '동' and not node.name3) or (level == '구' and not node.name2)
+        ):
             unusable.append(node)
             continue
         zoom = MAP_LEVEL_BASE - (node.map_view_default_zoom_level or DEFAULT_MAP_VIEW_LEVEL)
@@ -161,7 +172,7 @@ def search_areas(client: DaangnClient, query: str) -> tuple[list[DaangnArea], bo
     첫 쪽에 다 있다. 구 아래 동을 모두 봐야 할 때만 나머지 쪽을 받는다 (`_remaining_areas`).
 
     Returns:
-        (받은 지역, 서버가 다음 쪽이 있다고 했는지(첫 쪽 페이지 정보가 없으면 None), 위치·ID·시·도 이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못해 뺀 지역 수,
+        (받은 지역, 서버가 다음 쪽이 있다고 했는지(첫 쪽 페이지 정보가 없으면 None), 위치·ID·이름이 없거나 단계를 몰라 `DaangnArea` 가 되지 못해 뺀 지역 수,
         빼고 읽은 빈 항목 수). 받는 쪽이 후보가 잘렸거나 빠졌다고 알리고 전체 수를 모른다고 할 때 쓴다 (`search locations`).
     """
     page = _search_area_page(client, query)
@@ -173,8 +184,8 @@ def _in_context(area: DaangnArea | DaangnSearchRegionNodeModel, context: list[st
     return all(place_in(word, area.name1, area.name2) for word in context)
 
 
-def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tuple[list[DaangnArea], bool]:
-    """지역 검색의 첫 쪽(`first`) 뒤 나머지 쪽 (`AREA_MAX_PAGES` 쪽까지)과 끝까지 받았는지.
+def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tuple[list[DaangnArea], bool, bool]:
+    """지역 검색의 첫 쪽(`first`) 뒤 나머지 쪽 (`AREA_MAX_PAGES` 쪽까지)과 끝까지 받았는지, 빈 항목·쓸 수 없는 지역이 있었는지.
 
     끝까지 받지 못한 것은 쪽 수 상한에 닿았거나 서버가 다음 쪽이 있다고 했는데 커서가 멈춘 것이다 (`_AreaPage.more`). 예전에는
     받은 목록만 돌려줘, 받는 쪽은 상한에 걸린 동 수를 전체 수로 알렸고 (`resolve_area`), 끝까지 받았는지 함께 받으려던 시·도
@@ -183,8 +194,12 @@ def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tupl
     앞 쪽이 되풀이된 쪽(같은 커서 되풀이·pageInfo 없음, `_AreaPage.stalled`)은 더하기 전에 멈춘다. 예전에는 더한 뒤 멈춰 같은 동이
     두 번 후보에 들었다 (2026-11-19 리뷰). 멈춘 것은 끝까지 받지 못한 것으로 돌려준다. 첫 쪽의 pageInfo 가 null 이면(커서 없음·`more` 거짓) 끝이
     아니라 모르는 것이라 이것도 끝까지 받지 못한 것이다 (`unpaged`, 2026-11-29 리뷰·재현). 이어 받은 쪽의 null 은 `stalled` 가 이미 잡는다.
+
+    셋째 값은 이어 받아 더한 쪽(멈춰 더하지 않은 쪽은 뺀다)에 빈 항목·쓸 수 없는 지역이 있었는지(`blank`). 그 자리가 같은 이름 지역이었을 수
+    있다. 첫 쪽의 것은 부르는 쪽이 `first` 로 본다.
     """
     areas: list[DaangnArea] = []
+    blank = False
     page = first
     for _ in range(AREA_MAX_PAGES - 1):
         if page.cursor is None:
@@ -193,7 +208,8 @@ def _remaining_areas(client: DaangnClient, query: str, first: _AreaPage) -> tupl
         if page.stalled:
             break
         areas += page.areas
-    return areas, page.cursor is None and not page.more and not page.stalled and not page.unpaged
+        blank = blank or page.empty > 0 or bool(page.unusable)
+    return areas, page.cursor is None and not page.more and not page.stalled and not page.unpaged, blank
 
 
 def place_in(place: str, *texts: str | None) -> bool:
@@ -217,10 +233,13 @@ def place_in(place: str, *texts: str | None) -> bool:
     return bool(parts) and all(matches(part) for part in parts)
 
 
-def _ambiguous(query: str, areas: list[DaangnArea], hint: str, unusable: int = 0) -> RegionAmbiguousError:
-    """같은 이름 지역이 여럿이라는 에러. 후보에는 쓸 수 있는 지역만 넣고, 수에는 쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 같은 이름 지역(`unusable`)도 센다."""
+def _ambiguous(query: str, areas: list[DaangnArea], hint: str, unusable: int = 0, *, uncertain: bool = False) -> RegionAmbiguousError:
+    """같은 이름 지역이 여럿이라는 에러. 후보에는 쓸 수 있는 지역만 넣고, 수에는 쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 같은 이름 지역(`unusable`)도 센다.
+
+    `uncertain` 이면 지역 검색 첫 쪽을 다 받지 못해 이름이 같은 지역이 더 있는지 모르므로 전체 수를 모른다 (`candidate_count` null, 'N곳 이상').
+    """
     return RegionAmbiguousError(
-        query, [area.full_name for area in areas[:AMBIGUOUS_CANDIDATES_SHOWN]], len(areas) + unusable, hint=hint,
+        query, [area.full_name for area in areas[:AMBIGUOUS_CANDIDATES_SHOWN]], None if uncertain else len(areas) + unusable, hint=hint,
     )
 
 
@@ -230,20 +249,23 @@ def _is_district_named(name2: str, last: str) -> bool:
 
 
 def _with_unusable(error: JibsaError, unusable: int) -> JibsaError:
-    """같은 이름인데 쓸 수 없어(위치·ID·시·도 이름이 없거나 단계를 몰라) 고를 수 없는 지역이 있으면 그 수를 에러 message 끝에 붙인다 (`resolve_area`)."""
+    """같은 이름인데 쓸 수 없어(위치·ID·이름이 없거나 단계를 몰라) 고를 수 없는 지역이 있으면 그 수를 에러 message 끝에 붙인다 (`resolve_area`)."""
     if unusable:
-        error.message += f' (위치·ID·시·도 이름이 없거나 단계를 몰라 고를 수 없는 같은 이름 지역 {unusable}곳)'
+        error.message += f' (위치·ID·이름이 없거나 단계를 몰라 고를 수 없는 같은 이름 지역 {unusable}곳)'
     return error
 
 
-def _dong_not_accepted(query: str, dongs: list[DaangnArea], unusable_dongs: list[DaangnSearchRegionNodeModel]) -> JibsaError:
+def _dong_not_accepted(
+    query: str, dongs: list[DaangnArea], unusable_dongs: list[DaangnSearchRegionNodeModel], *, uncertain: bool = False,
+) -> JibsaError:
     """동을 받지 않는 명령(인기 급상승 단지)에 이름이 같은 동이 여러 곳일 때 그 동들의 구를 다시 넣을 이름으로 주는 에러.
 
-    동이 한 곳이면 부르는 쪽이 그 구를 권한다 (`trending_region_of`, INVALID_ARGUMENT). 예전에는 여러 곳이면 동을 고르라는
+    동이 한 곳이면 부르는 쪽이 그 구를 권한다 (`trending_region_of`, INVALID_ARGUMENT). 다만 첫 쪽을 다 받지 못해 같은 이름 동이 더 있을 수
+    있으면(`uncertain`) 한 곳이어도 이 에러로 끝내고 수를 모른다고 한다 ('N곳 이상', `candidate_count` null). 예전에는 여러 곳이면 동을 고르라는
     REGION_AMBIGUOUS 를 내, 예시('강남구 신사동')를 따르면 동이라 INVALID_ARGUMENT 로 끝났다 (2026-11-13 리뷰·실측:
     'trending-complexes 신사동'). 한 곳일 때와 같은 코드로 끝내고 구는 시·도까지 붙인 이름이라 그대로 다시 넣으면 찾힌다.
 
-    쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 같은 이름 동(`unusable_dongs`)의 구도 후보에 넣는다. 동은 위치가 없어도 그 구를 다시 넣으면 구
+    쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 같은 이름 동(`unusable_dongs`)의 구도 후보에 넣는다. 동은 위치가 없어도 그 구를 다시 넣으면 구
     단계로 찾기 때문이다 (2026-11-20 리뷰: 서울 중구는 위치가 있고 대구 중구는 없는 '태평로2가' 가 message 는 동 2곳인데 후보는
     서울 중구 하나였다). 시·도(`name1`)가 없는 노드는 구 이름을 만들 수 없어 후보에서 빠지고, message 의 동 수에는 센다.
     """
@@ -251,13 +273,14 @@ def _dong_not_accepted(query: str, dongs: list[DaangnArea], unusable_dongs: list
     parents = list(dict.fromkeys([join_address(area.name1, area.name2) or area.name1 for area in dongs] + unusable_parents))
     shown = parents[:AMBIGUOUS_CANDIDATES_SHOWN]
     choices = ' 또는 '.join(f"'{name}'" for name in shown) + (' 등' if len(parents) > len(shown) else '')
+    more = ' 이상' if uncertain else ''
     return JibsaError(
         code='INVALID_ARGUMENT',
         message=(
-            f"{quoted(query, '은/는')} 동 이름이라 이 명령에서는 받지 않습니다 (이름이 같은 동이 {len(dongs) + len(unusable_dongs)}곳)"
+            f"{quoted(query, '은/는')} 동 이름이라 이 명령에서는 받지 않습니다 (이름이 같은 동이 {len(dongs) + len(unusable_dongs)}곳{more})"
         ),
         hint=f'그 동이 속한 구로 다시 주세요 ({choices})',
-        details={'candidates': shown, 'candidate_count': len(parents)},
+        details={'candidates': shown, 'candidate_count': None if uncertain else len(parents)},
     )
 
 
@@ -320,7 +343,7 @@ def resolve_area(
     `REGION_AMBIGUOUS` 로 후보를 주고, '강남구 신사동'·'서울 중구' 처럼 앞에 붙인 시·도·구로 고른다 (`place_in`).
     시·도('서울'), 구가 있는 시('수원시'), 세종은 그 아래 구(구를 받지 않는 명령은 동)를 골라 다시 묻는다. 후보는 그대로 다시
     넣으면 찾히는 이름이다. `sejong_whole` 이면 세종은 시 전체를 준다 (지역 실거래). 이름이 같은 곳이 없으면 비슷한 지역을
-    후보로 알린다. 안내는 이 명령이 받는 단계(`levels`)와 입력(`other_inputs`)만 권한다. 쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 지역도 같은
+    후보로 알린다. 안내는 이 명령이 받는 단계(`levels`)와 입력(`other_inputs`)만 권한다. 쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 지역도 같은
     이름 수에 세어, 쓸 수 있는 하나를 말없이 고르지 않고 후보에는 쓸 수 있는 지역만 넣어 알린다
     (동을 받지 않는 명령은 쓸 수 없는 같은 이름 동의 구도 후보에 넣는다. 다시 넣으면 구 단계로 찾는다). 쓸 수 있는 같은 이름 동·구가 하나도 없고
     쓸 수 없는 것만 있으면 '없다' 거나 비슷한 지역을 권하지 않고, 이름이 같은 지역이 있지만 고를 수 없다고 알린다
@@ -352,10 +375,16 @@ def resolve_area(
     # 첫 쪽 뒤가 있거나 있는지 모른다. 당근은 끝 쪽도 늘 hasNextPage=False 를 줘 pageInfo 가 null 이면 끝이 아니라 모르는 것이다
     # (2026-11-29 리뷰·재현: '창원' 첫 쪽(100곳, 끝까지 208곳)의 pageInfo 를 null 로 바꾸니 '100곳 있습니다'·candidate_count 100)
     partial = first.more or first.unpaged
+    # 같은 이름의 동·구가 첫 쪽 밖이나 빼고 읽은 빈 항목에 더 있을 수 있는지. 동은 이름이 같아도 쪽 어디에나 있다. 지역 검색은 시·도 → 구 → 동 순이라
+    # (`search_areas`) 첫 쪽에 동이 하나라도 있으면 같은 이름 구는 모두 첫 쪽에 왔다 (쓸 수 없는 동 노드도 같다)
+    dong_uncertain = first.more or first.unpaged or first.empty > 0
+    district_uncertain = first.unpaged or first.empty > 0 or (
+        first.more and not any(area.level == '동' for area in first.areas) and not any(node.name3 for node in first.unusable)
+    )
     areas = [area for area in first.areas if _in_context(area, context)]
     dongs = [area for area in areas if area.level == '동' and area.name3 == last]
     districts = [area for area in areas if area.level == '구' and _is_district_named(area.name2, last)]
-    # 쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 지역도 웹 검색창에는 후보로 보이니 같은 이름 수에 센다. 그것을 빼고 세면 이름이 같은 곳이 둘인데 하나뿐이라며
+    # 쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 지역도 웹 검색창에는 후보로 보이니 같은 이름 수에 센다. 그것을 빼고 세면 이름이 같은 곳이 둘인데 하나뿐이라며
     # 쓸 수 있는 하나를 말없이 고른다 (2026-11-19 리뷰). 쓸 수 있는 같은 이름 지역이 없어도 쓸 수 없는 것만 있으면 '없다' 거나 비슷한 지역을
     # 권하지 않고 이름이 같은 지역이 있지만 고를 수 없다고 알린다 (아래 `LocationMissingError`, 역·대학·주소와 같다). 앞에 붙인
     # 시·도·구도 맞는 것만 세고(`_in_context`), 단계(depth)가 빠졌을 수 있어 이름 칸으로 가른다 (동은 name3, 구는 name3 없이 name2)
@@ -364,13 +393,16 @@ def resolve_area(
     unusable_districts = sum(1 for node in in_context if not node.name3 and node.name2 and _is_district_named(node.name2, last))
 
     if dongs:
-        if len(dongs) + len(unusable_dongs) > 1 and '동' not in levels:
-            raise _with_unusable(_dong_not_accepted(query, dongs, unusable_dongs), len(unusable_dongs))
+        # 앞에 붙인 이름이 구·시까지 좁혔는지. 시·도만 붙였으면 같은 시·도 안 다른 구에 같은 이름 동이 있을 수 있다. 구 없는 시·도(세종)는
+        # 시·도가 곧 그 범위라 시·도만 붙여도 좁힌 것이다
+        narrowed = bool(context) and (not dongs[0].name2 or any(place_in(word, dongs[0].name2) for word in context))
+        if '동' not in levels and (len(dongs) + len(unusable_dongs) > 1 or (dong_uncertain and not narrowed)):
+            raise _with_unusable(_dong_not_accepted(query, dongs, unusable_dongs, uncertain=dong_uncertain), len(unusable_dongs))
         if len(dongs) + len(unusable_dongs) > 1:
             # 이름이 같은 동이 여러 곳일 때 그대로 다시 넣으면 찾히는 이름을 예로 드는 힌트. 구 이름이 모두 다르면 구만 붙인
             # 이름('강남구 신사동'), 구 이름까지 같은 동이 있으면 시·도도 붙인 이름(후보 이름 그대로)을 예로 든다. 예전에는 늘 구만
             # 붙여, 서울·대구 중구에 다 있는 태평로2가는 예시 '중구 태평로2가' 를 다시 넣어도 또 모호했다 (2026-11-13 리뷰·실측).
-            # 쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 같은 이름 동(`unusable_dongs`)의 구 이름도 견준다. 빼면 쓸 수
+            # 쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 같은 이름 동(`unusable_dongs`)의 구 이름도 견준다. 빼면 쓸 수
             # 있는 동만으로는 구 이름이 다르다며 구만 붙인 예시를 들어, 그 예시를 넣어도 같은 에러가 또 난다 (2026-11-20 리뷰). 쓸
             # 수 없는 동 가운데 구 이름이 없는 것은 견주지 않는다. 쓸 수 있는 동은 구 이름이 없어도('') 견주어, 둘 이상이면 시·도를
             # 붙인 이름을 든다
@@ -380,8 +412,23 @@ def resolve_area(
                 dong_hint = f"구를 붙여 다시 주세요 (예: '{top.name2 or top.name1} {last}')"
             else:
                 dong_hint = f"구 이름도 같은 곳이 있어 시·도와 구를 붙여 다시 주세요 (예: '{top.full_name}')"
-            raise _with_unusable(_ambiguous(query, dongs, dong_hint, len(unusable_dongs)), len(unusable_dongs))
-        # 동을 받지 않는 명령(인기 급상승 단지)에 동 하나를 주면 부르는 쪽이 그 구를 권한다 (`trending_region_of`)
+            raise _with_unusable(
+                _ambiguous(query, dongs, dong_hint, len(unusable_dongs), uncertain=dong_uncertain), len(unusable_dongs),
+            )
+        if dong_uncertain and not narrowed:
+            # 동을 받는 명령만 닿는다 (동을 받지 않는 명령은 위에서 `_dong_not_accepted` 로 끝난다).
+            # 첫 쪽을 다 받지 못했거나 빈 항목을 뺐으면 이름이 같은 동이 더 있을 수 있어 하나뿐이라며 고르지 않는다. 앞에 붙인 이름이 구·시까지
+            # 좁히면(`narrowed`) 그 안에서 하나면 고른다 (같은 구 안에 같은 이름 동은 없어, 힌트의 예시를 다시 넣어도 또 막히지 않는다).
+            # 시·도만 붙였으면 같은 시·도 안 다른 구에 같은 이름 동이 있을 수 있어 고르지 않는다
+            top = dongs[0]
+            raise RegionAmbiguousError(
+                query, [top.full_name], None,
+                hint=(
+                    '당근 지역 검색 결과를 다 받지 못해 이름이 같은 동이 더 있는지 모릅니다. '
+                    f"구를 붙여 다시 주세요 (예: '{top.name2 or top.name1} {last}')"
+                ),
+            )
+        # 동을 받지 않는 명령(인기 급상승 단지)에 동 하나(더 있는지 아는 경우)를 주면 부르는 쪽이 그 구를 권한다 (`trending_region_of`)
         return dongs[0]
     if districts:
         if '구' not in levels:
@@ -390,34 +437,52 @@ def resolve_area(
             # 는 다섯 중구와 그 동까지 222곳). 에러로 끝나는 길이라 요청이 느는 것도 이때뿐이다. 같은 이름 구가 여럿('중구')이어도 이
             # 길이 먼저다: 동만 받는 명령에 시·도를 붙인 구('대구광역시 중구')를 권하면 그 구도 받지 않는다 (2026-11-19 리뷰). 같은
             # 이름 구들의 동을 시·도부터 붙인 이름으로 줘 그대로 다시 넣으면 찾힌다
-            rest, complete = _remaining_areas(client, last, first)
+            rest, complete, blank = _remaining_areas(client, last, first)
             areas += [area for area in rest if _in_context(area, context)]
             district_names = {district.name2 for district in districts}
             children = [area.full_name for area in areas if area.level == '동' and area.name2 in district_names]
+            # 빈 항목이나 쓸 수 없는(위치·ID·이름이 없는) 그 구의 동은 후보에 넣지 못해, 끝까지 받았어도 동 수를 모른다 (`candidate_count` null).
+            # 이어 받은 쪽은 `blank`, 첫 쪽은 여기서 본다 (`sido_of` 의 같은 이름 구 갈래와 같다)
+            missing = blank or first.empty > 0 or any(
+                node.name3 and node.name2 in district_names and _in_context(node, context) for node in first.unusable
+            )
             raise _choose_children(
                 query, f"{quoted(query, '은/는')} 구 이름이라 이 명령에서는 받지 않습니다", children, '그 구의 동 이름으로 다시 주세요',
-                complete=complete,
+                complete=complete and not missing,
             )
-        # 리뷰 오탐 (2026-11-20, 근거 고침 2026-11-20): 쓸 수 없는(위치·ID·시·도 이름이 없거나 단계를 모르는) 같은 이름 구가 섞여도 고치지 않는다. 예시는
+        # 리뷰 오탐 (2026-11-20, 근거 고침 2026-11-20): 쓸 수 없는(위치·ID·이름이 없거나 단계를 모르는) 같은 이름 구가 섞여도 고치지 않는다. 예시는
         # `districts[0].name1` 로 시·도를 붙이고, 다시 넣을 때 `_in_context` 가 쓸 수 없는 노드도 시·도로 거른다. 그래서 같은
         # 시·도 안에 이름이 같은 구 레코드가 둘 있을 때만 또 모호한데, 현재 행정구역에는 그런 구가 없다 (포항 남·북구는 경북, 대구
         # 남·북구는 대구. 시 낱말로 `place_in` 이 name2 앞부분을 맞추는 경우도 같다). 동 갈래(위 `dong_hint`)와 갈리는 이유:
         # 동 이름은 한 시·도 안에서도 겹쳐 시·도만 붙여서는 못 가르지만, 구 이름이 겹치는 곳('중구')은 시·도 사이다
         if len(districts) + unusable_districts > 1:
             raise _with_unusable(
-                _ambiguous(query, districts, f"시·도를 붙여 다시 주세요 (예: '{districts[0].name1} {last}')", unusable_districts),
+                _ambiguous(
+                    query, districts, f"시·도를 붙여 다시 주세요 (예: '{districts[0].name1} {last}')", unusable_districts,
+                    uncertain=district_uncertain,
+                ),
                 unusable_districts,
+            )
+        if district_uncertain and not context:
+            # 동 갈래와 같다. 시·도를 붙인 이름('서울 중구')은 같은 시·도 안에 같은 이름 구가 없어 다시 넣어도 막히지 않는다
+            top = districts[0]
+            raise RegionAmbiguousError(
+                query, [top.full_name], None,
+                hint=(
+                    '당근 지역 검색 결과를 다 받지 못해 이름이 같은 구가 더 있는지 모릅니다. '
+                    f"시·도를 붙여 다시 주세요 (예: '{top.name1} {last}')"
+                ),
             )
         return districts[0]
     # 여기는 쓸 수 있는 같은 이름 동·구가 모두 없을 때만 닿는다. 쓸 수 없는 같은 이름 지역만 있으면 '없다' 거나 이미 준 이름을 다시 주라고 하지 않는다
     if unusable_dongs or unusable_districts:
         # 동을 받지 않는 명령(인기 급상승 단지)은 쓸 수 없는 동이어도 그 구는 다시 넣을 수 있어, 같은 이름 동이 여럿일 때처럼 구를 권한다
         if unusable_dongs and '동' not in levels and any(node.name1 for node in unusable_dongs):
-            raise _dong_not_accepted(query, [], unusable_dongs)
+            raise _dong_not_accepted(query, [], unusable_dongs, uncertain=dong_uncertain)
         unusable_count = len(unusable_dongs) + unusable_districts
         raise LocationMissingError(
             query,
-            f"{quoted(query, '과/와')} 이름이 같은 지역이 {unusable_count}곳 있지만, 당근이 위치·ID·시·도 이름을 주지 않거나 단계를 몰라 고를 수 없습니다",
+            f"{quoted(query, '과/와')} 이름이 같은 지역이 {unusable_count}곳 있지만, 당근이 위치·ID·이름을 주지 않거나 단계를 몰라 고를 수 없습니다",
             hint=f'이웃한 {_level_words(levels)} 이름으로 찾으세요' + (f'. {other_inputs}' if other_inputs else ''),
         )
     # `last` 가 이 시·도의 이름(정식 명칭·줄임말·옛 이름)인지 본다. 시 이름이기도 한 줄임말('광주시')은 시·도로 보지 않는다
@@ -582,14 +647,15 @@ def sido_of(
     cache: dict[tuple[str, str], str | None],
     *,
     region_id: str | None = None,
+    failures: list[Exception] | None = None,
 ) -> str | None:
     """구·동 이름과 매물 카드의 지역 ID(`region_id`, `relay_id`)로 시·도를 찾는다 (`searchRegion`). 시·도가 하나로 정해지지
-    않거나 실패하면(요청 제한 포함) None.
+    않거나 실패하면(요청 제한 포함) None. `failures` 를 주면 삼킨 요청 실패를 담는다 (None 이 실패 때문인지 가려 `[실패]` 로 알릴 때).
 
     먼저 구 이름으로 찾아 그 이름의 구가 전국에 하나면 그 시·도로 그 구의 동을 모두 채운다 (구마다 한 번). 지역 검색은
     시·도·구를 동보다 앞에 주어 같은 이름의 구가 첫 쪽에 다 온다 (`search_areas`, 2026-11-12 실측: 서초구·분당구는 구 1곳,
     중구는 대구·대전·부산·서울·울산 5곳, 남구는 5곳). 같은 이름의 구가 여러 시·도에 있으면 그 구 이름 검색을 끝까지 받아
-    그 구들의 동마다 시·도를 정한다. 끝까지 받지 못했으면(요청 제한·멈춘 쪽·쪽 수 상한) 받지 못한 쪽에 이름이 같은 동이
+    그 구들의 동마다 시·도를 정한다. 끝까지 받지 못했거나(요청 제한·멈춘 쪽·쪽 수 상한) 빈 항목·쓸 수 없는 지역이 있으면 그 자리에 이름이 같은 동이
     있을 수 있어 채우지 않는다. 그때와 그 검색에 없는 동은 동 이름으로 찾는다. 구·동 이름이 같은 동이 여러 시·도에 있으면
     지역 검색 결과 가운데 카드와 지역 ID 가 같은 곳의 시·도다 (2026-11-12 실측: '중구 태평로2가' 카드의 ID 는 서울 중구
     태평로2가와 같고 대구 중구 태평로2가와 다르다). 예전에는 그런 동을 고르지 않고 시·도 없이 냈다. 예전에는 동마다 찾아
@@ -615,26 +681,40 @@ def sido_of(
                 cache[district_key] = None
                 try:
                     first = _search_area_page(client, name2)
-                    sidos = {area.name1 for area in first.areas if area.level == '구' and area.name2 == name2}
+                    # 쓸 수 없는 지역(위치·ID 가 없는 구 등)도 같은 이름 구라 그 시·도까지 센다. 시·도 이름이 없으면 None 이라 하나로 정해지지 않는다
+                    sidos = {area.name1 for area in first.areas if area.level == '구' and area.name2 == name2} | {
+                        node.name1 for node in first.unusable if not node.name3 and node.name2 == name2
+                    }
                     if len(sidos) == 1:
-                        cache[district_key] = sidos.pop()
+                        # 첫 쪽을 다 받았는지 모르거나 빈 항목을 뺐으면 같은 이름 구가 더 있을 수 있어 채우지 않는다 (아래 동 이름 찾기로 간다)
+                        if not (first.unpaged or first.empty > 0):
+                            cache[district_key] = sidos.pop()
                     elif sidos:
-                        rest, complete = _remaining_areas(client, name2, first)
-                        if complete:
+                        rest, complete, blank = _remaining_areas(client, name2, first)
+                        # 끝까지 받았어도 빈 항목·쓸 수 없는 지역이 있으면 그 자리가 다른 시·도의 같은 구·동이었을 수 있어 채우지 않는다
+                        # (구 1곳·동 이름 갈래와 같다)
+                        if complete and not blank and not first.empty and not first.unusable:
                             _fill_dong_sidos(cache, name2, first.areas + rest)
-                except OPTIONAL_LOOKUP_ERRORS:
-                    pass
+                except OPTIONAL_LOOKUP_ERRORS as exc:
+                    if failures is not None:
+                        failures.append(exc)
             district = cache[district_key]
         if district is not None:
             cache[key] = district
         # 같은 이름의 구가 여러 시·도에 있으면 위 구 이름 찾기가 그 구들의 동을 이미 채웠다
         elif not known():
             # 동 이름 검색은 비슷한 이름까지 합쳐도 첫 쪽(100곳)에 다 온다 (`search_areas`). 찾지 못하거나 실패하면(요청 제한 포함)
-            # (구, 동) 칸을 None 으로 두어 같은 조회에서 다시 찾지 않는다
+            # (구, 동) 칸을 None 으로 두어 같은 조회에서 다시 찾지 않는다. 더 있는지 모르거나 빈 항목·쓸 수 없는 지역이 있으면 같은
+            # 구·동 이름의 다른 시·도 동을 놓쳤을 수 있고(`search_areas` 는 쓸 수 없는 지역의 시·도를 주지 않는다) 시·도를 하나로 정할 수 없다
+            areas: list[DaangnArea] = []
             try:
-                areas, _, _, _ = search_areas(client, name3)
-            except OPTIONAL_LOOKUP_ERRORS:
+                areas, more, unusable, empty = search_areas(client, name3)
+                if more is not False or unusable or empty:
+                    areas = []
+            except OPTIONAL_LOOKUP_ERRORS as exc:
                 areas = []
+                if failures is not None:
+                    failures.append(exc)
             _fill_dong_sidos(cache, name2, [area for area in areas if area.name3 == name3])
             cache.setdefault(key, None)
     return cache.get(key) or (cache.get(id_key) if id_key is not None else None)

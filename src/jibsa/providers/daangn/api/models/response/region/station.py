@@ -15,16 +15,16 @@ class DaangnSubwayStationPoiModel(DaangnBaseResponseModel):
     """역 검색 결과 하나. 역 이름에 '역' 이 붙지 않는다 (예: 역삼)."""
 
     id: Annotated[
-        str,
-        Field(description='역 ID (subwayStationArticleConnection 에 넘긴다)')
-    ]
+        str | None,
+        Field(description='역 ID (subwayStationArticleConnection 에 넘긴다). null 이면 쓸 수 없는 항목이라 빈 항목처럼 센다 (`search_stations_counted`)')
+    ] = None
     station_name: Annotated[
-        str,
-        Field(description='역 이름', alias='stationName')
-    ]
+        str | None,
+        Field(description='역 이름. null 이면 쓸 수 없는 항목이라 빈 항목처럼 센다 (`search_stations_counted`)', alias='stationName')
+    ] = None
     line_names: Annotated[
-        list[str],
-        Field(description='노선 (예: 서울2호선)', alias='lineNames')
+        list[str | None],
+        Field(description='노선 (예: 서울2호선). null 원소는 빼고 읽는다', alias='lineNames')
     ] = []
     coordinate: Annotated[
         DaangnCoordinateModel | None,
@@ -36,9 +36,9 @@ class DaangnSearchSubwayStationPoisDataModel(DaangnBaseResponseModel):
     """GraphQL `data`."""
 
     search_subway_station_pois: Annotated[
-        list[DaangnSubwayStationPoiModel],
-        Field(description='이름이 들어간 역 (최대 50, 이름이 똑같은 역이 맨 앞)', alias='searchSubwayStationPois')
-    ] = []
+        list[DaangnSubwayStationPoiModel] | None,
+        Field(description='이름이 들어간 역 (최대 50, 이름이 똑같은 역이 맨 앞). null 이거나 키가 없으면 목록이 있는지 모른다 (빈 목록 []과 다르다)', alias='searchSubwayStationPois')
+    ] = None
 
 
 class DaangnSearchSubwayStationPoisResponseModel(DaangnGraphQLResponseModel):

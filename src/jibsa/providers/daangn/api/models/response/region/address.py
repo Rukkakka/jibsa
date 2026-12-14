@@ -46,9 +46,9 @@ class DaangnAddressConnectionModel(DaangnBaseResponseModel):
     """주소 연결."""
 
     edges: Annotated[
-        list[DaangnAddressEdgeModel],
-        Field(description='주소 후보')
-    ] = []
+        list[DaangnAddressEdgeModel] | None,
+        Field(description='주소 후보. null 이거나 키가 없으면 목록이 있는지 모른다 (빈 목록 []과 다르다)')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')

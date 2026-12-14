@@ -142,7 +142,7 @@ class DaangnAreaSearchResult(Result):
     ]
     unusable_count: Annotated[
         int,
-        Field(description='위치·ID·시·도 이름이 없거나 단계를 몰라 뺀 지역 수')
+        Field(description='위치·ID·이름이 없거나 단계를 몰라 뺀 지역 수')
     ]
     null_item_count: Annotated[
         int,

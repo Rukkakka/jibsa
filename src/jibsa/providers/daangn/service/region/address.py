@@ -17,7 +17,10 @@ from jibsa.providers.daangn.api.models.request.region.common import (
 )
 from jibsa.providers.daangn.api.models.response.region.address import DaangnAddressModel
 from jibsa.providers.daangn.service.common.location import coordinate_point
-from jibsa.providers.daangn.service.common.response import unwrap_graphql
+from jibsa.providers.daangn.service.common.response import (
+    known_page_info,
+    unwrap_graphql,
+)
 from jibsa.providers.daangn.service.region.common import LocationMissingError
 from jibsa.providers.daangn.service.region.constants import (
     ADDRESS_CANDIDATES,
@@ -29,22 +32,30 @@ from jibsa.providers.daangn.service.region.models.address import (
 )
 
 
-def search_addresses(client: DaangnClient, query: str) -> tuple[list[DaangnAddressModel], bool | None]:
-    """도로명 주소 글자로 주소 후보 첫 쪽과 다음 쪽이 있는지 (`searchAddress`, 요청 1회). 웹 검색창 주소 모드의 주소 칸이다.
+def search_addresses(client: DaangnClient, query: str) -> tuple[list[DaangnAddressModel], bool | None, int]:
+    """도로명 주소 글자로 주소 후보 첫 쪽과 다음 쪽이 있는지, 빼고 읽은 빈 항목 수 (`searchAddress`, 요청 1회). 웹 검색창 주소 모드의 주소 칸이다.
 
-    다음 쪽이 있는지는 당근이 `pageInfo` 를 주지 않으면 None 이다. 끝이라는 뜻이 아니라 알려 주지 않았다는 모름이라, 받는 쪽이 첫 쪽 수를
-    전체 수로 알리지 않게 한다 (학교·지역 이름 고르기와 같다).
+    다음 쪽이 있는지는 당근이 `pageInfo` 를 주지 않거나 `hasNextPage` 가 null 이면 None 이다 (`known_page_info`). 끝이라는 뜻이 아니라 알려 주지
+    않았다는 모름이라, 받는 쪽이 첫 쪽 수를 전체 수로 알리지 않게 한다 (학교·지역 이름 고르기와 같다). 빈 항목은 응답 모델이 뺀 빈 edge 와 node 가
+    null 인 edge 다. 빠진 자리에 후보가 있었을 수 있어 받는 쪽이 후보 수를 전체로 알리지 않게 한다.
 
     `unitByAddress` 에 보낼 건물 관리 번호·원본 도로명 주소가 없는 후보(실측에는 없었다)도 돌려준다 (`_address_usable`). 먼저 빼면
     후보가 하나뿐인 줄 알고 다른 후보를 말없이 고른다 (2026-11-19 리뷰). 모호한지와 정확히 같은 주소가 몇 곳인지는 이 후보까지
     센 수로 보고, 고른 하나가 쓸 수 없으면 에러다 (`find_address`, 2026-11-20 리뷰).
+
+    Raises:
+        ValueError: 후보 목록이 null 이거나 없을 때. 후보가 없다는 뜻이 아니라 응답이 바뀐 것이다 (PARSE_ERROR).
     """
     response = client.run_request_search_address(
         DaangnSearchAddressRequestPayloadModel(input=DaangnQueryInputModel(query=query), first=ADDRESS_CANDIDATES)
     )
     connection = unwrap_graphql(response, response.data.search_address if response.data else None, '주소 검색', conditions=False)
+    if connection.edges is None:
+        raise ValueError('주소 검색 결과에 목록이 없습니다 (null)')
     candidates = [edge.node for edge in connection.edges if edge.node]
-    return candidates, None if connection.page_info is None else bool(connection.page_info.has_next_page)
+    dropped = len(connection.edges) + connection.null_items('edges') - len(candidates)
+    page = known_page_info(connection.page_info)
+    return candidates, None if page is None else bool(page.has_next_page), dropped
 
 
 def _address_usable(candidate: DaangnAddressModel) -> bool:
@@ -70,15 +81,15 @@ def find_address(client: DaangnClient, query: str) -> DaangnAddress:
         RegionNotFoundError: 후보가 없거나 당근이 그 주소의 위치를 모를 때.
         LocationMissingError: 후보가 모두, 또는 고른 후보가 건물 정보가 없어 쓸 수 없을 때.
         JibsaError: 후보가 첫 쪽(`ADDRESS_CANDIDATES`)보다 많고 정확히 같은 주소가 없거나 둘 이상일 때 (REGION_AMBIGUOUS, 'N곳이 넘습니다'),
-            당근이 다음 쪽이 있는지 알려 주지 않았고(`pageInfo` null) 정확히 같은 주소가 하나가 아닐 때 (후보가 하나뿐이어도, REGION_AMBIGUOUS,
-            'N곳 이상입니다'), GraphQL 에러 (UPSTREAM_ERROR).
+            당근이 다음 쪽이 있는지 알려 주지 않았거나(`pageInfo` null) 빈 항목을 빼고 읽었고 정확히 같은 주소가 하나가 아닐 때 (후보가 하나뿐이어도,
+            REGION_AMBIGUOUS, 'N곳 이상입니다'), GraphQL 에러 (UPSTREAM_ERROR).
         FeedQueryRejectedError: 웹이 주소 쿼리를 바꿨을 때.
     """
     query = ' '.join(query.split())
     address_hint = "도로명 주소(예: '테헤란로 152', '서울특별시 강남구 테헤란로 152')로 다시 주세요. 후보는 당근 웹 검색창의 주소 검색과 같습니다"
     if not query:
         raise RegionNotFoundError(query, hint=address_hint)
-    candidates, more = search_addresses(client, query)
+    candidates, more, dropped = search_addresses(client, query)
     if not candidates:
         raise RegionNotFoundError(query, hint=address_hint)
     usable = [candidate for candidate in candidates if _address_usable(candidate)]
@@ -93,6 +104,9 @@ def find_address(client: DaangnClient, query: str) -> DaangnAddress:
     if not usable:
         raise unusable_error()
     chosen = candidates[0]
+    if dropped and more is False:
+        # 빼고 읽은 빈 항목 자리에 후보가 있었을 수 있다. 끝이라고 읽으면 남은 후보 하나를 말없이 고른다
+        more = None
     # 다음 쪽이 있는지 모르는 것(None)도 더 있을 수 있는 것으로 본다. 끝이라고 읽으면 첫 쪽의 후보 하나를 말없이 고른다
     if len(candidates) > 1 or more is not False:
         # 정확히 같은 후보도 쓸 수 없는 후보까지 센다. 쓸 수 있는 후보만 세면 같은 주소가 둘인데 하나를 말없이 고른다 (2026-11-20 리뷰)
@@ -118,10 +132,12 @@ def find_address(client: DaangnClient, query: str) -> DaangnAddress:
             # 첫 쪽 뒤에도 후보가 있으면 전체 수를 모른다. 받은 수를 전체처럼 알리면 고를 곳이 그만큼뿐인 줄 안다 (2026-11-12
             # 리뷰·실측: '중앙로 1' 은 20곳에 hasNextPage true 인데 '20곳입니다' 였다). 다 받아 세지 않는다 (웹도 4곳씩 '더 보기').
             # 시·구를 붙이면 준다 (같은 날 실측: '부산 중앙로 1' 10곳, '부산광역시 중구 중앙로 1' 1곳)
-            # pageInfo 가 없으면(more 가 None) 더 있는지도 모르니 '이상' 으로 알린다
+            # pageInfo 가 없거나 빈 항목을 뺐으면(more 가 None) 더 있는지도 모르니 '이상' 으로 알린다
+            # 리뷰 오탐 (2026-12-14): 빈 항목을 뺐으면 그것만으로 '이상' 이고 적힌 사유도 참이다. pageInfo 가 없다는 사유는 함께 적지 않는다
+            unknown_reason = f'당근이 준 빈 항목 {dropped}곳을 빼고 읽었습니다' if dropped else '당근이 더 있는지 알려 주지 않았습니다'
             count_message = (
                 f"'{query}' 에 해당하는 주소가 {len(candidates)}곳이 넘습니다" if more
-                else f"'{query}' 에 해당하는 주소가 {len(candidates)}곳 이상입니다 (당근이 더 있는지 알려 주지 않았습니다)"
+                else f"'{query}' 에 해당하는 주소가 {len(candidates)}곳 이상입니다 ({unknown_reason})"
             )
             raise JibsaError(
                 code='REGION_AMBIGUOUS',

@@ -57,6 +57,18 @@ class FeedQueryRejectedError(JibsaError):
         )
 
 
+def text_or_none(text: str | None) -> str | None:
+    """당근이 자유 글자 칸(시공사·난방·운영 시간 등)을 빈 글자나 - 로 비워 주면 모름(null)이다. 앞뒤 공백을 지운 글자를 돌려준다.
+
+    Args:
+        text: 서버가 준 글자.
+    """
+    stripped = (text or '').strip()
+    if stripped in ('', '-'):
+        return None
+    return stripped
+
+
 def code_label(labels: Mapping[str, str], code: str | None) -> str | None:
     """서버 코드를 한국어 라벨로. 빈 글자·'-'·None 은 모름(None), 표에 없는 코드는 원래 코드 그대로.
 
@@ -67,8 +79,8 @@ def code_label(labels: Mapping[str, str], code: str | None) -> str | None:
         labels: 서버 코드 → 라벨 표.
         code: 서버가 준 코드.
     """
-    stripped = (code or '').strip()
-    if stripped in ('', '-'):
+    stripped = text_or_none(code)
+    if stripped is None:
         return None
     return labels.get(stripped, stripped)
 
@@ -173,13 +185,24 @@ def next_cursor(page_info: DaangnPageInfoModel | None, after: str | None, *, rec
     return page_info.end_cursor
 
 
+def known_page_info(page_info: DaangnPageInfoModel | None) -> DaangnPageInfoModel | None:
+    """더 있는지 알 수 있는 페이지 정보만 돌려준다. 모르면 None.
+
+    페이지 정보가 왔어도 다음 쪽 여부(`hasNextPage`)가 null 이면 더 있는지 모르는 것이라 페이지 정보가 없는 것(None)과
+    같게 읽는다. 호출부는 응답의 page_info 를 이 함수로 읽은 값만 쓴다 (2026-12-11 리뷰: `bool(None)` 이 False 라 '이 N건이 전부' 로 끝났다).
+    """
+    if page_info is None or page_info.has_next_page is None:
+        return None
+    return page_info
+
+
 def stalled_page(page_info: DaangnPageInfoModel | None, after: str | None) -> bool:
     """다음이 있다던 쪽 뒤에 받은 쪽이 셀 수 없는 쪽인지. 호출부는 그 쪽을 세기 전에 멈춘다 (`cursor_stopped_note`).
 
     호출부는 다음이 있다는 쪽에서만 `after` 로 다음 쪽을 받으므로, `after` 가 있으면 앞 쪽이 다음이 있다고 한 것이다.
     그 뒤에 받은 쪽이 아래 둘 중 하나면 멈춘다.
 
-    - 페이지 정보가 없다(null). 목록 끝은 늘 hasNextPage=False 로 오므로(`next_cursor`) 응답이 바뀐 것이다. 이 검사가 없을
+    - 페이지 정보가 없거나 다음 쪽 여부(`hasNextPage`)가 null 이다 (`known_page_info`). 목록 끝은 늘 hasNextPage=False 로 오므로(`next_cursor`) 응답이 바뀐 것이다. 이 검사가 없을
       때는 다섯 목록 모두 has_more false 로 조용히 끝내 받은 일부를 전부처럼 냈다 (2026-11-11 리뷰·실측: 강남구 지역 실거래
       --limit 60 의 2쪽만 pageInfo null 로 바꾸니 50건·has_more false 에 멈춤 안내가 없었다).
     - 다음이 있다면서 요청한 커서를 그대로 돌려줬다. `next_cursor` 도 되풀이를 보지만 그 쪽을 센 뒤라, 되풀이된 쪽이
@@ -189,6 +212,7 @@ def stalled_page(page_info: DaangnPageInfoModel | None, after: str | None) -> bo
     """
     if after is None:
         return False
+    page_info = known_page_info(page_info)
     if page_info is None:
         return True
     return bool(page_info.has_next_page) and page_info.end_cursor == after

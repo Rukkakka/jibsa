@@ -44,13 +44,13 @@ def real_price_command(
     trade: Annotated[str, typer.Option('--trade', help='매매, 전세, 월세 중 하나')] = '매매',
     area: Annotated[
         int | None,
-        typer.Option('--area-group', min=1, help='아파트형이 아닌 단지의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 단지로 볼 때만. 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 전체 평형')
+        typer.Option('--area-group', min=1, help='공급 평 묶음이 없는 단지(아파트형이 아닌 단지 등)의 전용면적 묶음 (complex 결과의 pyeongs[].area_group, 예: 84). 단지로 볼 때만. 공급 평 묶음이 있는 아파트형은 당근 웹처럼 --pyeong 으로만 고른다. 기본 전체 평형')
     ] = None,
     pyeong: Annotated[
         int | None,
         typer.Option(
             '--pyeong', min=1,
-            help='공급 평형 묶음 (complex 결과의 pyeongs[].pyeong, 예: 32). 아파트형 단지만, 당근 웹 평형 탭과 같다. 기본 전체 평형',
+            help='공급 평형 묶음 (complex 결과의 pyeongs[].pyeong, 예: 32). 공급 평 묶음이 있는 아파트형 단지만, 당근 웹 평형 탭과 같다. 기본 전체 평형',
         )
     ] = None,
     # 기본 120건(약 4~5천 토큰)이지만 낮추지 않는다. 에이전트는 대개 가이드의 '처음에는 작게' 를 따라 --limit 을 직접 준다

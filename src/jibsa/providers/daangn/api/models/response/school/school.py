@@ -21,9 +21,9 @@ class DaangnSchoolSearchNodeModel(DaangnBaseResponseModel):
     """이름으로 찾은 학교. 좌표는 있는지만 본다 (웹 검색창은 좌표 없는 학교를 뺀다)."""
 
     sch_cd: Annotated[
-        str,
-        Field(description='학교 코드', alias='schCd')
-    ]
+        str | None,
+        Field(description='학교 코드. null 이면 모름 (고를 수 없어 빈 항목으로 센다)', alias='schCd')
+    ] = None
     sch_nm: Annotated[
         str | None,
         Field(description="학교 이름 (예: '서울역삼초등학교')", alias='schNm')
@@ -51,9 +51,9 @@ class DaangnSchoolSearchModel(DaangnBaseResponseModel):
     """`searchSchools` 연결. 전국 학교가 섞인다 ('중앙초등학교' 는 20곳이 넘는다)."""
 
     edges: Annotated[
-        list[DaangnSchoolSearchEdgeModel],
-        Field(description='학교')
-    ] = []
+        list[DaangnSchoolSearchEdgeModel] | None,
+        Field(description='학교. null 이면 모름')
+    ] = None
     page_info: Annotated[
         DaangnPageInfoModel | None,
         Field(description='페이지 정보', alias='pageInfo')
