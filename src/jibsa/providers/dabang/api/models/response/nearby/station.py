@@ -41,13 +41,13 @@ class DabangMarkerStationModel(DabangBaseResponseModel):
     """지도 집계의 역 표시 하나."""
 
     id: Annotated[
-        int,
-        Field(description='역 번호')
-    ]
+        int | None,
+        Field(description='역 번호. null 인 역은 서비스가 빼고 안내한다')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='역 이름')
-    ]
+        str | None,
+        Field(description='역 이름. null 인 역은 서비스가 빼고 안내한다')
+    ] = None
     radius: Annotated[
         int | None,
         Field(description='역 반경 (m)')
@@ -62,9 +62,9 @@ class DabangMarkersResultModel(DabangBaseResponseModel):
     """지도 집계 `result` (동·칸·단지 표시도 오지만 jibsa 는 역 표시만 쓴다)."""
 
     subway_list: Annotated[
-        list[DabangMarkerStationModel],
-        Field(description='역 표시', alias='subwayList')
-    ] = []
+        list[DabangMarkerStationModel] | None,
+        Field(description='역 표시. null 이면 못 받은 것 (둘레에 역이 없어도 다방은 빈 목록을 준다, 2026-11-29 실측)', alias='subwayList')
+    ] = None
 
 
 class DabangMarkersCategoryV5ResponseModel(DabangV5ResponseModel[DabangMarkersResultModel]):

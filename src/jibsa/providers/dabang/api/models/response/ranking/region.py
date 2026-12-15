@@ -24,9 +24,9 @@ class DabangRegionRankingItemModel(DabangBaseResponseModel):
     """
 
     rank: Annotated[
-        int,
-        Field(description='순위')
-    ]
+        int | None,
+        Field(description='순위. 다방이 주지 않으면 null')
+    ] = None
     parent_region_name: Annotated[
         str | None,
         Field(description="상위 지역 ('서울 강남구', 단지는 동까지)", alias='parentRegionName')
@@ -121,9 +121,9 @@ class DabangRegionRankingPageModel(DabangBaseResponseModel):
     """순위 한 쪽."""
 
     list_: Annotated[
-        list[DabangRegionRankingItemModel],
-        Field(description='순위', alias='list')
-    ] = []
+        list[DabangRegionRankingItemModel] | None,
+        Field(description='순위. null 이면 못 받은 것 (0곳이면 다방은 빈 목록을 준다)', alias='list')
+    ] = None
     total: Annotated[
         int | None,
         Field(description='범위 안 순위가 있는 수')

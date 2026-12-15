@@ -29,7 +29,7 @@ RegionInfoLimitOption = Annotated[
     int, typer.Option(min=1, max=REGION_INFO_MAX_LIMIT, help=f'받을 수 (다방은 {REGION_INFO_PAGE_LIMIT}곳씩 준다. 그만큼마다 요청 1회)'),
 ]
 PrimaryPyeongOption = Annotated[
-    int | None, typer.Option('--pyeong-id', min=1, help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 기본 다방 대표 평형'),
+    int | None, typer.Option('--pyeong-id', min=1, help='평형 번호 (complex 결과의 pyeongs[].pyeong_id). 기본 다방 대표 평형 (다방이 대표 평형을 주지 않거나 0 이면 평형 목록의 첫 평형)'),
 ]
 
 SALE_ID_HELP: str = '분양 ID (search sales·search locations 결과의 presale_id, 28자리)'

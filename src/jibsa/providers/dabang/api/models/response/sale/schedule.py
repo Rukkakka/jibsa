@@ -80,26 +80,26 @@ class DabangSaleScheduleTypeModel(DabangBaseResponseModel):
         Field(description="종류와 건수 ('접수 16건')")
     ] = None
     schedules: Annotated[
-        list[DabangSaleScheduleEntryModel],
-        Field(description='일정')
-    ] = []
+        list[DabangSaleScheduleEntryModel] | None,
+        Field(description='일정. null 이면 모름')
+    ] = None
 
 
 class DabangSaleScheduleDayModel(DabangBaseResponseModel):
     """청약 일정 하루."""
 
     date: Annotated[
-        str,
-        Field(description='날 (YYYY-MM-DD)')
-    ]
+        str | None,
+        Field(description='날 (YYYY-MM-DD). 다방이 주지 않은 날은 서비스가 빼고 [제외] 로 알린다')
+    ] = None
     schedule_count: Annotated[
         int | None,
-        Field(description='일정 수')
+        Field(description='그날 일정 수')
     ] = None
     schedule_by_type: Annotated[
-        list[DabangSaleScheduleTypeModel],
-        Field(description='종류별 일정')
-    ] = []
+        list[DabangSaleScheduleTypeModel] | None,
+        Field(description='종류별 일정. 일정이 없는 날(schedule_count 0)은 다방이 null 로 준다 (2026-12-15 실측). 일정 수가 0 이 아닌데 null 이면 모름')
+    ] = None
 
 
 class DabangSaleInLotsListScheduleV3ResponseModel(DabangRootListModel[DabangSaleScheduleDayModel]):

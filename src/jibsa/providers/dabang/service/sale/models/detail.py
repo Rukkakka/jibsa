@@ -27,9 +27,9 @@ class DabangSaleStep(BaseModel):
     )
 
     step: Annotated[
-        str,
-        Field(description="단계 ('모집공고', '특별공급', '1순위 청약', '2순위 청약', '당첨자발표', '계약기간', '입주예정일')")
-    ]
+        str | None,
+        Field(description="단계 ('모집공고', '특별공급', '1순위 청약', '2순위 청약', '당첨자발표', '계약기간', '입주예정일'). 다방이 단계 이름을 주지 않으면 null")
+    ] = None
     start_date: Annotated[
         str | None,
         Field(description='시작 날 (YYYY-MM-DD). 달만 알면 키 없이 start_month. 다방이 시작을 주지 않았거나 읽지 못하면 null')
@@ -142,7 +142,7 @@ class DabangSubscriptionResult(BaseModel):
 class DabangSaleDetail(Result):
     """분양 단지 정보. 상담 전화·사진·좌표는 내보내지 않는다.
 
-    `notes`: 못 읽은 일정 날짜 안내
+    `notes`: 못 읽은 일정 날짜 안내, 다방이 일정·평형 목록을 주지 않았다는 [실패]
     """
 
     model_config = ConfigDict(
@@ -238,12 +238,12 @@ class DabangSaleDetail(Result):
         Field(description='전매 가능. 모르면 null')
     ] = None
     schedules: Annotated[
-        list[DabangSaleStep],
-        Field(description='일정 (모집공고부터 입주까지)')
+        list[DabangSaleStep] | None,
+        Field(description='일정 (모집공고부터 입주까지). 다방이 목록을 주지 않으면 null(모름), 없으면 []')
     ]
     pyeongs: Annotated[
-        list[DabangSalePyeong],
-        Field(description='평형별 분양가(임대가)·세대수')
+        list[DabangSalePyeong] | None,
+        Field(description='평형별 분양가(임대가)·세대수. 다방이 목록을 주지 않으면 null(모름), 없으면 []')
     ]
     subscription_result: Annotated[
         DabangSubscriptionResult | None,

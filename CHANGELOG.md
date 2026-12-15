@@ -35,6 +35,14 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 `search commute` 가 회사 근처 역 이름을 빈 글자로 받으면 `INVALID_ARGUMENT` 가 아니라 `PARSE_ERROR` 다. 에러 코드로 갈라 처리하던 쪽은 `PARSE_ERROR` 도 처리한다
 - 당근 `real-price` 가 바깥 단지가 `null` 인 응답을 거래 없음이 아니라 없는 단지(`NOT_FOUND`)로 낸다 (`--limit` 이 커 둘째 쪽 이후를 받을 때 단지가 `null` 이면 받은 거래를 남기고 `[참고]` 멈춤 안내와 `has_more: true` 로 끝난다. `--listing` 의 건물 실거래도 둘째 쪽 이후에 매물이 `null` 이면 `UPSTREAM_ERROR` 대신 같게 끝난다). 거래 없음으로 읽던 쪽은 `NOT_FOUND` 를 처리한다
 - 당근 `school` 의 학교 검색 목록에 빈 항목이나 학교 코드 없는 항목이 있으면 같은 이름 학교를 고르지 않고 멈추고(빈 항목뿐이면 `UPSTREAM_ERROR`), `region-popular-listings` 는 순위 목록이 `null` 이면 `PARSE_ERROR` 다. 에러 코드로 갈라 처리하던 쪽은 `UPSTREAM_ERROR`·`PARSE_ERROR` 도 처리한다
+- 다방 위치 이름 고르기가 바뀌었다 (`search listings`·`search complexes`·`search sales`·`search schools`·`region-info`·`station-prices` 등 이름을 받는 모든 명령). 이름이 똑같은 후보가 하나뿐일 때만 고르고, 그 밖에는 `REGION_AMBIGUOUS` 와 `candidates` 로 묻는다: `강남`·`홍대입구` 처럼 '역' 을 뺀 역 이름, `수원` 처럼 앞부분만 맞는 이름, 같은 이름의 '○가' 동이 하나뿐인 이름도 묻는다 (후보 이름을 그대로 다시 주면 고른다). `부산`·`서울시` 같은 시·도 이름은 요청 없이 `REGION_NOT_SUPPORTED` 다 (전에는 부산역·서울시립대학교 같은 후보를 골랐다). 이름과 `--lat`/`--lng` 를 함께 주면 `INVALID_ARGUMENT` 다 (전에는 이름을 이름표로만 썼다). `양평군 양평역` 처럼 앞 낱말을 붙인 역은 다방이 준 `regionGid` 로 앞 낱말의 동과 맞는 역만 고르고, 앞 낱말 안의 곳인지 모르는 역·대학(`regionGid` 없음 등)은 이름이 똑같아도 고르지 않고 묻는다. 전체 이름이 빈 동이 있어 후보가 빠졌을 수 있으면 `candidate_count` 가 `null` 이고 안내가 붙는다. `search sales` 는 시·군·구 이름을 범위로도 동·역으로도 찾지 못하면 `REGION_NOT_SUPPORTED` 대신 범위로 못 찾은 `REGION_NOT_FOUND` 다
+- 다방이 `hasMore` 를 주지 않으면 `has_more` 가 `false` 대신 `null` 이고 `next` 도 `null` 이며 `[참고]` 가 붙는다 (`search listings`·`search complexes`·`search sales`·`search schools`·`region-hot-places`·`region-ranking`·`region-popular-listings`·`real-price`). `has_more` 를 참거짓으로만 읽던 쪽은 `null` 도 처리한다
+- 다방 `search listings` 원룸·투룸 목록에서 유형 표시가 없는 매물은 `property_type` 이 '원룸·투룸' 대신 `null` 이고 `area_m2`·`area_pyeong`·`supply_area_m2`·`complex_name` 도 `null` 이다 (키는 남는다). 상세 `listing` 도 유형을 모르면 `property_type` 이 '매물' 대신 `null` 이고 `complex_id`·`contract_area_m2` 가 `null` 이다. `region-popular-listings` 의 유형을 모르는 매물은 '빌라' 대신 `null` 이다 (방 개수 표시만 빌라: '원룸'·'투룸'·'쓰리룸' 등 '룸' 으로 끝나는 표시)
+- 다방 `search listings --building-age-max` 가 0~100 밖이면 요청 전에 `INVALID_ARGUMENT` 다 (전에는 `PARSE_ERROR`). 단기임대 단일 유형(`--condition 단기임대`)에 `--price-*` 를 주면 `--trade` 와 상관없이 `INVALID_ARGUMENT` 다
+- 다방 `sale-schedule --region ''`·`--start-date ''` 가 전국·오늘이 아니라 `INVALID_ARGUMENT` 다. `search schools --establishment ''` 도 에러다
+- 다방 `search locations` 의 목록 칸이 `null` 이면 그 종류의 `items`·`total`·`has_more` 가 `null` 이고 `[실패]` 가 붙는다 (전에는 빈 목록). 이름이 없는 후보와 동 코드·단지·분양 번호가 없거나 빈 글자인 후보는 빼고 `[제외]` 로 알린다 (이름을 받는 다른 명령도 이름 없는 후보를 빼, 전에는 `PARSE_ERROR` 였다)
+- 다방 `station-prices` 가 역 목록 칸이 `null` 이거나 빈 항목·번호 없는 역 때문에 역을 못 찾았을 수 있으면 `NOT_FOUND` 가 아니라 `UPSTREAM_ERROR` 다 (번호가 있는 다른 역은 이름이 비어도 찾는 역이 아니라 상관없고 `[제외]` 안내도 없다)
+- 다방 위치 찾기: 공백·괄호뿐인 검색어(`' '`·`'()'`)는 요청 전에 `INVALID_ARGUMENT` 다. 동 경계가 비면 `INTERNAL_ERROR` 대신 `UPSTREAM_ERROR` 다
 
 ### 변경
 
@@ -66,6 +74,11 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 `listing` 은 응답에 매물 ID 가 없으면 요청한 ID 로 채워 낸다
 - 당근 `school` 의 도움말의 요청 수가 '보통 2~3회, 학교 코드면 1회' 로 고쳐졌다. `preschools` 의 근처 시설 정보 없음 안내가, 학군 정보는 있는데 시설 목록만 없으면 `[참고]` 에서 `[실패]`(업데이트 안내 포함)로 바뀌고(학군 정보가 없는 단지는 전처럼 `[참고]`), `preschool` 의 `operating_hours`·`establishment_type`·`authority` 의 빈 글자·`-` 는 `null` 이다. `region-reviews` 의 동으로 좁히라는 안내가 '… 명령으로 보세요' 꼴이다. `region-popular-listings` 는 매물 ID 가 없는 카드를 뺀다(순위·`total` 은 `null`)
 - 당근 `complex` 의 학군 카드에서 '5곳 이하면 자동 배정 40분 안 학교' 갈래를 지웠다 (웹은 중·고등학교의 배정 방식을 비워 늘 거짓이었다)
+- 다방이 값을 비워 줄 때 `PARSE_ERROR` 로 끝나던 곳이 결과를 낸다. 목록 칸이 `null` 이면 빈 목록이 아니라 못 받은 것이라 첫 쪽이면 `items`·`total`·`has_more` 가 `null` 이고 `[실패]`, 뒤 쪽이면 받은 곳까지 내고 `[일부]` 를 붙인다 (`search listings`·`search complexes`·`search sales`·`search schools`·`region-hot-places`·`region-ranking`·`region-popular-listings`·`real-price`). 순위 `rank`·이름·금액 같은 보이기만 하는 칸은 그 칸만 `null` 이고 `[참고]` 로, 학교 코드·분양 번호·단지 번호·역 번호처럼 줄을 가르는 칸이 비면 그 줄을 빼고 `[제외]` 로 알린다. `region-info` 매물·거래·시세의 유형 목록이 빈 목록이어도 `by_type`·`count` 가 `null` 이고 `[실패]` 이며(다방에 그 동의 정보가 없어 목록을 `null` 로 주면 `null` 에 `[참고]`, 전에는 `by_type: []`), 거래별 구성이 비면 `[실패]`, 빈 항목·이름 없는 항목은 빼고 `[제외]` 로 알린다
+- 다방 `nearby` 의 `--with` 덤 조회가 실패하면 그 칸(`pet_places`·`car_share`)만 `null` 이고 `[실패]` 가 붙는다 (거절·형식 오류면 업데이트 문구 포함). 둘레 시설·교통의 안쪽 목록이 `null` 이면 `stations`·`bus_route_count`·`nearest`·`schools` 만 `null` 이고 `[실패]` 다. 이름 없는 역과 종류 없는 시설 묶음은 빼고 `[제외]` 로 알린다. 카셰어링 `service` 와 `station-prices` 의 `property_type`·`room_type` 은 비면 `null` 이다
+- 다방 위치 찾기: 후보는 10곳까지 보이고 동은 시·도부터 전체 주소이며, 찾지 못함 `hint` 가 그 명령이 받는 종류만 권한다. 사용법 오류 `hint` 가 유형마다 받는 조건만 권한다
+- 다방 `search complexes` 의 동 검색 `[일부]` 안내가 '지역을 좁히세요' 없이 `--limit` 만 권한다. `complex` 의 요약·대출·학교급·학군·어린이집·유치원·평형 덤 조회 `[실패]` 에 업데이트 문구가 붙는다. 번호 없는 단지는 빼고 `[제외]`, 이름이 비면 `[참고]` 로 알린다
+- 다방 `sale` 의 `step`·`schedules`·`pyeongs` 가 `null` 일 수 있고(`[실패]`), `sale-schedule` 은 하루 표를 못 받으면 그 날 `sale` 을 `null` 로 두고 `[실패]` 를 붙인다. 일정이 없는 날(`schedule_count: 0`)은 0건으로 세고, 일정 수가 0 이 아닌데 종류 묶음이 `null` 이면 `total` 이 `null` 이고 `[실패]` 다. `sale-schedule` 의 읽지 못한 날짜 `[참고]` 는 출력에 나온 날만 알린다
 
 ### 수정
 
@@ -88,6 +101,13 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근이 단지·매물 하나의 ID 를 `null` 이나 빈 글자로 줘도 목록 전체가 `PARSE_ERROR` 나 '이 N건이 전부' 안내로 끝나지 않는다 (그 항목만 빼고 `[제외]` 로 알린다). 같은 커서를 되풀이하거나 `hasNextPage` 만 `null` 인 쪽은 세기 전에 멈추고, 참조가 없거나 `null` 인 relay 항목도 빈 항목으로 센다. 단지 유형이 `null` 이면 '단지 유형 모름' 으로(그 매물은 단지 건물로 보지 않는 기타 유형일 수도 있다고 덧붙인다), 표에 없는 단지 유형 코드는 그 코드로 안내한다 (전에는 둘 다 알리지 않았다. 기타 유형 `ETC` 는 전처럼 알리지 않는다)
 - 당근 매물 카드의 시·도 채우기가 같은 이름 구가 여러 시·도에 있는 구(`중구` 등)에서 지역 검색에 빈 항목이나 위치 없는 지역이 섞이면 다른 시·도의 같은 이름 동을 놓치고 남은 시·도로 채우던 문제 (대구 중구 태평로2가 매물이 서울특별시로 나올 수 있었다. 이제 동 이름으로 다시 찾고, 그래도 정하지 못하면 시·도를 채우지 않는다)
 - 당근 `--station` 이 역 검색에 이름이 다른 역(예: '강남' 검색의 '강남구청')이 역 ID 없이 섞이면 거짓 `[모호] … 이름이 같은 역이 더 있을 수 있습니다` 를 붙이거나, 이름이 같은 역이 없을 때 `REGION_NOT_FOUND` 의 `hint` 가 그 역이 빠졌을 수 있다고 하던 문제. 이름이 같은데 역 ID 가 없는 다른 역은 `[모호]` 의 다른 곳 목록에 `(역 ID 없음)` 을 붙여 알린다
+- 다방 `complex` 학교의 `students_per_class` 소수('23.6명')가 버려지던 것을 그대로 낸다 (정수 글자는 정수)
+- 다방 `region-ranking` 이 첫 쪽이 짧게 올 때 다음 쪽 순위를 건너뛰던 것을 고치고, 건너뛴 곳은 `[일부]` 로 알린다. 순위 `rank` 가 비면(`region-ranking`·`trade-ranking`·`trending-complexes`) `PARSE_ERROR` 대신 `null` 이고 `[참고]` 다
+- 다방 `real-price`·`price-trend`·`nearby-complexes` 의 `--pyeong-id` 를 주지 않을 때 대표 평형이 있으면 평형 목록이 없어도 그 평형을 쓴다. 반경 검색에서 좌표 없는 매물은 `PARSE_ERROR` 대신 빼고 `[제외]` 로 알린다
+- 다방 `region-info` 가 주제 하나의 요청이 실패하면(서버 오류·요청 제한) 받은 주제까지 버리고 에러로 끝나던 것을, 실패한 주제 칸만 `null` 로 두고 `[실패]` 로 알린다 (고른 주제를 하나도 받지 못하면 그대로 에러)
+- 다방 `listing` 이 옵션·보안 시설 이름이 빈 항목에 `PARSE_ERROR` 로 실패하던 것을 그 항목만 빼고 `[제외]` 로 알린다. `search listings --details` 는 상세의 건축물 용도를 알 수 없어 `residence_type` 이 `null` 인 매물 수를 `[제외]` 로 알린다
+- 다방이 전체 수를 주지 않을 때 `search listings`(`--complex` 포함)·`search complexes` 의 `total` 이 쪽끼리 겹쳐 온 줄(단지 검색은 번호 없는 줄도)까지 세어 실제보다 크던 것을 `null` 로 두고(`--next` 로 끝까지 이어 받은 마지막 결과도 앞 호출들 안에서 빈 항목·겹친 줄이 있었으면 `null`. 호출 사이(`--next`)에 겹친 줄은 웹처럼 남겨 받은 줄 수에 든다), `region-ranking` 은 짧은 쪽 때문에 건너뛴 순위가 있으면 받은 수를 `total` 로 내지 않는다
+- 다방 `region-ranking --unit 단지` 에 동 이름을 줘 찾지 못할 때 장소 후보가 빠졌을 수 있다는 안내(빈 항목·50곳 한도)가 `hint` 에서 사라지던 문제
 
 ## 0.13.0 — 2026-12-07
 

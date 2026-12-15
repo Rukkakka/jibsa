@@ -8,6 +8,7 @@ from pydantic import (
 
 from jibsa.core.schema import (
     ResponseModel,
+    add_null_item_tally,
     validate_dropping_nulls,
 )
 
@@ -56,13 +57,13 @@ class DabangLocationModel(DabangBaseResponseModel):
     """좌표 (`{"lat": …, "lng": …}`)."""
 
     lat: Annotated[
-        float,
-        Field(description='위도')
-    ]
+        float | None,
+        Field(description='위도. 다방이 주지 않으면 null')
+    ] = None
     lng: Annotated[
-        float,
-        Field(description='경도')
-    ]
+        float | None,
+        Field(description='경도. 다방이 주지 않으면 null')
+    ] = None
 
 
 class DabangRoomItemModel(DabangBaseResponseModel):
@@ -143,15 +144,15 @@ class DabangPremiumGroupModel(DabangBaseResponseModel):
 
 
 class DabangRoomListResultModel(DabangBaseResponseModel):
-    """매물 목록 `result`. 한 쪽은 24건까지이고 `total`·`hasMore` 는 일반 목록(`roomList`) 기준이다 (역삼동 원룸 423건 =
+    """매물 목록 `result`. 목록(`roomList`)이 null 이면 그 쪽을 못 받은 것이다 (2026-12-14 결정). 한 쪽은 24건까지이고 `total`·`hasMore` 는 일반 목록(`roomList`) 기준이다 (역삼동 원룸 423건 =
     17쪽×24 + 15 로 18쪽이 `hasMore: false`, 19쪽은 빈 목록, 2026-10-25 실측). 다음 쪽이 있어도 23건만 올 때가 있어
     (2026-11-13 웹 캡처: 아파트 강남역 1쪽) 받은 수로 마지막 쪽을 가리지 않는다. 광고(`premiumList`)는 따로 온다.
     """
 
     room_list: Annotated[
-        list[DabangRoomItemModel],
-        Field(description='매물', alias='roomList')
-    ] = []
+        list[DabangRoomItemModel] | None,
+        Field(description='매물. null 이면 못 받은 것 (0건이면 다방은 빈 목록을 준다)', alias='roomList')
+    ] = None
     premium_list: Annotated[
         list[DabangPremiumGroupModel],
         Field(description='광고 중개사별 매물', alias='premiumList')
@@ -285,10 +286,22 @@ class DabangComplexInfoModel(DabangBaseResponseModel):
     hash_tags: Annotated[
         list[str],
         Field(
-            description="단지 꼬리표 ('입주 48년차', '대치역 도보 7분', '초품아'). 웹은 `hashTags?.length` 로 없으면 꼬리표 칸을 그리지 않는다. null 도 빈 목록으로 받는다",
+            description="단지 꼬리표 ('입주 48년차', '대치역 도보 7분', '초품아'). 웹은 `hashTags?.length` 로 없으면 꼬리표 칸을 그리지 않는다. null 도 빈 목록으로 받고 목록 안의 null 원소는 뺀다",
             alias='hashTags',
         )
     ] = []
+
+    @field_validator('hash_tags', mode='before')
+    @classmethod
+    def drop_null_tags(cls, value: Any) -> Any:
+        """목록 안의 null 원소는 빼고 그 수를 명령 전체 합에 더한다 (원소 하나 때문에 단지 상세 전체가 PARSE_ERROR 로 끝나지 않게.
+        공통 `drop_null_items` 는 글자 목록을 보지 않는다)."""
+        if not isinstance(value, list):
+            return value
+        kept = [tag for tag in value if tag is not None]
+        if len(kept) < len(value):
+            add_null_item_tally(len(value) - len(kept))
+        return kept
 
     @field_validator('recent_deal_count', mode='before')
     @classmethod

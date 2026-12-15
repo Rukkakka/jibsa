@@ -23,7 +23,7 @@ class DabangHotPlaceModel(DabangBaseResponseModel):
         Field(description="주소 (없으면 웹은 '주소 정보를 확인하고 있어요.')")
     ] = None
     label_list: Annotated[
-        list[str] | None,
+        list[str | None] | None,
         Field(description="꼬리표 ('한식(일반한식)', '솥밥'). null 이면 꼬리표 없음으로 읽는다", alias='labelList')
     ] = None
     type: Annotated[
@@ -41,7 +41,7 @@ class DabangHotPlacesResultModel(DabangBaseResponseModel):
     ] = None
     list_: Annotated[
         list[DabangHotPlaceModel] | None,
-        Field(description='식당. null 이면 빈 쪽으로 읽는다', alias='list')
+        Field(description='식당. null 이면 못 받은 것 (0건이면 다방은 빈 목록을 준다)', alias='list')
     ] = None
     total: Annotated[
         int | None,

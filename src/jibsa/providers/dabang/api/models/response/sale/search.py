@@ -27,9 +27,9 @@ class DabangSaleItemModel(DabangBaseResponseModel):
     """
 
     id: Annotated[
-        str,
-        Field(description='분양 ID')
-    ]
+        str | None,
+        Field(description='분양 ID. 다방이 주지 않은 줄은 서비스가 빼고 [제외] 로 알린다')
+    ] = None
     state_name: Annotated[
         str | None,
         Field(description='분양 상태', alias='stateName')
@@ -43,9 +43,9 @@ class DabangSaleItemModel(DabangBaseResponseModel):
         Field(description="공급 유형 ('공공분양')", alias='supplyTypeName')
     ] = None
     building_name: Annotated[
-        str,
-        Field(description='단지 이름', alias='buildingName')
-    ]
+        str | None,
+        Field(description='단지 이름. 보여 주기만 하는 칸이라 null 이면 name 을 null 로 낸다', alias='buildingName')
+    ] = None
     address: Annotated[
         str | None,
         Field(description='동까지의 주소')
@@ -72,9 +72,9 @@ class DabangSaleListResultModel(DabangBaseResponseModel):
     """분양 지도 목록 `result`. `recommendList` 는 범위와 상관없는 추천 칸이라 쓰지 않는다 (서울 범위에 부산 단지, 2026-10-25)."""
 
     sale_list: Annotated[
-        list[DabangSaleItemModel],
-        Field(description='분양 단지', alias='saleList')
-    ] = []
+        list[DabangSaleItemModel] | None,
+        Field(description='분양 단지. null 이면 그 쪽을 받지 못한 것 (0곳이면 다방은 빈 목록을 준다)', alias='saleList')
+    ] = None
     recommend_list: Annotated[
         list[DabangSaleItemModel],
         Field(description='추천 칸', alias='recommendList')
@@ -94,20 +94,20 @@ class DabangSaleListCategoryBboxV5ResponseModel(DabangV5ResponseModel[DabangSale
 
 
 class DabangSaleInLotsItemModel(DabangSaleInLotsRowModel):
-    """분양 지역 목록(`list/search3`)의 단지 하나. 결과 줄이라 분양 ID 와 단지 이름이 꼭 있어야 한다.
+    """분양 지역 목록(`list/search3`)의 단지 하나. 줄을 가리키는 분양 ID 가 비었으면(null·빈 글자) 서비스가 그 줄을 빼고, 보여 주기만 하는 단지 이름은 null 로 낸다.
 
     Args:
         title: 웹 목록의 일정 줄 ('26.11.16 특별공급', '28.08월 입주예정일', '분양일정 준비중').
     """
 
     id: Annotated[
-        str,
-        Field(description='분양 ID')
-    ]
+        str | None,
+        Field(description='분양 ID. 다방이 주지 않은 줄은 서비스가 빼고 [제외] 로 알린다')
+    ] = None
     building_name: Annotated[
-        str,
-        Field(description='단지 이름')
-    ]
+        str | None,
+        Field(description='단지 이름. null 이면 name 을 null 로 낸다')
+    ] = None
     title: Annotated[
         str | None,
         Field(description='일정 줄')
@@ -123,11 +123,11 @@ class DabangSaleInLotsListSearch3V3ResponseModel(DabangBaseResponseModel):
 
     sale_in_lotses: Annotated[
         list[DabangSaleInLotsItemModel] | None,
-        Field(description='분양 단지. null 이면 이 쪽은 빈 쪽', alias='saleInLotses')
+        Field(description='분양 단지. null 이면 그 쪽을 받지 못한 것 (0곳이면 다방은 빈 목록을 준다, 2026-11-29 실측·2026-12-14 사용자 결정)', alias='saleInLotses')
     ] = None
     features: Annotated[
-        list[dict[str, Any]] | None,
-        Field(description='추천 칸 (웹 지역 목록에 없다). 개수만 세어 줄 내용은 검사하지 않는다. null 이면 추천 칸 없음')
+        list[dict[str, Any] | None] | None,
+        Field(description='추천 칸 (웹 지역 목록에 없다). 개수만 세어 줄 내용은 검사하지 않는다. null 이면 추천 칸 없음. null 원소는 세지 않고 [제외] 로 알린다')
     ] = None
     total: Annotated[
         int | None,

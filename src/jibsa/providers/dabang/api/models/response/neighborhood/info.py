@@ -38,9 +38,9 @@ class DabangCompositionModel(DabangBaseResponseModel):
     """요약 칸의 거래 유형별 수 (매매·전세·월세)."""
 
     name: Annotated[
-        str,
+        str | None,
         Field(description='거래 유형')
-    ]
+    ] = None
     value: Annotated[
         float | None,
         Field(description='수')
@@ -55,9 +55,9 @@ class DabangDistributionModel(DabangBaseResponseModel):
     """
 
     name: Annotated[
-        str,
+        str | None,
         Field(description="매물 유형 또는 시설·설립 구분 ('편의점', '공공')")
-    ]
+    ] = None
     value: Annotated[
         float | None,
         Field(description='수')
@@ -128,13 +128,13 @@ class DabangRegionInfoSummaryResultModel(DabangBaseResponseModel):
         Field(description="종류의 합계 글자 (학군·편의·교통·안전, '3,276')", alias='formattedTotalCount')
     ] = None
     gender_distribution_list: Annotated[
-        list[DabangPopulationGroupModel],
-        Field(description='성별', alias='genderDistributionList')
-    ] = []
+        list[DabangPopulationGroupModel] | None,
+        Field(description='성별. null 이면 모름', alias='genderDistributionList')
+    ] = None
     age_distribution_list: Annotated[
-        list[DabangPopulationGroupModel],
-        Field(description='연령대', alias='ageDistributionList')
-    ] = []
+        list[DabangPopulationGroupModel] | None,
+        Field(description='연령대. null 이면 모름', alias='ageDistributionList')
+    ] = None
     ranking_group: Annotated[
         DabangRankingGroupModel | None,
         Field(description="순위 (평균가는 웹 표시대로 '아파트/매매 기준')", alias='rankingGroup')
@@ -212,13 +212,13 @@ class DabangRegionInfoCountResultModel(DabangBaseResponseModel):
     """동네정보 수 `result`. 편의·교통·안전은 `facilityCountList`, 학군은 `schoolCountList`·`academyCount` 다."""
 
     facility_count_list: Annotated[
-        list[DabangCountGroupModel],
-        Field(description='시설 묶음', alias='facilityCountList')
-    ] = []
+        list[DabangCountGroupModel] | None,
+        Field(description='시설 묶음. null 이면 모름', alias='facilityCountList')
+    ] = None
     school_count_list: Annotated[
-        list[DabangCountGroupModel],
-        Field(description='학교 종류', alias='schoolCountList')
-    ] = []
+        list[DabangCountGroupModel] | None,
+        Field(description='학교 종류. null 이면 모름', alias='schoolCountList')
+    ] = None
     academy_count: Annotated[
         DabangAcademyCountModel | None,
         Field(description='학원', alias='academyCount')

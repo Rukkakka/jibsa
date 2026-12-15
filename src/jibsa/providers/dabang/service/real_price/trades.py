@@ -30,7 +30,7 @@ from jibsa.providers.dabang.service.common.constants import (
     LISTING_URL,
     UPSTREAM_MISSING_HINT,
 )
-from jibsa.providers.dabang.service.common.paging import more_after
+from jibsa.providers.dabang.service.common.paging import more_after, unknown_more_note
 from jibsa.providers.dabang.service.common.text import contract_date
 from jibsa.providers.dabang.service.real_price.common import (
     fetch_complex_space,
@@ -61,7 +61,7 @@ class _Page(NamedTuple):
 
     histories: list[DabangRealPriceHistoryModel]
     total: int | None
-    has_more: bool
+    has_more: bool | None
     # 다방이 줄 목록에 섞어 줘서 뺀 빈 항목 수
     dropped: int = 0
 
@@ -69,7 +69,7 @@ class _Page(NamedTuple):
 class _Collected(NamedTuple):
     prices: list[DabangRealPrice]
     total: int | None
-    has_more: bool
+    has_more: bool | None
     unknown: int
     dropped: int
     # 쪽 상한까지 받고 서버가 더 있다는데 limit 을 못 채운 채 멈췄다 (limit 을 늘려도 같은 자리에서 멈춘다)
@@ -98,6 +98,8 @@ def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
 
     `--period 1년` 은 가장 짧은 기간이라 기간을 좁히라고 하지 않는다 (2026-11-28 리뷰: 따를 수 없는 안내였다).
     """
+    if collected.has_more is None:
+        return [unknown_more_note()]
     if not collected.has_more:
         return []
     if collected.cut_short:
@@ -121,6 +123,16 @@ def _more_note(collected: _Collected, limit: int, years: int) -> list[str]:
     if collected.total is None:
         return [note('일부', f'최근 계약 순으로 {returned}건까지 받았고 더 있습니다. {hint}')]
     return [note('일부', f'실거래 {collected.total}건 중 최근 계약 순으로 {returned}건입니다. {hint}')]
+
+
+def _total(collected: _Collected) -> int | None:
+    """결과의 total. 다방이 total 을 주면 그 값이다. 주지 않았어도(null) 끝까지 받았으면(더 없음, 쪽 상한·멈춤·첫 쪽 실패 아님,
+    빈 항목 없음) 받은 줄 수다 (거래 유형을 읽지 못해 뺀 줄도 다방이 준 줄이라 센다. 체크리스트 contract-22)."""
+    if collected.total is not None:
+        return collected.total
+    if collected.first_failed or collected.dropped or collected.has_more is not False:
+        return None
+    return len(collected.prices) + collected.unknown
 
 
 def _first_failed_note(collected: _Collected) -> list[str]:
@@ -175,7 +187,7 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
     """
     prices: list[DabangRealPrice] = []
     total: int | None = None
-    has_more = False
+    has_more: bool | None = False
     received = unknown = dropped = 0
     page_size = _page_size(limit)
     capped = cut_short = first_failed = False
@@ -184,7 +196,7 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
         if fetched is None:
             # 첫 쪽이면 아무것도 못 받은 것이고, 아니면 앞 쪽이 더 있다고 한 채 끊긴 것이다 (`has_more` 가 앞 쪽 값으로 남는다)
             first_failed = page == 1
-            cut_short = has_more
+            cut_short = has_more is True
             break
         total = fetched.total if total is None else total
         dropped += fetched.dropped
@@ -196,7 +208,8 @@ def _collect(fetch: Callable[[int, int], _Page | None], limit: int, *, area_kind
         # 빈 항목만 온 쪽은 빈 쪽이 아니다 (빈 항목은 뺀 칸이라 limit 으로 세지 않아 다음 쪽 번호는 어긋나지 않는다)
         slots = len(fetched.histories) + fetched.dropped
         has_more = more_after(fetched.has_more, slots, cut=len(fetched.histories) - len(page_rows))
-        if not fetched.has_more or not slots or received >= limit:
+        # 다방이 hasMore 를 주지 않으면 None 이고 거기서 멈춘다
+        if has_more is not True or received >= limit:
             break
     else:
         # break 없이 쪽 상한까지 왔다: 마지막 쪽에서도 서버가 더 있다고 했고 limit 도 못 채웠다
@@ -233,7 +246,7 @@ def get_real_prices(
             complex_id,
             space_seq,
         )
-        return _Page(result.list_, result.total, bool(result.has_more), result.null_items('list_')) if result else None
+        return _Page(result.list_, result.total, result.has_more, result.null_items('list_')) if result is not None and result.list_ is not None else None
 
     collected = _collect(fetch, limit)
     if collected.dropped:
@@ -245,7 +258,7 @@ def get_real_prices(
         trade_tab=trade,
         start_month=_month(from_month),
         end_month=_month(to_month),
-        total=collected.total,
+        total=_total(collected),
         total_approximate=False,
         limit=limit,
         has_more=None if collected.first_failed else collected.has_more,
@@ -275,9 +288,11 @@ def _listing_scope(scope: DabangRealPriceHouseScopeModel, building_view_type: st
     if scope.history_base_type == 'DONG':
         target = f'같은 동의 같은 건물 유형({place})' if place else '같은 동의 같은 건물 유형'
         return place or None, [note('범위', f'이 매물 건물이 아니라 {target} 실거래입니다 (다방 매물 화면과 같은 범위). {area}')]
-    return None, [note(
-        '참고', f'다방이 거래를 모은 범위(historyBaseType: {scope.history_base_type})를 알아보지 못했습니다. {area}. {UPDATE_MAYBE_NEEDED}',
-    )]
+    if scope.history_base_type is None:
+        text = f'다방이 거래를 모은 범위(historyBaseType)를 주지 않았습니다. {area}. {UPDATE_MAYBE_NEEDED}'
+    else:
+        text = f'다방이 거래를 모은 범위(historyBaseType: {scope.history_base_type})를 알아보지 못했습니다. {area}. {UPDATE_MAYBE_NEEDED}'
+    return None, [note('참고', text)]
 
 
 def _init_trade(init: DabangRealPriceHouseInitResultModel) -> RealPriceTrade | None:
@@ -340,9 +355,10 @@ def get_listing_real_prices(
             raise _listing_not_found(listing_id)
         init_trade = _init_trade(init)
         if init_trade is None:
+            shown = '' if init.search_type is None else f' (searchType: {init.search_type})'
             raise JibsaError(
                 code='UPSTREAM_ERROR',
-                message=f'다방이 이 매물의 실거래 거래 유형을 알려 주지 않았습니다 (searchType: {init.search_type})',
+                message=f'다방이 이 매물의 실거래 거래 유형을 알려 주지 않았습니다{shown}',
                 hint=f'--trade 매매 또는 --trade 전월세 를 주세요. {UPDATE_MAYBE_NEEDED}',
             )
         trade = init_trade
@@ -387,7 +403,7 @@ def get_listing_real_prices(
 
     def fetch(page: int, page_size: int) -> _Page | None:
         result = first if page == 1 else history(page, page_size)
-        return None if result is None else _Page(result.histories, result.total, bool(result.has_more), result.null_items('histories'))
+        return None if result is None or result.histories is None else _Page(result.histories, result.total, result.has_more, result.null_items('histories'))
 
     collected = _collect(fetch, limit, area_kind=area_kind)
     basis, scope_notes = _listing_scope(scope, building)
@@ -401,7 +417,7 @@ def get_listing_real_prices(
         start_month=_month(from_month),
         end_month=_month(to_month),
         basis=basis,
-        total=collected.total,
+        total=_total(collected),
         total_approximate=False,
         limit=limit,
         has_more=None if collected.first_failed else collected.has_more,

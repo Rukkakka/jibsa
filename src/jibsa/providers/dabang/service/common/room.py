@@ -84,16 +84,18 @@ def parse_room_desc(desc: str | None) -> tuple[str | None, float | None, float |
     return floor, area, manage
 
 
-def property_label(room_type_name: str | None, kind: ListingKind) -> tuple[str, bool]:
+def property_label(room_type_name: str | None, kind: ListingKind) -> tuple[str | None, bool]:
     """목록 매물 종류 표시를 (매물 유형, 단기임대 표시) 로 나눈다 ('오피스텔 • 단기' → ('오피스텔', True)).
 
     주택·빌라 목록은 방 개수('원룸', '투룸')로 표시해 건물 종류를 알 수 없어 '빌라' 로 둔다.
+    원룸·투룸 목록에서 표시가 없으면 매물 유형은 None (모름).
     """
     base, _, mark = (room_type_name or '').partition('•')
     short = SHORT_LEASE_MARK in mark
     if kind == 'villa':
         return '빌라', short
-    return base.strip() or KIND_LABELS[kind], short
+    # 원룸·투룸 목록은 오피스텔·아파트가 섞여 와서 표시가 없으면 유형을 모른다(null). 오피스텔·아파트 목록은 목록 유형이 곧 유형이다
+    return base.strip() or (None if kind == 'room' else KIND_LABELS[kind]), short
 
 
 def room_type_of(room_type_name: str | None) -> str | None:
@@ -129,10 +131,12 @@ def room_item_to_listing(
     # 아파트 칸의 면적은 전용이 아니라 공급면적이다. 아파트 목록·단지 매물·인기 매물과 원룸·투룸 목록에 섞인 아파트 모두
     # 같다 (2026-10-26 실측: 세연파크뷰 목록 94.53㎡ = 상세 공급, 전용 83.58㎡ / 원룸·투룸 목록의 대치더블유타워(도시형)
     # 47.27㎡ = 공급, 전용 33.78㎡). 오피스텔·빌라·원룸은 전용과 같다 (역삼SK허브블루 35.34㎡ = 19A 전용)
-    apartment = kind == 'apt' or property_type.startswith(APARTMENT_TYPE)
+    apartment = kind == 'apt' or (property_type is not None and property_type.startswith(APARTMENT_TYPE))
+    # 유형을 모르면(원룸·투룸 목록의 표시 없음) 목록 면적이 전용인지 공급인지 몰라 두 칸 모두 모름(null)이다
+    exclusive_area = None if apartment or property_type is None else area
     location = item.random_location
     distance = None
-    if center is not None and location is not None:
+    if center is not None and location is not None and location.lat is not None and location.lng is not None:
         distance = round(haversine_km(center[0], center[1], location.lat, location.lng), 2)
     address = (addresses or {}).get(item.gid or 0) or item.dong_name
     return DabangListing(
@@ -144,9 +148,10 @@ def room_item_to_listing(
         room_type=room_type_of(item.room_type_name),
         title=item.room_title,
         manage_cost_manwon=manage,
-        area_m2=None if apartment else area,
-        area_pyeong=None if apartment else m2_to_pyeong(area),
+        area_m2=exclusive_area,
+        area_pyeong=m2_to_pyeong(exclusive_area),
         supply_area_m2=area if apartment else None,
+        supply_area_applies=apartment or property_type is None,
         floor=floor,
         address=address,
         lat=location.lat if location else None,

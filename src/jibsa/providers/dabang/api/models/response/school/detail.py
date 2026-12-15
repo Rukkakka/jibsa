@@ -18,9 +18,9 @@ class DabangEducationV3ResponseModel(DabangBaseResponseModel):
     """
 
     name: Annotated[
-        str,
+        str | None,
         Field(description='학교 이름')
-    ]
+    ] = None
     base_date: Annotated[
         str | None,
         Field(description="공시 기준 ('2026년 상반기 기준')")
@@ -185,9 +185,9 @@ class DabangNurseryEducationV3ResponseModel(DabangBaseResponseModel):
     """
 
     name: Annotated[
-        str,
+        str | None,
         Field(description='어린이집 이름')
-    ]
+    ] = None
     base_date: Annotated[
         str | None,
         Field(description="공시 기준 ('2026년 상반기 기준')")
@@ -209,7 +209,7 @@ class DabangNurseryEducationV3ResponseModel(DabangBaseResponseModel):
         Field(description='주소')
     ] = None
     provide_service: Annotated[
-        list[str] | None,
+        list[str | None] | None,
         Field(description="제공 서비스 ('야간연장형', '일반')")
     ] = None
     total_class: Annotated[
@@ -329,9 +329,9 @@ class DabangKinderEducationV3ResponseModel(DabangBaseResponseModel):
     """
 
     name: Annotated[
-        str,
+        str | None,
         Field(description='유치원 이름')
-    ]
+    ] = None
     base_date: Annotated[
         str | None,
         Field(description="공시 기준 ('2026년 상반기 기준')")
@@ -357,7 +357,7 @@ class DabangKinderEducationV3ResponseModel(DabangBaseResponseModel):
         Field(description='홈페이지')
     ] = None
     provide_service: Annotated[
-        list[str] | None,
+        list[str | None] | None,
         Field(description="제공 서비스 ('방과후 과정', ' 특수학급' 처럼 앞에 빈칸이 붙기도 한다)")
     ] = None
     total_current: Annotated[

@@ -19,6 +19,7 @@ from jibsa.providers.dabang.service.ranking.constants import (
     FLUCTUATION_LABELS,
     WATCH_PERIOD_BY_LABEL,
     WATCH_RANKING_MAX_LIMIT,
+    unknown_rank_note,
 )
 from jibsa.providers.dabang.service.ranking.models.trending import (
     DabangWatchRanking,
@@ -56,6 +57,8 @@ def get_watch_rankings(
         if has_more:
             shown = f'다방 순위에서 앞 {limit}곳입니다.' if dropped else f'다방 순위 {received}곳 중 앞 {limit}곳입니다.'
             notes.append(note('일부', f'{shown} {more_hint(limit, WATCH_RANKING_MAX_LIMIT, None)}'))
+    if rank_note := unknown_rank_note(sum(row.rank is None for row in rows)):
+        notes.append(rank_note)
     return DabangWatchRankings(
         unit=unit,
         complex_type=complex_type,

@@ -57,7 +57,11 @@ def sales_command(
     lng: LngOption = None,
     radius: Annotated[
         float | None,
-        radius_option(f'역·대학·좌표 둘레 반경 (km, 기본 {DEFAULT_RADIUS_KM:g}). 반경을 덮는 사각형으로 찾는다'),
+        radius_option(
+            f'반경 (km). 주면 이름의 중심에서 반경을 덮는 사각형으로 받는다 (분양 칸에 좌표가 없어 사각형 모서리의 반경 밖 단지도 '
+            f'빼지 않는다). 없으면 동은 그 동 경계를 덮는 사각형에서 주소가 그 동인 단지만, 역·대학·좌표는 {DEFAULT_RADIUS_KM:g}km 사각형. '
+            '전국·시·도·시·군·구에는 주지 않는다'
+        ),
     ] = None,
     building_type: Annotated[
         list[str] | None,
@@ -99,15 +103,22 @@ def sales_command(
             raise _scope_radius_error(query)
         # --radius 를 줘도 범위 이름인지 먼저 본다. 보지 않으면 시·군·구를 동·역으로 찾아 '시·군·구 전체를 찾지 못한다' 는
         # 매물 검색용 에러로 끝난다 (2026-10-26 실측: search sales 강남구 --radius 2)
-        scope, searched = find_scope(client, query or '') if not point else (None, None)
+        # 범위로 못 찾은 에러(missed)는 동·역으로도 못 찾았을 때 대신 낸다. 범위 쪽 안내(시·군·구 목록·장소 검색 사정)가 남고
+        # 동·역 찾기가 붙였던 장소 검색 안내는 빠진다
+        scope, searched, missed = find_scope(client, query or '') if not point else (None, None, None)
         if scope is not None and radius is not None:
             raise _scope_radius_error(query)
         if point:
-            result = find(place=DabangPlace(kind='point', name=query or f'{lat},{lng}', lat=lat, lng=lng), radius_km=radius)
+            result = find(place=DabangPlace(kind='point', name=f'{lat},{lng}', lat=lat, lng=lng), radius_km=radius)
         elif scope is not None:
             result = find(scope=scope)
         else:
-            place = resolve_places(client, query or '', searched=searched)
+            try:
+                place = resolve_places(client, query or '', searched=searched)
+            except JibsaError as exc:
+                if missed is not None and exc.code in ('REGION_NOT_SUPPORTED', 'REGION_NOT_FOUND'):
+                    raise missed from None
+                raise
             if radius is None and place.kind == 'dong':
                 result = find(dong=place)
             else:

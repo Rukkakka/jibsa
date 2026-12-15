@@ -33,7 +33,7 @@ from jibsa.providers.dabang.service.common.constants import (
     NURSERY_ESTABLISHMENT_BY_LABEL,
     VILLA_LABEL,
 )
-from jibsa.providers.dabang.service.common.paging import more_after
+from jibsa.providers.dabang.service.common.paging import more_after, unknown_more_note
 from jibsa.providers.dabang.service.common.text import (
     count_of,
     manwon_from_text,
@@ -54,6 +54,7 @@ from jibsa.providers.dabang.service.ranking.constants import (
     TAB_BY_TOPIC,
     VALUE_FIELDS_BY_KIND,
     ValueKind,
+    unknown_rank_note,
 )
 from jibsa.providers.dabang.service.ranking.models.region import (
     DabangRegionRanking,
@@ -181,20 +182,20 @@ def _month(text: str | None) -> str | None:
     return f'20{match.group(1)}-{int(match.group(2)):02d}' if match and 1 <= int(match.group(2)) <= 12 else None
 
 
-def _price_month(text: str | None, field: str, unreadable: dict[str, list[str]]) -> str | None:
+def _price_month(text: str | None, field: str, unreadable: set[str]) -> str | None:
     """다방 기준 달 글자('26년 10월')를 'YYYY-MM' 으로. 값이 없으면('-'·빈 글자) 안내 없이 None 이고, 글자가 있는데 읽지 못하면
-    None 으로 내면서 `unreadable[field]` 에 원래 글자를 모으고 공용 모음(`add_unread_date`)에 넣어 `emit` 이 칸별로 한 줄 알린다.
+    None 으로 내면서 `unreadable` 에 그 칸 이름을 넣고 공용 모음(`add_unread_date`)에 넣어 `emit` 이 칸별로 한 줄 알린다.
     """
     if text is None or text.strip() in ('', '-'):
         return None
     month = _month(text)
     if month is None:
-        unreadable.setdefault(field, []).append(text)
+        unreadable.add(field)
         add_unread_date('시세 기준 달' if field == 'price_month' else '앞 최고가 달', text)
     return month
 
 
-def _entry(row: DabangRegionRankingItemModel, kind: ValueKind, unreadable: dict[str, list[str]]) -> DabangRegionRankingEntry:
+def _entry(row: DabangRegionRankingItemModel, kind: ValueKind, unreadable: set[str]) -> DabangRegionRankingEntry:
     text = (
         row.formatted_price or row.formatted_count or row.formatted_percentage or row.formatted_age
         or row.formatted_change_rate or row.formatted_score or row.formatted_volume
@@ -413,25 +414,30 @@ def get_region_ranking(
             )).result
 
     entries: list[DabangRegionRankingEntry] = []
-    # 못 읽은 기준 달 글자 (칸 이름 → 원래 글자들)
-    unreadable: dict[str, list[str]] = {}
+    # 못 읽은 기준 달 칸 이름 (원래 글자는 `add_unread_date` 가 받는다)
+    unreadable: set[str] = set()
     total: int | None = None
     # 쪽마다 받은 기준 달 글자. 처음 읽은 달이 base_month 다
     base_texts: list[str] = []
-    has_more = False
-    # 다방이 순위 목록에 섞어 줘서 뺀 빈 항목 수. 뺀 자리도 서버의 순위 칸이라 limit 을 채웠는지 셀 때 더한다 (빼고 센 수로
-    # 첫 쪽이 찼는지 보면 limit 이 한도보다 작을 때 다음 쪽을 한도 크기로 물어 첫 쪽 뒤 순위를 건너뛴다)
+    has_more: bool | None = False
+    # 다방이 순위 목록에 섞어 줘서 뺀 빈 항목 수. 뺀 자리도 서버의 순위 칸이라 limit 을 채웠는지 셀 때 더한다 (빼고 센 수로 보면
+    # 꽉 찬 쪽을 짧은 쪽으로 보고 쪽을 한 번 더 묻는다)
     dropped = 0
     page = 1
     # 첫 쪽을 못 받았다 (순위가 0곳이면 다방은 result 를 null 로 주지 않고 빈 list 를 준다. 2026-11-29 실측)
     failed = False
     # 앞 쪽이 hasMore 인데 다음 쪽을 못 받아 멈췄다
     cut_short = False
+    # 다방이 짧게 줘 건너뛴 순위 칸 수 (짧은 쪽 뒤에 다음 쪽을 물었을 때만 센다)
+    skipped = 0
+    # 다방은 (page - 1) × limit 번째부터 준다. 쪽마다 크기를 바꾸면 앞 쪽과 겹치거나 건너뛰어 쪽 크기를 고정하고 넘치는 건 자른다
+    # (2026-12-14 리뷰: 첫 쪽만 --limit 크기로 묻고 둘째 쪽을 한도 크기로 물어, 첫 쪽이 짧게 오면 51번째 칸부터 받았다)
+    page_size = min(page_limit, limit)
     while len(entries) + dropped < limit:
-        # 쪽 크기를 바꾸면 쪽 번호가 어긋나 둘째 쪽부터는 한도(page_limit)로 받는다. limit 이 한도보다 크면 첫 쪽도 한도다
-        result = fetch(page, min(page_limit, limit - len(entries)) if page == 1 else page_limit)
+        result = fetch(page, page_size)
         ranking = result.ranking if result else None
-        if result is None or ranking is None:
+        # 순위 목록이 null 이어도 못 받은 것이다
+        if result is None or ranking is None or ranking.list_ is None:
             failed = page == 1
             cut_short = not failed
             break
@@ -445,10 +451,16 @@ def get_region_ranking(
         entries += taken
         # 둘째 쪽부터는 한도만큼 받아 limit 에 맞춰 자르므로, 자른 줄이 있으면 서버 hasMore 가 false 여도 더 있다
         # (2026-10-25 실측: 울산 동 84곳을 --limit 70 으로 받으면 둘째 쪽 34곳 중 20곳만 넣는다). 빈 쪽이면 hasMore 가 와도 더 없다
-        has_more = more_after(bool(ranking.has_more), len(rows) + page_dropped, cut=len(rows) - len(taken))
-        if not ranking.has_more or not (ranking.list_ or page_dropped):
+        # 다방이 hasMore 를 주지 않으면 None 이고 거기서 멈춘다
+        has_more = more_after(ranking.has_more, len(rows) + page_dropped, cut=len(rows) - len(taken))
+        if has_more is not True:
             break
+        if len(entries) + dropped < limit and len(rows) + page_dropped < page_size:
+            skipped += page_size - len(rows) - page_dropped
         page += 1
+    # 다방이 total 을 주지 않았어도 끝까지 받았으면(더 없음, 멈춤·실패·빈 항목·건너뛴 순위 없음) 받은 곳 수가 전체다 (체크리스트 contract-22)
+    if total is None and has_more is False and not failed and not cut_short and not dropped and not skipped:
+        total = len(entries)
     base_month = next((month for text in base_texts if (month := _month(text))), None)
     unread_base = [text for text in base_texts if text.strip() not in ('', '-')] if base_month is None else []
     if unread_base:
@@ -459,7 +471,7 @@ def get_region_ranking(
     applicable = frozenset({'rank', 'name', *VALUE_FIELDS_BY_KIND[spec.kind]})
     applicable |= {key for entry in entries for key, value in entry if value is not None}
     # 글자가 있었는데 못 읽어 null 로 낸 칸은 모름이라 키를 지우지 않는다
-    applicable |= set(unreadable)
+    applicable |= unreadable
     for entry in entries:
         entry._applicable = applicable
     shown_kind = kind_label if isinstance(spec, InfoMetricSpec) and spec.kinds else None
@@ -487,8 +499,14 @@ def get_region_ranking(
             if limit >= REGION_RANKING_MAX_LIMIT:
                 more += '. 반대쪽 끝은 --order 를 바꿔 보세요'
         notes.append(note('일부', f'{scope.name} 안 {unit}{among} {label} {order} 앞 {len(entries)}곳입니다. {more}'))
+    elif has_more is None:
+        notes.append(unknown_more_note())
+    if skipped:
+        notes.append(note('일부', f'다방이 순위 쪽을 덜 채워 줘 그 뒤 {skipped}곳을 받지 못했습니다. rank 가 이어지지 않을 수 있습니다'))
     if dropped:
         notes.append(null_items_note('다방 순위', dropped))
+    if rank_note := unknown_rank_note(sum(entry.rank is None for entry in entries)):
+        notes.append(rank_note)
     # 학원수·진학률 순위는 상위 지역을 시·도까지만 준다 (2026-10-25 실측: 전국 외국어 학원 1위 '신사동' area '서울')
     if scope.kind not in ('district', 'dong') and any(entry.area and ' ' not in entry.area for entry in entries):
         notes.append(note('참고', 'area 가 시·도까지만 와서 같은 이름의 동은 어느 시·군·구인지 알 수 없습니다. 범위를 시·군·구로 주면 그 안의 동만 나옵니다'))

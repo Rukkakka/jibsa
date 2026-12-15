@@ -79,9 +79,9 @@ class DabangRealPriceComplexHistoriesResultModel(DabangBaseResponseModel):
     """단지 실거래 `result`."""
 
     list_: Annotated[
-        list[DabangRealPriceHistoryModel],
-        Field(description='최근 계약 순 실거래', alias='list')
-    ] = []
+        list[DabangRealPriceHistoryModel] | None,
+        Field(description='최근 계약 순 실거래. null 이면 못 받은 것 (거래가 없으면 다방은 빈 목록을 준다)', alias='list')
+    ] = None
     total: Annotated[
         int | None,
         Field(description='기간 안 거래 수')
@@ -100,9 +100,9 @@ class DabangRealPriceHousePageModel(DabangBaseResponseModel):
     """매물 실거래 한 쪽."""
 
     histories: Annotated[
-        list[DabangRealPriceHistoryModel],
-        Field(description='최근 계약 순 실거래')
-    ] = []
+        list[DabangRealPriceHistoryModel] | None,
+        Field(description='최근 계약 순 실거래. null 이면 못 받은 것 (거래가 없으면 다방은 빈 목록을 준다)')
+    ] = None
     total: Annotated[
         int | None,
         Field(description='기간 안 거래 수')

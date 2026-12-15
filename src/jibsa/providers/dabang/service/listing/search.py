@@ -12,6 +12,7 @@ from jibsa.core.geo import (
 )
 from jibsa.core.notes import (
     NEXT_HINT,
+    UPDATE_MAYBE_NEEDED,
     limit_notes,
     note,
     null_items_note,
@@ -42,6 +43,7 @@ from jibsa.providers.dabang.service.common.paging import (
     duplicate_note,
     fetch_pages,
     fetch_stop_notes,
+    finished_total,
     room_list_page,
 )
 from jibsa.providers.dabang.service.common.room import (
@@ -93,6 +95,8 @@ def search_listings(
     conditions = conditions or DabangListingConditions()
     resume = resume or DabangListPosition()
     center = (place.lat, place.lng)
+    # 사용자가 준 반경 (아래에서 역·좌표 검색의 기본 반경으로 radius_km 가 바뀌기 전 값)
+    given_radius = radius_km
     notes: list[str] = []
     keep_gids: frozenset[int] | None = None
     distance_center: tuple[float, float] | None = center
@@ -173,7 +177,7 @@ def search_listings(
     pages = fetch_pages(fetch, limit, page=resume.page, skip=resume.skip)
     collected: list[DabangListing] = []
     seen: set[str] = set()
-    unreadable = outside = other_dong = duplicate = 0
+    unreadable = outside = unlocated = other_dong = duplicate = 0
     for item in pages.rows:
         if item.id in seen:
             duplicate += 1
@@ -186,8 +190,10 @@ def search_listings(
         if listing is None:
             unreadable += 1
             continue
-        # 반경 거르기는 거리를 아는 매물만 한다. 다방 목록은 좌표(randomLocation)를 늘 줘서 거리를 모르는 매물이 없다
-        # (2026-10-25 실측: 지도 범위 5곳 452건 모두 있음)
+        if filter_radius is not None and listing.distance_km is None:
+            # 좌표가 없으면 반경 안인지 몰라 빼고 알린다 (반경이 아닌 검색에서는 거리를 구하지 않으므로 빼지 않는다)
+            unlocated += 1
+            continue
         if filter_radius is not None and listing.distance_km is not None and not within_radius(listing.distance_km, filter_radius):
             outside += 1
             continue
@@ -195,12 +201,15 @@ def search_listings(
     has_more = None if pages.failed else pages.has_more
     next_position = DabangListPosition(
         page=pages.page, skip=pages.skip, received=resume.received + len(pages.rows) + pages.dropped_used, bbox=bbox,
+        uncounted=resume.uncounted or pages.dropped_used > 0 or duplicate > 0,
     ) if has_more else None
     # 더 받을 매물이 없으면 '다시 채우지 않음' 이라 하지 않는다. 그 말에 더 있는지 헷갈렸다 (2026-11-11 LLM 사용 시험: 반곡동
     # 아파트 7건 중 다른 동 4건을 빼고 has_more false)
-    refill = '(뺀 만큼 다시 채우지 않음)' if has_more else '(더 받을 매물 없음)'
+    refill = '(더 받을 매물 없음)' if has_more is False else '(뺀 만큼 다시 채우지 않음)'
     if outside:
         notes.append(note('제외', f'반경을 덮는 사각형에서 받은 매물 중 반경 {filter_radius:g}km 밖 {outside}건을 뺐습니다 {refill}'))
+    if unlocated:
+        notes.append(note('제외', f'다방이 좌표를 주지 않아 반경 {filter_radius:g}km 안인지 알 수 없는 매물 {unlocated}건을 뺐습니다 {refill}. {UPDATE_MAYBE_NEEDED}'))
     if other_dong:
         notes.append(note('제외', f'동 경계를 덮는 사각형에서 받은 매물 중 다른 동 {other_dong}건을 뺐습니다 {refill}'))
     notes += unreadable_note(unreadable)
@@ -208,18 +217,24 @@ def search_listings(
     notes += premium_note(premium)
     if pages.dropped:
         notes.append(null_items_note('다방 매물', pages.dropped))
-    if not pages.failed:
+    # hasMore 를 모르면 `fetch_stop_notes` 가 `[참고]` 를 내고 `[일부]` 는 내지 않는다 (서버 total 로 '더 있다' 고 하면
+    # '더 있는지 모른다' 와 어긋난다)
+    # 겹쳐 온 줄이 있으면 받은 줄 수가 매물 수가 아니다 (앞 호출에서 겹치거나 뺀 줄도 `resume.uncounted` 로 이어 받는다)
+    total = finished_total(pages, received_before=resume.received, uncounted=duplicate + resume.uncounted)
+    if not pages.failed and pages.has_more is not None:
+        # 동 검색은 이미 동 하나라 좁힐 지역이 없고, 역·대학·좌표는 반경으로 찾았다 (2026-12-14 리뷰 F12 같은 모양)
+        narrow = '조건' if place.kind == 'dong' and given_radius is None else '조건·반경'
         notes += limit_notes(
-            pages.total, len(collected), limit, max_limit=MAX_LIST_LIMIT, narrow=f"조건·{'반경' if radius_km is not None else '지역'}",
+            total, len(collected), limit, max_limit=MAX_LIST_LIMIT, narrow=narrow,
             order='다방 목록', approximate=approximate, inspected=len(pages.rows), offset=resume.received,
-            resumable=pages.has_more, has_more=pages.has_more,
+            resumable=bool(pages.has_more), has_more=pages.has_more,
         )
     notes += fetch_stop_notes(pages, limit, cap_next=NEXT_HINT, cut_next=NEXT_HINT)
     return DabangSearchResult(
         region=place,
         scope=scope,
         radius_km=radius_km,
-        total=pages.total,
+        total=total,
         total_approximate=approximate,
         limit=limit,
         has_more=has_more,

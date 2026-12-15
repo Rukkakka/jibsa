@@ -44,8 +44,12 @@ class DabangListPosition(BaseModel):
     ] = 0
     received: Annotated[
         int,
-        Field(ge=0, description="앞 결과들까지 받은 칸 수 (다방이 빈 항목으로 줘서 뺀 칸 포함). '[일부] N번째부터' 안내에만 쓴다")
+        Field(ge=0, description="앞 결과들까지 받은 칸 수 (다방이 빈 항목으로 줘서 뺀 칸 포함). '[일부] N번째부터' 안내와 끝까지 받았을 때 total 을 세는 데 쓴다")
     ] = 0
+    uncounted: Annotated[
+        bool,
+        Field(description='앞 결과들에서 빈 항목을 빼거나 쪽끼리 겹쳐 다시 온 줄이 있어 받은 칸 수가 매물 수가 아니다. 있으면 끝까지 받아도 total 을 모른다')
+    ] = False
     bbox: Annotated[
         DabangBboxModel | None,
         Field(description='아파트 동 검색의 동 경계 사각형. 남기면 이어 받을 때 경계를 다시 받지 않는다')

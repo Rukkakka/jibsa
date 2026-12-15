@@ -13,9 +13,9 @@ class DabangChartStatisticModel(DabangBaseResponseModel):
     """시세 흐름의 한 달 (만원). 거래가 없는 달도 앞 달 평균을 이어 준다 (`volume: 0`)."""
 
     date: Annotated[
-        str,
-        Field(description='달 (YYYYMM)')
-    ]
+        str | None,
+        Field(description='달 (YYYYMM). 없으면 그 줄은 어느 달인지 몰라 뺀다')
+    ] = None
     average_price: Annotated[
         float | None,
         Field(description='평균가 (만원)', alias='averagePrice')
@@ -51,9 +51,9 @@ class DabangChartSeriesModel(DabangBaseResponseModel):
     """매매 또는 전월세 시세 흐름."""
 
     statistics: Annotated[
-        list[DabangChartStatisticModel],
-        Field(description='36달')
-    ] = []
+        list[DabangChartStatisticModel] | None,
+        Field(description='36달. null 이면 모름')
+    ] = None
     per_space: Annotated[
         DabangChartPerSpaceModel | None,
         Field(description='최근 평균', alias='perSpace')

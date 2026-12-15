@@ -8,7 +8,10 @@ from httpx import HTTPStatusError
 from jibsa.core.address import normalize_address
 from jibsa.core.dates import add_unread_date
 from jibsa.core.errors import JibsaError
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.core.numbers import (
     AmountRange,
     AmountSet,
@@ -117,9 +120,10 @@ def get_sale(client: DabangClient, sale_id: str) -> DabangSaleDetail:
     price_low, price_high = manwon_from_text(low), manwon_from_text(high if separator else low)
     # 일정 단계의 시작·끝 중 날·달 꼴로 읽지 못한 글자
     unreadable: list[str] = []
-    schedules = [
+    schedules = None if response.schedules is None else [
         DabangSaleStep(
-            step=step.type_str or '', **_step_time(step.from_str, 'start', unreadable), **_step_time(step.to_str, 'end', unreadable),
+            step=step.type_str if step.type_str is not None and step.type_str.strip() not in ('', '-') else None,
+            **_step_time(step.from_str, 'start', unreadable), **_step_time(step.to_str, 'end', unreadable),
         )
         for step in response.schedules
     ]
@@ -127,6 +131,10 @@ def get_sale(client: DabangClient, sale_id: str) -> DabangSaleDetail:
         '참고',
         f"다방이 준 분양 일정 날짜를 읽지 못해 start_date·end_date 를 null 로 두었습니다 ({len(unreadable)}건, 원래 글자 예: '{unreadable[0]}')",
     )] if unreadable else []
+    if response.schedules is None:
+        notes.append(note('실패', f'다방이 분양 일정 목록을 주지 않아 schedules 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    if response.spaces is None:
+        notes.append(note('실패', f'다방이 분양 평형 목록을 주지 않아 pyeongs 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     rental = info.supply_type in RENTAL_SUPPLY_TYPES
     amount_key = 'deposit_manwon' if rental else 'price_manwon'
     return DabangSaleDetail(
@@ -157,7 +165,7 @@ def get_sale(client: DabangClient, sale_id: str) -> DabangSaleDetail:
         price_cap=info.is_price_cap,
         resalable=info.is_resalable,
         schedules=schedules,
-        pyeongs=[
+        pyeongs=None if response.spaces is None else [
             DabangSalePyeong(
                 name=space.space_name,
                 area_m2=space.exclusive_space,

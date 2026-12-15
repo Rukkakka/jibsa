@@ -29,8 +29,8 @@ class DabangComplexSummary(BaseModel):
         Field(description='단지 ID. dabang complex·search listings --complex·real-price 에 넘긴다')
     ]
     name: Annotated[
-        str,
-        Field(description='단지 이름')
+        str | None,
+        Field(description='단지 이름. 다방이 비워 주면 null')
     ]
     complex_type: Annotated[
         str | None,
@@ -70,7 +70,7 @@ class DabangComplexListResult(OptionalPage[DabangComplexSummary]):
 
     `total` 은 다방이 센 범위 안 단지 수다. 사각형으로 받은 검색(아파트 동, `--radius`, 좌표, 아파트 대학)은
     사각형 안의 수라 `total_approximate` 가 true 다. 역(다방 역 반경)·오피스텔 동·오피스텔 대학은 다방이 그 범위로 센 수라 false 다.
-    `has_more` 는 더 받을 단지가 있는지다.
+    `has_more` 는 더 받을 단지가 있는지다. 다방이 다음 쪽이 있는지 알려 주지 않으면 null 이고 [참고] 로 알린다.
 
     `notes`: 범위·제외 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """

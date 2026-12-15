@@ -73,4 +73,7 @@ POPULAR_KIND_BY_BUILDING: dict[str, ListingKind] = {VILLA_LABEL: 'villa', '오�
 # 유형을 섞어 받으면 칸에 건물 유형이 없다. 오피스텔·아파트는 그 이름으로, 주택·빌라는 방 개수('원룸'·'투룸')로 표시한다
 # (2026-10-25 실측: 역삼동·대치동 유형별 50건씩)
 POPULAR_KIND_BY_ROOM_TYPE: dict[str, ListingKind] = {'오피스텔': 'officetel', '아파트': 'apt'}
+# 방 개수 표시 '원룸'·'투룸'·'쓰리룸' 은 주택·빌라 매물이다 (2026-10-25 역삼동·대치동, 2026-12-15 신림동 '쓰리룸' 실측). 표시가 없으면 유형을 모르고,
+# 그 밖의 표시는 원룸·투룸 목록처럼 그 글자다
+POPULAR_VILLA_ROOM_SUFFIX: str = '룸'
 POPULAR_MAX_LIMIT: int = 100

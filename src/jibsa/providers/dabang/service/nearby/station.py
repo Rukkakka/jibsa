@@ -29,8 +29,8 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
     평균이다. 다방 원룸·투룸 목록(방 1~2개)으로 셈해 쓰리룸 이상은 없다.
 
     Raises:
-        JibsaError: 역이 아니거나 (INVALID_ARGUMENT), 다방이 그 역의 평균을 주지 않을 때 (NOT_FOUND), 다방이 지도 집계를
-            주지 않았을 때 (UPSTREAM_ERROR).
+        JibsaError: 역이 아니거나 (INVALID_ARGUMENT), 다방이 그 역의 평균을 주지 않을 때 (NOT_FOUND), 다방이 지도 집계나 그 역 목록을
+            주지 않았거나, 역 목록에 빈 항목이나 번호 없는 역이 있는데 그 역을 찾지 못했을 때 (UPSTREAM_ERROR).
     """
     if place.kind != 'station' or place.place_id is None:
         raise JibsaError(
@@ -46,7 +46,19 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
     # 다방은 둘레에 매물이 없어도 result 를 null 로 주지 않아 (2026-11-29 실측: 바다 위 지도 집계도 빈 목록) null 은 '없음' 이 아니라 '못 받음' 이다
     if result is None:
         raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 {place.name} 둘레 지도 집계를 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
-    station = next((item for item in result.subway_list if item.id == place.place_id), None)
+    if result.subway_list is None:
+        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 {place.name} 둘레 지도 집계의 역 목록을 주지 않았습니다', hint=UPSTREAM_MISSING_HINT)
+    # 찾는 역은 번호로 고르고 이름은 장소 검색의 이름(place.name)을 쓴다. 다른 역은 번호가 있으면 찾는 역이 아니라 세지 않는다.
+    # 빈 항목(null)과 번호 없는 역은 찾는 역이었을 수 있어 '평균을 주지 않았다' 고 단정하지 않는다 (correctness-20)
+    station = next((item for item in result.subway_list if item.id is not None and item.id == place.place_id), None)
+    numberless = sum(1 for item in result.subway_list if item is not station and item.id is None)
+    dropped = result.null_items('subway_list') + numberless
+    if station is None and dropped:
+        raise JibsaError(
+            code='UPSTREAM_ERROR',
+            message=f'다방이 {place.name} 둘레 지도 집계의 역 목록에 빈 항목이나 번호 없는 역 {dropped}개를 줘 {place.name}의 평균 매물가를 찾지 못했습니다',
+            hint=UPSTREAM_MISSING_HINT,
+        )
     if station is None or station.average_price_list is None:
         raise JibsaError(
             code='NOT_FOUND',
@@ -59,8 +71,8 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
         monthly_deposit = manwon_from_text(deposit) if rent else None
         monthly_rent = manwon_from_text(rent) if rent else None
         prices.append(DabangStationPrice(
-            property_type=BUILDING_LABEL_BY_CATEGORY.get(item.building_category or '', item.building_category or ''),
-            room_type=ROOM_LABELS.get(item.room_type or '', item.room_type or ''),
+            property_type=BUILDING_LABEL_BY_CATEGORY.get(item.building_category, item.building_category) if item.building_category and item.building_category.strip() else None,
+            room_type=ROOM_LABELS.get(item.room_type, item.room_type) if item.room_type and item.room_type.strip() else None,
             asking_averages={
                 'jeonse': None if (lease := manwon_from_text(item.lease)) is None else AmountSet(deposit_manwon=lease),
                 'wolse': None if monthly_deposit is None and monthly_rent is None else AmountSet(
@@ -70,7 +82,7 @@ def get_station_prices(client: DabangClient, place: DabangPlace) -> DabangStatio
             },
         ))
     return DabangStationPrices(
-        station_name=station.name,
+        station_name=station.name or place.name,
         radius_m=station.radius,
         basis="다방 '평균 매물가': 역 반경 안에 지금 올라온 원룸·투룸 목록 매물(방 1~2개)의 평균 (실거래가 아님)",
         prices=prices,

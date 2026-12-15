@@ -26,9 +26,9 @@ class DabangWatchRankingItemModel(DabangBaseResponseModel):
     """조회 순위 한 칸. 단지면 `complexId`·`complexName`·`address`, 동이면 `dongCode`·`dongName`·`stateName` 이다."""
 
     rank: Annotated[
-        int,
-        Field(description='순위')
-    ]
+        int | None,
+        Field(description='순위. 다방이 주지 않으면 null')
+    ] = None
     watch_count: Annotated[
         int | None,
         Field(description="기간 안 조회한 사람 수 (웹은 'N명' 으로 보여 준다)", alias='watchCount')

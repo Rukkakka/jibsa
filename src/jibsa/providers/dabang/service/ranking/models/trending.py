@@ -25,8 +25,8 @@ class DabangWatchRanking(BaseModel):
     )
 
     rank: Annotated[
-        int,
-        Field(description='순위')
+        int | None,
+        Field(description='순위 (1 이 가장 높다). 다방이 주지 않으면 null')
     ]
     unit: Annotated[
         Literal['단지', '동'],

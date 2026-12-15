@@ -1,4 +1,4 @@
-"""다방 `jibsa dabang nearby-complexes` 명령: 주변 단지 실거래."""
+"""다방 `jibsa dabang nearby-complexes` 명령: 평형대 평당가와 주변 단지 비교."""
 
 import typer
 

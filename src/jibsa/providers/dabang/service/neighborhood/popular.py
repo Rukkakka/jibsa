@@ -18,7 +18,10 @@ from jibsa.providers.dabang.service.common.constants import (
     POPULAR_BUILDING_BY_LABEL,
     ListingKind,
 )
-from jibsa.providers.dabang.service.common.paging import more_after
+from jibsa.providers.dabang.service.common.paging import (
+    more_after,
+    unknown_more_note,
+)
 from jibsa.providers.dabang.service.common.room import (
     room_item_to_listing,
     unreadable_note,
@@ -28,6 +31,7 @@ from jibsa.providers.dabang.service.neighborhood.constants import (
     POPULAR_KIND_BY_ROOM_TYPE,
     POPULAR_MAX_LIMIT,
     POPULAR_PRICE_BY_TRADE,
+    POPULAR_VILLA_ROOM_SUFFIX,
 )
 from jibsa.providers.dabang.service.neighborhood.models.popular import (
     DabangPopularResult,
@@ -46,7 +50,7 @@ def get_popular_listings(
 ) -> DabangPopularResult:
     """동 안 인기 매물 (다방 선호도 높은 순, 50건마다 요청 1회).
 
-    매물 유형을 하나만 고르면 그 유형으로, 여럿이면 칸의 표시로 `property_type` 을 붙인다 (방 개수 표시는 빌라다).
+    매물 유형을 하나만 고르면 그 유형으로, 여럿이면 칸의 표시로 `property_type` 을 붙인다 (방 개수 '원룸'·'투룸' 표시는 빌라, 그 밖의 표시는 그 글자, 표시가 없으면 유형·면적이 null).
     """
     place, gid = dong
     labels = building_types or list(POPULAR_BUILDING_BY_LABEL)
@@ -54,7 +58,7 @@ def get_popular_listings(
     listings: list[Listing] = []
     received = unreadable = dropped = 0
     total: int | None = None
-    has_more = False
+    has_more: bool | None = False
     page = 1
     # 첫 쪽을 못 받았다 (결과가 0건이어도 다방은 result 를 null 로 주지 않고 빈 list 를 준다. 2026-11-29 실측)
     failed = False
@@ -73,7 +77,8 @@ def get_popular_listings(
                 page=page,
             )
         ).result
-        if result is None:
+        # 목록(list)이 null 이어도 못 받은 것이다 (0건이면 다방은 빈 목록을 준다)
+        if result is None or result.list_ is None:
             failed = page == 1
             cut_short = not failed
             break
@@ -84,9 +89,11 @@ def get_popular_listings(
         dropped += page_dropped
         for index, item in enumerate(rows):
             received += 1
-            item_kind = kind or POPULAR_KIND_BY_ROOM_TYPE.get((item.room_type_name or '').partition('•')[0].strip(), 'villa')
+            label = (item.room_type_name or '').partition('•')[0].strip()
+            item_kind: ListingKind | None = kind or POPULAR_KIND_BY_ROOM_TYPE.get(label) or ('villa' if label.endswith(POPULAR_VILLA_ROOM_SUFFIX) else None)
             # 인기 매물 칸에는 동 번호(gid)가 없다 (모두 그 동 매물이다). 동 번호 자리 0 에 찾은 동 주소를 두어 주소를 채운다
-            listing = room_item_to_listing(item, item_kind, addresses={0: place.address or place.name})
+            # 유형을 모르는 매물(표시 없음)은 유형·면적·공급면적을 모름(null)으로 두고, 방 개수가 아닌 그 밖의 표시는 그 글자로 읽는다
+            listing = room_item_to_listing(item, item_kind or 'room', addresses={0: place.address or place.name})
             if listing is None:
                 unreadable += 1
                 continue
@@ -95,9 +102,10 @@ def get_popular_listings(
             listings.append(listing_as(
                 DabangRankedListing, listing, rank=None if page_dropped else (page - 1) * page_size + index + 1,
             ))
-        # 잘라 낸 줄이 있으면 더 있고, 빈 쪽이면 hasMore 가 와도 더 없다 (`more_after`)
-        has_more = more_after(bool(result.has_more), len(result.list_), cut=len(result.list_) - len(rows))
-        if not result.has_more or not result.list_:
+        # 잘라 낸 줄이 있으면 더 있고, 빈 쪽이면 hasMore 가 와도 더 없다. 빈 항목만 온 쪽은 빈 쪽이 아니라 뺀 칸을 더해 센다.
+        # 다방이 hasMore 를 주지 않으면 None 이고 거기서 멈춘다 (`more_after`)
+        has_more = more_after(result.has_more, len(result.list_) + page_dropped, cut=len(result.list_) - len(rows))
+        if has_more is not True:
             break
         page += 1
     notes: list[str] = []
@@ -123,9 +131,14 @@ def get_popular_listings(
         notes.append(note(
             '일부', f'다방이 다음 쪽 결과를 주지 않아 {received}건에서 멈췄습니다 (요청 {limit}건, 다방은 더 있다고 했음). 다시 찾아 보세요',
         ))
+    elif has_more is None:
+        notes.append(unknown_more_note())
     else:
         notes += limit_notes(
             total, len(listings), limit, max_limit=POPULAR_MAX_LIMIT, order='선호도 높은', narrow=narrow,
             inspected=received, has_more=has_more,
         )
+    # 다방이 total 을 주지 않았어도 끝까지 받았으면(더 없음, 멈춤·빈 항목 없음) 받은 수가 전체다 (체크리스트 contract-22)
+    if total is None and has_more is False and not cut_short and not dropped:
+        total = received
     return DabangPopularResult(region=place, total=total, total_approximate=False, limit=limit, has_more=has_more, items=listings, notes=notes)
