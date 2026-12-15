@@ -508,8 +508,9 @@ class DaangnClient(BaseHTTPClient):
         """Fetch one listing via `GET /articles/{originalId}`.
 
         Retries up to 3 attempts on HTTP 5xx/429 responses and httpx
-        timeout/transport errors, waiting 1s between attempts or, on a 429,
-        the server's `Retry-After` (capped at 60s); any other error, and the
+        timeout/transport errors, waiting for the server's `Retry-After` on a
+        5xx/429 (1s when the header is absent; a `Retry-After` over 60s stops
+        retrying instead of waiting); any other error, and the
         final failed attempt, is raised. 요청 제한이 켜져 있으면(기본) 429 는
         재시도 없이 곧바로 `RateLimitedError` (쿨다운) 로 끝난다. HTML 의
         Relay 스토어를 파싱한다. 없는 매물이면 404 로 `ResponseStatusError` 가 난다.

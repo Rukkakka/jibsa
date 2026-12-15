@@ -402,8 +402,9 @@ class DabangClient(BaseHTTPClient):
         """Search dongs, stations, universities and complexes via `GET /api/v5/loc/search`.
 
         Retries up to 3 attempts on HTTP 5xx/429 responses and httpx
-        timeout/transport errors, waiting 1s between attempts or, on a 429,
-        the server's `Retry-After` (capped at 60s); any other error, and the
+        timeout/transport errors, waiting for the server's `Retry-After` on a
+        5xx/429 (1s when the header is absent; a `Retry-After` over 60s stops
+        retrying instead of waiting); any other error, and the
         final failed attempt, is raised. 요청 제한이 켜져 있으면(기본) 429 는
         재시도 없이 곧바로 `RateLimitedError` (쿨다운) 로 끝난다.
 
