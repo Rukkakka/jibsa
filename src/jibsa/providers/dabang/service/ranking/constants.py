@@ -1,6 +1,7 @@
 """순위(region-ranking·trade-ranking·trending-complexes)의 이름표·탭·기간·패턴·값 종류."""
 import re
 
+from jibsa.core.notes import UPDATE_MAYBE_NEEDED, note
 from jibsa.providers.dabang.api.models.request.common import DabangRoomBuildingCategory
 from jibsa.providers.dabang.api.models.request.ranking.region import (
     DabangRankingPriceType,
@@ -21,6 +22,8 @@ from typing import Literal
 RANKING_TRADE_BY_LABEL: dict[str, DabangRankingPriceType] = {'매매': 'SALE', '전세': 'LEASE', '월세': 'MONTHLY_RENT'}
 
 REGION_RANKING_MAX_LIMIT: int = 100
+# 리뷰 오탐 (2026-12-14): --limit 50 으로 50곳을 다 받으면 has_more false·total 50·안내 없음이 맞다는 판정이다. 다방 웹 순위
+# 화면도 limit 50 으로 받아 50곳이 순위 전체이고 더 받을 인자가 없다
 # trending-complexes·trade-ranking 의 --limit 최대값. 다방이 전국 순위를 50곳까지 준다
 WATCH_RANKING_MAX_LIMIT: int = 50
 # 동네정보 '매물정보' 랭킹 (room-info 청크, 2026-11-13). 매물 유형에 주택/빌라가 있는 순위는 이 화면뿐이라 -t 빌라 로 고른다.
@@ -104,3 +107,10 @@ WATCH_PERIOD_BY_LABEL: dict[str, DabangWatchBaseOn] = {
 }
 
 FLUCTUATION_LABELS: dict[str, str] = {'UP': '상승', 'DOWN': '하락', 'STEADY': '유지', 'NEW': '신규'}
+
+
+def unknown_rank_note(count: int) -> str | None:
+    """다방이 순위(`rank`)를 주지 않은 줄이 있을 때의 `[참고]` 안내. 없으면 None. 끝말로 매일 API 감시가 응답이 바뀐 것을 잡는다."""
+    if not count:
+        return None
+    return note('참고', f'다방이 순위를 주지 않은 줄 {count}개는 rank 가 null 입니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')

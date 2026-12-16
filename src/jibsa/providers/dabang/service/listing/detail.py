@@ -18,6 +18,7 @@ from jibsa.core.listing import (
     parking_label,
 )
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     LookupFailures,
     lookup_failure_reason,
     note,
@@ -94,7 +95,12 @@ def _manage_cost(room: DabangNewRoomDetailRoomModel) -> _ManageCost:
     cost = won_to_manwon(room.maintenance_cost)
     if room.maintenance_input_type != DETAIL_INPUT_TYPE:
         # 웹은 세부 입력이 아닌 매물(입력 방식이 없으면 SIMPLE 로 본다)에 포함 항목 글만 괄호로 보여 준다
-        return _ManageCost(cost, list(room.maintenance_items_str) or None, None)
+        items = room.maintenance_items_str
+        missing = sum(1 for item in items if item is None)
+        if missing:
+            # 뺀 항목이 무엇인지 몰라 받은 항목만으로 포함 목록을 만들면 틀린 목록이 완전한 값처럼 나간다
+            return _ManageCost(cost, None, None, missing)
+        return _ManageCost(cost, [item for item in items if item is not None] or None, None)
     charge = room.maintenance_charge_type
     fixed_items = room.maintenance_fixed_fee_charge_detail_list
     detail_type = room.maintenance_charge_detail_type
@@ -118,7 +124,10 @@ def _manage_cost(room: DabangNewRoomDetailRoomModel) -> _ManageCost:
         # 10만원 미만·세부 미고지 정액관리비와 기타부과는 '포함 항목' 코드만 온다. 따로 내는 항목은 웹도 보여 주지 않는다
         # 포함 항목 코드를 주지 않으면 모름(None), 빈 목록이면 비어 있음([])이다 (항목별 분기와 같다)
         codes = room.maintenance_etc_fee_charge_detail.detail_include_types
-        return _ManageCost(cost, None if codes is None else [MANAGE_ITEM_LABELS.get(code, code) for code in codes], None)
+        missing = 0 if codes is None else sum(1 for code in codes if code is None)
+        if codes is not None and missing:
+            return _ManageCost(cost, None, None, missing)
+        return _ManageCost(cost, None if codes is None else [MANAGE_ITEM_LABELS.get(code, code) for code in codes if code is not None], None)
     # 확인불가는 웹도 항목을 보여 주지 않는다
     return _ManageCost(cost, None, None)
 
@@ -189,23 +198,42 @@ def get_listing(client: DabangClient, listing_ref: str) -> DabangListingDetail:
         else:
             tenant_prices = {'tenant_deposit_manwon': None, 'tenant_rent_manwon': None}
     # `price_info` 에서 그 거래 유형 칸의 금액. 칸은 [보증금 또는 매매가, 월세, 거래 유형 코드] 다.
-    # 맞는 칸이 없으면 금액을 모름(null)으로 둔다. 다른 거래 유형 칸의 금액을 이 거래의 가격으로 내지 않는다
+    # 맞는 칸이 없으면 금액을 모름(null)으로 둔다. 다른 거래 유형 칸의 금액을 이 거래의 가격으로 내지 않는다. 칸 값이 비었을 때와
+    # 같은 '가격 칸을 비워 줘' 안내를 낸다 (리뷰 오탐 (2026-12-15): 둘 다 다방이 이 거래의 가격을 주지 않은 것이라 같은 사실이다)
     # (2026-10-26 실측: 역삼동 빌라 월세 1건·전세 2건 모두 거래 유형 코드가 맞는 칸 하나뿐).
-    price_entry = next((row for row in room.price_info if len(row) >= 3 and int(row[2]) == room.selling_type), None)
-    prices: dict[str, float] = {}
-    if price_entry is not None:
-        if trade_type == '월세':
+    # 칸이나 금액이 null 이면 그 줄을 건너뛰거나 그 금액을 모름(null)으로 둔다
+    price_entry = next(
+        (row for row in room.price_info if row is not None and len(row) >= 3 and row[2] is not None and int(row[2]) == room.selling_type),
+        None,
+    )
+    prices: dict[str, float | None] = {}
+    if trade_type == '월세':
+        prices = {'deposit_manwon': None, 'rent_manwon': None}
+        if price_entry is not None:
             prices = {'deposit_manwon': price_entry[0], 'rent_manwon': price_entry[1]}
-        elif trade_type == '전세':
-            prices = {'deposit_manwon': price_entry[0]}
-        else:
-            prices = {'price_manwon': price_entry[0]}
+    elif trade_type == '전세':
+        prices = {'deposit_manwon': None if price_entry is None else price_entry[0]}
+    else:
+        prices = {'price_manwon': None if price_entry is None else price_entry[0]}
+    unknown_prices = [name for name, value in prices.items() if value is None]
+    if unknown_prices:
+        notes.append(note('참고', f"다방이 가격 칸을 비워 줘 {'·'.join(unknown_prices)} 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}"))
+    use_types = room.building_use_types_str
+    use_missing = sum(1 for use in use_types if use is None)
+    if use_missing:
+        notes.append(null_items_note('다방 건축물 용도', use_missing, ('residence_type',)))
+    # 옵션·보안 시설 이름을 다방이 비워 주면 그 칸은 빼고 알린다 (이름 하나 때문에 상세 전체가 PARSE_ERROR 로 끝나지 않게,
+    # 2026-12-15 리뷰 뒤 같은 모양)
+    nameless = sum(1 for item in [*(room.room_options or []), *(room.safeties or [])] if item.name is None)
+    if nameless:
+        notes.append(null_items_note('다방 옵션·보안 시설', nameless))
+    residence_type = None if use_missing else (', '.join(use for use in use_types if use is not None) or None)
     return DabangListingDetail(
         source=SOURCE,
         id=room.id,
         url=LISTING_URL.format(room.id),
         trade_type=trade_type,
-        property_type=room.room_type_str or '매물',
+        property_type=room.room_type_str or None,
         room_type=room_type_of(room.room_type_str),
         title=room.title,
         manage_cost_manwon=manage.manwon,
@@ -237,11 +265,13 @@ def get_listing(client: DabangClient, listing_ref: str) -> DabangListingDetail:
         parking=parking_label(room.parking, f'총 {parking_count:g}대' if parking_count else None),
         has_elevator=ELEVATOR_BY_TEXT.get(room.elevator_str or ''),
         options=None if room.room_options is None else [
-            f'{option.name} 에어컨' if option.name in AIR_CONDITIONER_OPTIONS else option.name for option in room.room_options
+            f'{option.name} 에어컨' if option.name in AIR_CONDITIONER_OPTIONS else option.name
+            for option in room.room_options
+            if option.name is not None
         ],
-        safety=None if room.safeties is None else [safety.name for safety in room.safeties],
+        safety=None if room.safeties is None else [safety.name for safety in room.safeties if safety.name is not None],
         heating=room.heating,
-        residence_type=', '.join(room.building_use_types_str) or None,
+        residence_type=residence_type,
         loan=None if room.loan_str in (None, '', '-') else room.loan_str,
         short_term_period=room.short_lease_str,
         complex_id=room.complex_id,
@@ -276,6 +306,8 @@ def attach_details(
         return result
     listings: list[Listing] = []
     gone = 0
+    # 상세의 건축물 용도에 빈 항목이 와서 residence_type 을 모르게 된 매물 수. 상세 안내는 목록 결과로 옮기지 않아 따로 센다
+    unknown_use = 0
     failures = LookupFailures()
     for index, listing in enumerate(result.items):
         if not isinstance(listing, DabangListing):
@@ -303,11 +335,22 @@ def attach_details(
         # 결과에 옮기는 칸은 사용승인일뿐이라 그 칸이 null 로 나갈 때만 알린다
         if dated.approved_date is None:
             keep_unread_dates(dates, only=('사용승인일',))
+        # 상세가 빈 항목 때문에 residence_type 을 null 로 둘 때만 그 칸 이름이 든 [제외] 를 낸다 (용도가 아예 없어 null 인 것과 가른다)
+        # 리뷰 오탐 (2026-12-15): 안내 문구를 검색해 판정한다는 지적. get_listing 이 notes 에 넣는 안내 중 residence_type 이
+        # 든 것은 건축물 용도 [제외] 안내(null_items_note(..., ('residence_type',))) 하나뿐이다. 같은 표지 검색은
+        # core/result.py NULL_ITEMS_PHRASE 와 같은 방식이다
+        if detail.residence_type is None and any('residence_type' in text for text in detail.notes):
+            unknown_use += 1
         listings.append(listing_as(DabangDetailedListing, dated, residence_type=detail.residence_type))
     notes = []
     if gone:
         # 검색이 만든 안내('이 N건이 전부입니다' 등)는 빼기 전 개수라 returned 와 다를 수 있다
         notes.append(note('제외', f'{gone}건은 상세를 보니 거래가 끝나 뺐습니다 (앞 안내의 건수는 빼기 전 기준)'))
+    if unknown_use:
+        notes.append(note(
+            '제외',
+            f'매물 {unknown_use}건은 다방이 상세의 건축물 용도 목록에 빈 항목을 줘 residence_type 을 알 수 없어 null 입니다. {UPDATE_MAYBE_NEEDED}',
+        ))
     reason = failures.reason(lambda exc: lookup_failure_reason(exc, '다방', '매물 상세'))
     if reason is not None:
         notes.append(note(

@@ -108,7 +108,7 @@ class DabangRecentTrade(BaseModel):
     ] = None
     pyeong_id: Annotated[
         int | None,
-        Field(description='거래한 평형 ID (pyeongs[].pyeong_id). 면적이 맞는 평형이 하나일 때만, 없거나 여럿이면 null')
+        Field(description='거래한 평형 ID (pyeongs[].pyeong_id). 면적이 맞는 평형이 하나일 때만, 없거나 여럿이거나 다방이 평형 목록에 빈 항목을 줘 하나인지 모르면 null')
     ] = None
     area_m2: Annotated[
         float | None,
@@ -163,8 +163,8 @@ class DabangComplexSchool(BaseModel):
         Field(description='초등학교는 단지가 든 통학구역(배정 학구), 중·고등학교는 단지가 든 학교군')
     ] = None
     students_per_class: Annotated[
-        int | None,
-        Field(description='학급당 학생 수')
+        int | float | None,
+        Field(description='학급당 학생 수 (다방 글자의 수 그대로, 소수일 수 있다)')
     ] = None
     special_high_entrants: Annotated[
         int | None,
@@ -316,8 +316,8 @@ class DabangComplexDetail(Result):
     representative_pyeong_id: Annotated[
         int | None,
         Field(description=(
-            '대표 평형 ID (real-price·price-trend·nearby-complexes 에 --pyeong-id 가 없을 때 쓴다). 다방이 대표를 주지 않으면 '
-            '다방 웹처럼 첫 평형이고, 평형이 없으면 null'
+            '대표 평형 ID (real-price·price-trend·nearby-complexes 에 --pyeong-id 가 없을 때 쓴다). 다방이 대표를 주면 그 평형이고 '
+            '(평형 목록을 주지 않아도), 주지 않으면(없거나 0) 다방 웹처럼 첫 평형이며, 대표도 없고 평형 목록이 비었거나 다방이 주지 않으면 null'
         ))
     ] = None
     area_prices: Annotated[

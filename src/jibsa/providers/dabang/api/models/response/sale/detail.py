@@ -221,18 +221,20 @@ class DabangSaleSpaceModel(DabangBaseResponseModel):
 class DabangSaleInLotsDetail2V3ResponseModel(DabangBaseResponseModel):
     """`GET /api/3/sale-in-lots/detail2` 응답. 봉투 없이 온다. 중개사(`agents`)·추천 단지·매물도 오지만 모델에 두지 않는다."""
 
+    # 리뷰 오탐 (2026-12-14): saleInLots 는 필수로 둔다. 200 응답에 이 칸이 null 이면 응답 구조가 깨진 것이라 PARSE_ERROR(업데이트
+    # 안내)가 맞다. 없는 분양 ID 는 400 이라 get_sale 이 NOT_FOUND 로 가른다
     sale_in_lots: Annotated[
         DabangSaleInLotsModel,
         Field(description='단지', alias='saleInLots')
     ]
     schedules: Annotated[
-        list[DabangSaleScheduleModel],
-        Field(description='일정')
-    ] = []
+        list[DabangSaleScheduleModel] | None,
+        Field(description='일정. null 이면 모름')
+    ] = None
     spaces: Annotated[
-        list[DabangSaleSpaceModel],
-        Field(description='평형')
-    ] = []
+        list[DabangSaleSpaceModel] | None,
+        Field(description='평형. null 이면 모름')
+    ] = None
     subscription_result: Annotated[
         DabangSubscriptionResultModel | None,
         Field(description='청약 결과 (청약 전이면 null)', alias='subscriptionResult')

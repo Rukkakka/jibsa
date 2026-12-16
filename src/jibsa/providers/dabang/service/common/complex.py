@@ -49,15 +49,16 @@ def primary_space_of(result: DabangComplexResultModel) -> tuple[int, bool] | Non
 
     다방이 대표를 주지 않으면(없거나 0) 웹처럼 첫 평형이다. complex 의 representative_pyeong_id 와 real-price·price-trend·
     nearby-complexes 가 같이 써서 단지 정보가 알리는 대표 평형과 조회하는 평형이 같다.
+    대표 평형이 있으면 평형 목록이 null·빈 목록이어도 그 평형이다. 단지에 대표도 평형도 없으면 None.
     """
-    if not result.spaces:
-        return None
     # 웹은 단지 상세의 primarySpaceSeq 가 없으면 첫 평형을 연다 (complex-space-item 청크
     # `activeSpaceSeq = e?.primarySpaceSeq ?? r.spaces?.[0]?.spaceSeq`, 2026-11-14 번들). 웹은 None 일 때만 넘어가지만 다방은 값이
     # 없을 때 0 을 주는 칸이 많고 0 은 평형 번호가 될 수 없어(요청 모델이 1 이상만 받는다) 없음으로 본다 (2026-11-14 리뷰)
     primary = result.primary_space_seq
     if primary is not None and primary > 0:
         return primary, True
+    if not result.spaces:
+        return None
     return result.spaces[0].space_seq, False
 
 

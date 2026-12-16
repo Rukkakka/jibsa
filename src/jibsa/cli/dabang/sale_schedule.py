@@ -44,7 +44,7 @@ def sale_schedule_command(
         jibsa dabang sale-schedule --start-date 2026-11-02 --days 3 --details
     """
     try:
-        start = date.fromisoformat(from_date) if from_date else datetime.now(KST).date()
+        start = date.fromisoformat(from_date) if from_date is not None else datetime.now(KST).date()
     except ValueError:
         raise typer.BadParameter(f"YYYY-MM-DD 꼴로 주세요: '{from_date}'", param_hint='--start-date') from None
     with handle_errors(SOURCE), DabangClient() as client:

@@ -61,7 +61,8 @@ class DabangTradeAverage(AmountSet):
 class DabangPriceTrend(Result):
     """평형 하나의 시세 흐름 (월별 평균 실거래가, 국토부 신고 기준).
 
-    `notes`: 평형 안내
+    `notes`: 대표 평형 안내([참고])와 평형 목록 빈 항목 안내, 다방이 전월세·달 목록·매매/전세 차이·1년/3년 최저·최고를 주지 않았다는 [실패],
+    달이 없거나 빈 항목이라 뺀 매월 줄의 [제외]
     """
 
     model_config = ConfigDict(
@@ -99,6 +100,6 @@ class DabangPriceTrend(Result):
         ))
     ] = None
     months: Annotated[
-        list[DabangTrendMonth],
-        Field(description='오래된 달부터 36달')
+        list[DabangTrendMonth] | None,
+        Field(description='오래된 달부터 36달. 다방이 매매 달 목록을 주지 않으면 null')
     ]

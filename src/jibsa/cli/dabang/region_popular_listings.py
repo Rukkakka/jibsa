@@ -40,7 +40,7 @@ def popular_listings_command(
     trade_types = split_csv(trade, tuple(POPULAR_PRICE_BY_TRADE), '--trade')
     with handle_errors(SOURCE), DabangClient() as client:
         result = get_popular_listings(
-            client, resolve_dong(client, region, subject='인기 매물', elsewhere='jibsa dabang search listings'),
+            client, resolve_dong(client, region, subject='인기 매물', elsewhere='jibsa dabang search listings room <역>'),
             building_types=building_types, trade_types=trade_types, limit=limit,
         )
         emit(result, pretty, fields=fields)

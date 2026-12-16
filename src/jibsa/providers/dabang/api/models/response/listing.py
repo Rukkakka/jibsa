@@ -16,9 +16,9 @@ class DabangNamedModel(DabangBaseResponseModel):
     """옵션·보안 시설 한 칸 (`{"seq": 7, "name": "냉장고"}`)."""
 
     name: Annotated[
-        str,
-        Field(description='이름')
-    ]
+        str | None,
+        Field(description='이름. null 이면 그 칸을 모른다 (서비스가 빼고 [제외] 로 알린다)')
+    ] = None
 
 
 class DabangMaintenanceEtcDetailModel(DabangBaseResponseModel):
@@ -31,8 +31,8 @@ class DabangMaintenanceEtcDetailModel(DabangBaseResponseModel):
     """
 
     detail_include_types: Annotated[
-        list[str] | None,
-        Field(description='관리비 포함 항목 코드')
+        list[str | None] | None,
+        Field(description='관리비 포함 항목 코드. 원소가 null 로 올 수 있다 (그 값은 모름)')
     ] = None
 
 
@@ -94,8 +94,8 @@ class DabangNewRoomDetailRoomModel(DabangBaseResponseModel):
         Field(description='거래 유형 코드 (0 월세, 1 전세, 2 매매)')
     ] = None
     price_info: Annotated[
-        list[list[float]],
-        Field(description='[[보증금 또는 매매가, 월세, 거래 유형 코드]] (만원)')
+        list[list[float | None] | None],
+        Field(description='[[보증금 또는 매매가, 월세, 거래 유형 코드]] (만원). 줄이나 원소가 null 로 올 수 있다 (그 값은 모름)')
     ] = []
     room_size: Annotated[
         float | None,
@@ -118,8 +118,8 @@ class DabangNewRoomDetailRoomModel(DabangBaseResponseModel):
         Field(description="관리비 글 ('7만원', '없음')")
     ] = None
     maintenance_items_str: Annotated[
-        list[str],
-        Field(description='관리비 포함 항목 이름')
+        list[str | None],
+        Field(description='관리비 포함 항목 이름. 원소가 null 로 올 수 있다 (그 값은 모름)')
     ] = []
     maintenance_etc_fee_charge_detail: Annotated[
         DabangMaintenanceEtcDetailModel | None,
@@ -202,8 +202,8 @@ class DabangNewRoomDetailRoomModel(DabangBaseResponseModel):
         Field(description='방향 기준 (안방·거실)')
     ] = None
     building_use_types_str: Annotated[
-        list[str],
-        Field(description="건축물 용도 ('단독주택', '공동주택' ...)")
+        list[str | None],
+        Field(description="건축물 용도 ('단독주택', '공동주택' ...). 원소가 null 로 올 수 있다 (그 값은 모름)")
     ] = []
     building_approval_type_str: Annotated[
         str | None,

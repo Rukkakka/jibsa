@@ -12,7 +12,6 @@ from jibsa.core.listing import (
 from jibsa.core.result import Result
 from jibsa.core.schema import RequestModel
 from jibsa.providers.dabang.service.common.constants import (
-    APARTMENT_TYPE,
     COMPLEX_PROPERTY_TYPES,
 )
 
@@ -47,18 +46,23 @@ class DabangListing(Listing):
         str | None,
         Field(description='단지·건물 이름 (오피스텔·아파트)')
     ] = None
+    supply_area_applies: Annotated[
+        bool,
+        Field(exclude=True, description='목록 면적이 공급면적일 수 있는 매물(아파트 목록·아파트 유형·유형 모름)인지. 출력하지 않는다. 참이면 공급면적을 모를 때 supply_area_m2 가 null(모름), 거짓이면 supply_area_m2 키를 뺀다(해당 없음)')
+    ] = False
     supply_area_m2: Annotated[
         float | None,
-        Field(description='공급면적 (㎡). 다방 목록은 아파트 면적을 공급면적으로만 줘서 아파트에만 있고 area_m2 는 null 이다 (전용은 listing)')
+        Field(description='공급면적 (㎡). 다방 목록은 아파트 면적을 공급면적으로만 줘서 아파트(와 유형 모름)에만 있고 그때 area_m2 는 null 이다 (전용은 listing)')
     ] = None
 
     def not_applicable_fields(self) -> frozenset[str]:
         fields = super().not_applicable_fields()
         if self.trade_type != '월세':
             fields = fields | {'short_term'}
-        if self.complex_name is None and not is_complex_type(self.property_type):
+        # 유형을 모르면(None) 단지 이름이 있을 수 있어 모름(null)으로 둔다
+        if self.complex_name is None and self.property_type is not None and not is_complex_type(self.property_type):
             fields = fields | {'complex_name'}
-        if self.supply_area_m2 is None and (self.property_type is None or not self.property_type.startswith(APARTMENT_TYPE)):
+        if self.supply_area_m2 is None and not self.supply_area_applies:
             fields = fields | {'supply_area_m2'}
         return fields
 
@@ -234,8 +238,8 @@ class DabangPage(NamedTuple, Generic[T]):
 
     rows: list[T]
     total: int | None
-    # 서버 hasMore (다음 쪽이 있는지)
-    has_more: bool
+    # 서버 hasMore (다음 쪽이 있는지). 다방이 hasMore 를 주지 않으면 None (더 있는지 모름)
+    has_more: bool | None
     # 다방이 줄 목록에 섞어 줘서 뺀 빈 항목(null) 수. 뺀 자리도 서버의 칸이라 빈 쪽인지 가를 때와 이어 받을 위치를 셀 때 더한다
     dropped: int = 0
 
@@ -247,8 +251,8 @@ class DabangPages(NamedTuple, Generic[T]):
     rows: list[T]
     # 처음 받은 쪽의 total
     total: int | None
-    # 다방에 더 있는지
-    has_more: bool
+    # 다방에 더 있는지. None 이면 다방이 그 쪽의 hasMore 를 주지 않아 거기서 멈췄다 (fetch_stop_notes 가 [참고])
+    has_more: bool | None
     # 쪽 수 상한(`max_pages`)까지 받고도 limit 을 못 채웠는데 다방에 더 있는지 (`fetch_stop_notes`)
     capped: bool
     # 이어 받기이거나 둘째 쪽 이후라 앞 쪽이 hasMore 였는데, 다음 쪽을 물으니 다방이 결과(result null)를 주지 않아 멈췄는지

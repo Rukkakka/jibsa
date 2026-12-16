@@ -58,7 +58,8 @@ class DabangNearbyComplex(BaseModel):
 class DabangNearbyComplexes(Result):
     """단지 평형대 평당가와 반경 1km 주변 단지 비교 (다방 웹 단지 화면 평당가 칸의 기본 탭 'N평대 비교').
 
-    `notes`: 평형 안내
+    `notes`: 대표 평형 안내([참고])와 평형 목록 빈 항목 안내, 'N평대 비교' 탭이 없다는 [참고], 평형대 비교·주변 단지·평당 평균가를 주지 않았다는 [실패],
+    단지 ID 가 없어 뺀 주변 단지의 [제외]
     """
 
     model_config = ConfigDict(

@@ -11,7 +11,7 @@ from jibsa.cli.common.options import (
 from jibsa.cli.common.output import emit, handle_errors
 from jibsa.cli.common.paging import decode_next, encode_next
 from jibsa.cli.dabang.common import SOURCE
-from jibsa.cli.dabang.hints import LISTING_HINTS
+from jibsa.cli.dabang.hints import LISTING_HINTS_BY_KIND
 from jibsa.cli.dabang.search.common import radius_option, require_center, search_place
 from jibsa.core.geo import DEFAULT_RADIUS_KM
 from jibsa.core.notes import note
@@ -73,7 +73,10 @@ DetailsOption = Annotated[
 ]
 BuiltWithinOption = Annotated[
     int | None,
-    typer.Option('--building-age-max', min=0, help='사용승인 뒤 이 햇수 이내 건물만 (년). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인'),
+    typer.Option(
+        '--building-age-max', min=0, max=100,
+        help='사용승인 뒤 이 햇수 이내 건물만 (년, 최대 100). 다방은 연도로 세어 10 이면 10년 전 해의 1월 1일 이후 승인',
+    ),
 ]
 FloorOption = Annotated[
     list[str] | None,
@@ -170,8 +173,9 @@ def search(
         ('household', households_min, households_max),
         ('parking', parking_per_household_min, None),
     )
-    given_trades = split_csv(trade, TRADE_TYPES_BY_KIND[kind], '--trade', LISTING_HINTS)
-    conditions_ = split_csv(condition, CONDITIONS_BY_KIND[kind], '--condition', LISTING_HINTS)
+    hints = LISTING_HINTS_BY_KIND[kind]
+    given_trades = split_csv(trade, TRADE_TYPES_BY_KIND[kind], '--trade', hints)
+    conditions_ = split_csv(condition, CONDITIONS_BY_KIND[kind], '--condition', hints)
     if conditions_ and '단기임대' in conditions_ and '세안고' in conditions_:
         # 세안고는 매매, 단기임대는 월세 매물 조건이라 함께 맞는 매물이 없다. 단기임대가 거래를 월세로 좁힌 뒤 아래 세안고 검사에
         # 맡기면 --trade 매매 를 이미 줬어도 매매를 넣으라고 안내한다 (2026-11-13 리뷰)
@@ -190,8 +194,8 @@ def search(
                 '다방 단기임대는 월세 매물에 붙는 표시라 --trade 월세 와 함께 쓰세요',
                 param_hint='--condition',
             )
-        if not given_trades and (price_min is not None or price_max is not None):
-            # 월세로 정한 뒤 infer_trade_types 에 맡기면 주지 않은 '--trade 월세 에는 해당 금액이 없어' 로 막혀 까닭을 알 수 없다
+        if price_min is not None or price_max is not None:
+            # 월세로 정한 뒤 infer_trade_types 에 맡기면 주지 않았거나 매매와 함께 준 '--trade 월세 에는 해당 금액이 없어' 로 막혀 까닭을 알 수 없다
             raise typer.BadParameter(
                 '다방 단기임대는 월세 매물이라 매매가 조건(--price-min/--price-max)과 함께 쓸 수 없습니다',
                 param_hint='--condition',
@@ -217,8 +221,8 @@ def search(
             '다방 웹도 거래 유형에 매매가 있을 때만 세안고를 보여 줍니다. --trade 에 매매를 넣으세요',
             param_hint='--condition',
         )
-    floors = split_csv(floor, tuple(FLOOR_FILTER_BY_LABEL), '--floor', LISTING_HINTS)
-    rooms = split_csv(room, ROOM_LABELS_BY_KIND[kind], '--room', LISTING_HINTS)
+    floors = split_csv(floor, tuple(FLOOR_FILTER_BY_LABEL), '--floor', hints)
+    rooms = split_csv(room, ROOM_LABELS_BY_KIND[kind], '--room', hints)
     with handle_errors(SOURCE), DabangClient() as client:
         conditions = DabangListingConditions(
             trade_types=trade_types,

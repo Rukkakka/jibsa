@@ -115,12 +115,13 @@ class DabangListingDetail(ListingDetail):
         if self.trade_type != '월세' or self.short_term_period is None:
             fields = fields | {'short_term_period'}
         # 상세 유형은 '오피스텔(분리형)'·'원룸(분리형,복층)' 처럼 구조를 붙여 온다 (2026-10-25 실측). 다방이 단지 ID 를 주면
-        # 유형과 상관없이 두고, 없을 때만 유형으로 해당 없음(키 삭제)과 모름(null)을 가른다
-        if self.complex_id is None and not is_complex_type(self.property_type):
+        # 유형과 상관없이 두고, 없을 때만 유형으로 해당 없음(키 삭제)과 모름(null)을 가른다. 유형을 모르면(None) 단지·오피스텔일
+        # 수 있어 모름(null)으로 둔다
+        if self.complex_id is None and self.property_type is not None and not is_complex_type(self.property_type):
             fields = fields | {'complex_id'}
         # 다방은 계약면적을 오피스텔에만 주고 다른 유형은 0 으로 준다 (2026-11-13 실측: 상세 46건 중 오피스텔 5건만 값이 있다).
         # 오피스텔인데 값이 없으면 해당 없음이 아니라 모름(null)이라 키를 둔다 (공급면적과 같다)
-        if self.contract_area_m2 is None and (self.property_type is None or not self.property_type.startswith(OFFICETEL_TYPE)):
+        if self.contract_area_m2 is None and self.property_type is not None and not self.property_type.startswith(OFFICETEL_TYPE):
             fields = fields | {'contract_area_m2'}
         # 세입자 낀 매물·LH 전세임대는 웹이 거래 유형과 상관없이 표시만 보고 보여 준다. 해당 없는 거래는 키를 빼되 다방이
         # 표시를 붙였으면 웹처럼 둔다

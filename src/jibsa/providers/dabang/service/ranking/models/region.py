@@ -26,8 +26,8 @@ class DabangRegionRankingEntry(BaseModel):
     )
 
     rank: Annotated[
-        int,
-        Field(description='순위')
+        int | None,
+        Field(description='순위 (1 이 가장 높다). 다방이 주지 않으면 null')
     ]
     name: Annotated[
         str | None,
@@ -122,7 +122,7 @@ class DabangRegionRanking(OptionalPage[DabangRegionRankingEntry]):
     `total` 은 범위 안 순위가 있는 동·단지 수다. `has_more` 는 순위가 더 있는지다.
 
     `notes`: 일부 안내, 첫 쪽부터 다방이 순위를 주지 않았다는 `[실패]` 안내 (그때 `items`·`total`·`has_more` 는 null 이다),
-    다음 쪽을 주지 않아 멈췄다는 `[일부]` 안내
+    다음 쪽을 주지 않아 멈췄다는 `[일부]` 안내, 다방이 다음 쪽이 있는지 알려 주지 않았다는 `[참고]` 안내 (그때 `has_more` 는 null)
     """
 
     model_config = ConfigDict(

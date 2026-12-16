@@ -51,7 +51,7 @@ def neighborhood_command(
         )
     with handle_errors(SOURCE), DabangClient() as client:
         dong = resolve_dong(
-            client, region, subject='동네정보', elsewhere='jibsa dabang station-prices <역> 이나 search listings',
+            client, region, subject='동네정보', elsewhere='jibsa dabang station-prices <역> 이나 jibsa dabang search listings room <역>',
         )
         result = get_neighborhood(client, dong, topics, ranks=ranks)
         emit(result, pretty)

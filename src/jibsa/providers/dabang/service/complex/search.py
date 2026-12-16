@@ -4,7 +4,10 @@ from jibsa.core.geo import (
     DEFAULT_RADIUS_KM,
     box_around,
 )
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.core.numbers import AmountSet
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.common import (
@@ -33,6 +36,7 @@ from jibsa.providers.dabang.service.common.models import (
 from jibsa.providers.dabang.service.common.paging import (
     duplicate_note,
     fetch_pages,
+    finished_total,
     more_list_notes,
 )
 from jibsa.providers.dabang.service.common.text import (
@@ -48,13 +52,13 @@ from jibsa.providers.dabang.service.complex.models.search import (
 from jibsa.providers.dabang.service.region.region import dong_bbox
 
 
-def _summary(item: DabangComplexListItemModel) -> DabangComplexSummary:
+def _summary(item: DabangComplexListItemModel, complex_id: str) -> DabangComplexSummary:
     counts = item.room_count
     price = item.real_price
     sale = manwon_from_text(price.sale) if price else None
     lease = manwon_from_text(price.lease) if price else None
     return DabangComplexSummary(
-        complex_id=item.complex_id,
+        complex_id=complex_id,
         name=item.complex_name,
         complex_type=COMPLEX_KIND_BY_TYPE.get(item.complex_type or ''),
         occupancy_years=building_years(item.complex_desc),
@@ -119,17 +123,24 @@ def search_complexes(
             category=category, search_type=search_type, filters=filters, code=code, id=place_id, bbox=bbox,
             zoom=ZOOM_BY_SEARCH_TYPE[search_type], page=page,
         )).result
-        return None if result is None else DabangPage(result.list_, result.total, bool(result.has_more), result.null_items('list_'))
+        # result 나 단지 목록이 null 이면 그 쪽을 받지 못한 것이다 (2026-11-29 실측: 0곳이면 빈 목록, 2026-12-14 사용자 결정).
+        # fetch_pages 가 첫 쪽이면 failed([실패]), 뒤 쪽이면 cut_short([일부])로 알린다. hasMore 는 그대로 넘긴다 (null 이면 모름)
+        if result is None or result.list_ is None:
+            return None
+        return DabangPage(result.list_, result.total, result.has_more, result.null_items('list_'))
 
     # limit 은 받은 단지 수로 센다. 다른 동이라 뺀 단지만큼 다음 쪽을 더 받지 않는다 (매물 목록과 같다)
     pages = fetch_pages(fetch, limit)
-    total, has_more, received = pages.total, None if pages.failed else pages.has_more, len(pages.rows)
+    has_more, received = None if pages.failed else pages.has_more, len(pages.rows)
     complexes: list[DabangComplexSummary] = []
-    other_dong = duplicate = 0
+    other_dong = duplicate = no_id = 0
     # 다방 단지 목록은 쪽마다 순서가 흔들려 앞 쪽 끝의 단지를 다음 쪽 첫머리에 다시 준다 (정렬 옵션이 없다). 2026-10-26 실측:
     # 잠실동 아파트 1쪽 23·24번째(신동아로쟌뷰·갤러리아팰리스)가 2쪽 1·2번째로 다시 와 3쪽까지 71줄 중 단지는 69곳이었다
     seen_ids: set[str] = set()
     for item in pages.rows:
+        if not item.complex_id:
+            no_id += 1
+            continue
         if item.complex_id in seen_ids:
             duplicate += 1
             continue
@@ -137,14 +148,22 @@ def search_complexes(
         if keep_gids is not None and item.gid not in keep_gids:
             other_dong += 1
             continue
-        complexes.append(_summary(item))
+        complexes.append(_summary(item, item.complex_id))
+    # 겹쳐 온 줄·번호 없는 줄이 있으면 받은 줄 수가 단지 수가 아니다
+    total = finished_total(pages, uncounted=duplicate + no_id)
     if other_dong:
         notes.append(note('제외', f'동 경계를 덮는 사각형에서 받은 단지 중 다른 동 {other_dong}곳을 뺐습니다'))
     notes += duplicate_note(duplicate, what='단지', unit='곳')
-    # 조건 옵션이 없어 범위만 권한다. 동은 지역을, 역·대학·좌표는 반경을 권한다. --radius 가 없어도 역은 다방이 정한 역
-    # 반경·대학은 대학 둘레라 더 좁은 지역이 없고 --radius 로 좁힌다 (limit_notes 의 radius 설명, 분양 search_sales 와 같다.
-    # 2026-11-11 리뷰·실측: 강남역 --limit 1 이 범위 '강남역 다방 역 반경' 에 '지역을 좁히세요')
-    narrow = '반경' if radius_km is not None or place.kind != 'dong' else '지역'
+    if no_id:
+        notes.append(note('제외', f'다방이 번호를 주지 않은 단지 {no_id}곳은 넣지 못하고 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
+    if any(summary.name is None for summary in complexes):
+        notes.append(note('참고', f'다방이 단지 이름을 비워 준 단지가 있어 name 이 null 입니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    # 조건 옵션이 없어 범위만 권한다. 역·대학·좌표·--radius 검색은 --radius 로 반경을 좁힐 수 있어 반경을 권한다. --radius 가
+    # 없어도 역은 다방이 정한 역 반경·대학은 대학 둘레라 더 좁은 지역이 없고 --radius 로 좁힌다 (limit_notes 의 radius 설명, 분양
+    # search_sales 와 같다. 2026-11-11 리뷰·실측: 강남역 --limit 1 이 범위 '강남역 다방 역 반경' 에 '지역을 좁히세요').
+    # --radius 없는 동 검색은 이미 동 하나라 더 좁힐 지역이 없어 좁히라고 하지 않고 --limit 만 말한다
+    # (2026-12-14 리뷰: 역삼동 -t 오피스텔 --limit 1 이 '지역을 좁히세요')
+    narrow = None if radius_km is None and place.kind == 'dong' else '반경'
     if has_more and received >= limit and keep_gids is not None and other_dong:
         # 동 검색은 동을 덮는 사각형의 다방 목록에서 그 동만 남겨, 늘려도 다른 동이 대부분이다. '지역을 좁히세요' 는 이미 동
         # 하나라 따를 수 없었고 total 도 사각형 안 수였다 (2026-11-11 LLM 사용 시험: 반포동 --limit 60 에 반포동 6곳, total 348).

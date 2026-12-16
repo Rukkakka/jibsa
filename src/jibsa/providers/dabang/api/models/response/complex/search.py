@@ -55,13 +55,13 @@ class DabangComplexListItemModel(DabangBaseResponseModel):
         Field(description="'APT' 또는 'OFFICETEL'", alias='complexType')
     ] = None
     complex_id: Annotated[
-        str,
-        Field(description='단지 ID', alias='complexId')
-    ]
+        str | None,
+        Field(description='단지 ID. 비었으면(null·빈 글자) 줄을 가리킬 수 없어 서비스가 그 줄을 뺀다', alias='complexId')
+    ] = None
     complex_name: Annotated[
-        str,
+        str | None,
         Field(description='단지 이름', alias='complexName')
-    ]
+    ] = None
     complex_desc: Annotated[
         str | None,
         Field(description='종류 · 연차 · 세대수', alias='complexDesc')
@@ -92,9 +92,9 @@ class DabangComplexListResultModel(DabangBaseResponseModel):
     """단지 지도 목록 `result` (24곳씩)."""
 
     list_: Annotated[
-        list[DabangComplexListItemModel],
-        Field(description='단지', alias='list')
-    ] = []
+        list[DabangComplexListItemModel] | None,
+        Field(description='단지. null 이면 그 쪽을 받지 못한 것 (0곳이면 다방은 빈 목록과 total 0 을 준다)', alias='list')
+    ] = None
     total: Annotated[
         int | None,
         Field(description='단지 수')

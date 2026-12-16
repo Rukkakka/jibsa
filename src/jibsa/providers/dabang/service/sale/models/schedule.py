@@ -75,9 +75,9 @@ class DabangSaleScheduleItem(BaseModel):
     )
 
     date: Annotated[
-        str,
-        Field(description='날 (YYYY-MM-DD)')
-    ]
+        str | None,
+        Field(description='날 (YYYY-MM-DD). 다방이 준 날을 읽지 못하면 null 이고 notes 의 [참고] 가 원래 글자를 알린다')
+    ] = None
     kind: Annotated[
         str | None,
         Field(description="종류 ('접수', '당첨자발표' 등 다방 표시)")
@@ -87,22 +87,22 @@ class DabangSaleScheduleItem(BaseModel):
         Field(description="일정 글의 시·도 ('서울', '경기'). 글이 시·도 없이 시나 단지 이름으로 시작하면 null")
     ] = None
     text: Annotated[
-        str,
-        Field(description="일정 글 ('[청약접수] 인천 … (~10/27)')")
-    ]
+        str | None,
+        Field(description="일정 글 ('[청약접수] 인천 … (~10/27)'). 다방이 글을 주지 않으면 null")
+    ] = None
     presale_id: Annotated[
         str | None,
         Field(description='분양 ID')
     ] = None
     # 그 날 상세를 받지 않은 줄(--details·--region 없이)은 해당 없음이라 키를 빼고, 받았는데 그 날
-    # 상세에서 이 줄을 찾지 못하면 모름이라 null 로 낸다 (`fetched`)
+    # 상세에서 이 줄을 찾지 못하거나 --details 에서 그 날 표를 받지 못했으면 모름이라 null 로 낸다 (`fetched`)
     presale: Annotated[
         DabangSaleScheduleSale | None,
-        Field(description='분양 단지 정보 (--details·--region 일 때만. 그 날 상세에서 같은 분양·종류를 찾지 못한 줄은 null)')
+        Field(description='분양 단지 정보 (--details·--region 일 때만. 그 날 상세에서 같은 분양·종류를 찾지 못했거나 --details 에서 그 날 표를 받지 못한 줄은 null)')
     ] = None
     fetched: Annotated[
         bool,
-        Field(exclude=True, description='그 날 분양 단지 표(상세)를 받았는지. 받지 않았으면 presale 키를 뺀다')
+        Field(exclude=True, description='그 날 분양 단지 표(상세)를 받았거나 받으려다 못 받았는지. 받지 않았으면 presale 키를 뺀다')
     ] = False
 
     @model_serializer(mode='wrap')
@@ -116,10 +116,10 @@ class DabangSaleScheduleItem(BaseModel):
 class DabangSaleSchedule(Page[DabangSaleScheduleItem]):
     """날짜별 청약 일정.
 
-    `notes`: 일부·거르기 안내
+    `notes`: 일부·거르기 안내, 하루 표를 받지 못한 [실패]
 
     `total`: 기간 안 일정 수. `--region` 으로 거르면 거른 뒤 수이고, 거르다 `--limit` 을 넘겨 뒤 날을 보지 않고 멈췄거나
-    다방이 빈 항목을 줘 셀 수 없으면 null (안내의 'N건 중' 은 거르기 전 수다)
+    다방이 빈 항목을 주거나 일정 목록을 주지 않았으면 셀 수 없어 null (안내의 'N건 중' 은 거르기 전 수다)
     """
 
     model_config = ConfigDict(

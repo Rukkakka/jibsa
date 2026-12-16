@@ -85,6 +85,16 @@ def get_nearby_complexes(client: DabangClient, complex_id: str, *, space_seq: in
             complex_id=complex_id, pyeong_id=space_seq, nearby={'sale': None, 'jeonse': None}, url=COMPLEX_URL.format(complex_id), notes=notes,
         )
     near = result.near_complexes
+    if near is None:
+        notes.append(note('실패', f'다방이 주변 단지를 주지 않아 nearby 의 sale·jeonse 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    else:
+        if near.trade is None:
+            notes.append(note('실패', f'다방이 주변 단지 매매 쪽을 주지 않아 nearby.sale 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+        if near.lease is None:
+            notes.append(note('실패', f'다방이 주변 단지 전월세 쪽을 주지 않아 nearby.jeonse 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
+    # 리뷰 오탐 (2026-12-15): 다방은 거래 없는 평형·단지도 이 칸을 주고 안쪽 값만 null 로 준다 (매매 0건 메이플자이 299902, 거래 0건 신축 오티에르반포 6a0170613930fc590d9ecc0f87c3). 칸 자체의 null 은 없음이 아니라 못 받음이다
+    if result.area_average_price is None:
+        notes.append(note('실패', f'다방이 평형대 평당 평균가를 주지 않아 area_prices 를 알 수 없습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}'))
     # 매매·전월세 쪽이 null 이면 그 쪽은 모름(null), 비어 있으면 []
     sale_rows = [_nearby_complex(row) for row in near.trade] if near and near.trade is not None else None
     lease_rows = [_nearby_complex(row) for row in near.lease] if near and near.lease is not None else None

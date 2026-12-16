@@ -13,9 +13,9 @@ class DabangTradeRankingItemModel(DabangBaseResponseModel):
     """거래 순위 한 칸."""
 
     rank: Annotated[
-        int,
-        Field(description='순위')
-    ]
+        int | None,
+        Field(description='순위. 다방이 주지 않으면 null')
+    ] = None
     trade_count: Annotated[
         int | None,
         Field(description='기간 안 거래 수', alias='tradeCount')

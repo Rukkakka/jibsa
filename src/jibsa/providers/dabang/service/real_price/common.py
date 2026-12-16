@@ -57,14 +57,18 @@ def primary_space(client: DabangClient, complex_id: str, *, verb: str) -> tuple[
         verb: 안내 끝말 ('찾았습니다'·'비교했습니다').
 
     Raises:
-        JibsaError: 단지가 없거나 평형이 없을 때 (NOT_FOUND), 다방이 평형 목록을 주지 않았을 때 (UPSTREAM_ERROR).
+        JibsaError: 단지가 없거나 평형이 없을 때 (NOT_FOUND), 다방이 대표 평형도 평형 목록도 주지 않았을 때 (UPSTREAM_ERROR).
     """
     result = fetch_complex(client, complex_id)
-    if result.spaces is None:
-        # 다방은 단지 상세에 평형을 늘 하나 이상 주므로 null 은 못 받은 것이다 (빈 목록은 아래 NOT_FOUND)
-        raise JibsaError(code='UPSTREAM_ERROR', message=f'다방이 단지의 평형 목록을 주지 않았습니다: {complex_id}', hint=UPSTREAM_MISSING_HINT)
     chosen = primary_space_of(result)
     if chosen is None:
+        if result.spaces is None:
+            # 대표 평형도 평형 목록도 주지 않았다. 다방은 단지 상세에 평형을 늘 하나 이상 주므로 null 은 못 받은 것이다 (빈 목록은 아래 NOT_FOUND)
+            raise JibsaError(
+                code='UPSTREAM_ERROR',
+                message=f'다방이 단지의 평형 목록을 주지 않았습니다: {complex_id}',
+                hint=UPSTREAM_MISSING_HINT,
+            )
         raise JibsaError(
             code='NOT_FOUND',
             message=f'다방 단지의 평형을 찾지 못했습니다: {complex_id}',

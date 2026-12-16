@@ -58,8 +58,8 @@ class DabangTypeCount(BaseModel):
     )
 
     property_type: Annotated[
-        str,
-        Field(description='매물 유형 (주택/빌라, 오피스텔, 아파트)')
+        str | None,
+        Field(description='매물 유형 (주택/빌라, 오피스텔, 아파트). 다방이 주지 않으면 null')
     ]
     count: Annotated[
         int | None,
@@ -80,11 +80,11 @@ class DabangCountStats(BaseModel):
 
     count: Annotated[
         int | None,
-        Field(description='합계')
+        Field(description='합계 (유형 하나의 수라도 모르거나 빈 항목을 뺐으면 null)')
     ] = None
     by_type: Annotated[
-        list[DabangTypeCount],
-        Field(description='매물 유형별')
+        list[DabangTypeCount] | None,
+        Field(description='매물 유형별. 다방이 유형 목록을 주지 않으면 null')
     ]
     ranking: Annotated[
         DabangRank | None,
@@ -100,8 +100,8 @@ class DabangTypePrice(BaseModel):
     )
 
     complex_type: Annotated[
-        str,
-        Field(description='단지 유형 (아파트, 오피스텔)')
+        str | None,
+        Field(description='단지 유형 (아파트, 오피스텔). 다방이 주지 않으면 null')
     ]
     trade_averages: Annotated[
         dict[str, AmountSet | None],
@@ -117,8 +117,8 @@ class DabangPriceStats(BaseModel):
     )
 
     by_type: Annotated[
-        list[DabangTypePrice],
-        Field(description='단지 유형별 평균가')
+        list[DabangTypePrice] | None,
+        Field(description='단지 유형별 평균가. 다방이 유형 목록을 주지 않으면 null')
     ]
     ranking: Annotated[
         DabangRank | None,
@@ -134,8 +134,8 @@ class DabangAgeGroup(BaseModel):
     )
 
     age: Annotated[
-        str,
-        Field(description="연령대 ('20대', '10대 이하', '60대 이상')")
+        str | None,
+        Field(description="연령대 ('20대', '10대 이하', '60대 이상'). 다방이 주지 않으면 null")
     ]
     count: Annotated[
         int | None,
@@ -167,8 +167,8 @@ class DabangPopulation(BaseModel):
         Field(description='여성')
     ] = None
     ages: Annotated[
-        list[DabangAgeGroup],
-        Field(description='연령대별')
+        list[DabangAgeGroup] | None,
+        Field(description='연령대별. 다방이 연령대를 주지 않으면 null')
     ]
     ranking: Annotated[
         DabangRank | None,
@@ -197,7 +197,7 @@ class DabangCategoryRank(BaseModel):
     ] = None
     counts: Annotated[
         dict[str, int | None] | None,
-        Field(description="구성 ({'편의점': 204, '세탁소': 62}, 어린이집은 설립 구분 {'공공': 3})")
+        Field(description="구성 ({'편의점': 204, '세탁소': 62}, 어린이집은 설립 구분 {'공공': 3}). 다방이 구성을 주지 않으면 null, 빈 구성이면 {}")
     ] = None
     ranking: Annotated[
         DabangRank | None,
@@ -208,7 +208,7 @@ class DabangCategoryRank(BaseModel):
 class DabangNeighborhood(Result):
     """다방 동네정보 요약. 고르지 않은 주제는 키가 없다.
 
-    `notes`: 빈 항목 안내
+    `notes`: 빈 항목·뺀 항목 안내, 다방이 주제·목록을 주지 않았다는 `[실패]`
     """
 
     model_config = ConfigDict(

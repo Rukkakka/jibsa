@@ -20,7 +20,7 @@ search_app = typer.Typer(
 
 QueryArgument = Annotated[
     str | None,
-    typer.Argument(help="동·역·대학 이름 (예: 역삼동, '강남구 신사동', 강남역, 홍익대학교). --lat/--lng 를 주면 생략")
+    typer.Argument(help="동·역·대학 이름 (예: 역삼동, '강남구 신사동', 강남역, 홍익대학교). 좌표로 찾으려면 이름 없이 --lat/--lng 를 준다")
 ]
 LatOption = Annotated[float | None, typer.Option(help='중심 위도 (이름 대신)')]
 LngOption = Annotated[float | None, typer.Option(help='중심 경도 (이름 대신)')]
@@ -30,11 +30,15 @@ def radius_option(help: str) -> object:
     return typer.Option('--radius', min=MIN_RADIUS_KM, max=MAX_RADIUS_KM, help=help)
 
 def require_center(query: str | None, lat: float | None, lng: float | None) -> None:
+    """이름과 좌표 중 정확히 하나를 받는다. 둘 다 주면 어느 쪽으로 찾았는지 헷갈린다 (당근 `require_one_place` 와 같은 문구)."""
     require_korea(lat, lng)
-    if query is None and (lat is None or lng is None):
+    has_coordinate = lat is not None and lng is not None
+    if query is None and not has_coordinate:
         raise typer.BadParameter('동·역·대학 이름 또는 --lat/--lng 를 주세요', param_hint='query')
+    if query is not None and has_coordinate:
+        raise typer.BadParameter('동·역·대학 이름과 --lat/--lng 는 함께 줄 수 없습니다. 하나만 주세요', param_hint='query')
 
 def search_place(client: DabangClient, query: str | None, lat: float | None, lng: float | None) -> DabangPlace:
     if lat is not None and lng is not None:
-        return DabangPlace(kind='point', name=query or f'{lat},{lng}', lat=lat, lng=lng)
+        return DabangPlace(kind='point', name=f'{lat},{lng}', lat=lat, lng=lng)
     return resolve_places(client, query or '')

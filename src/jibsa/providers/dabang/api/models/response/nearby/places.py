@@ -1,13 +1,20 @@
 """응답 모델: 매물·단지·분양 둘레의 지하철역·버스 노선과 주변 시설 (nearby)."""
-from pydantic import Field
+from pydantic import (
+    Field,
+    field_validator,
+)
 
+from jibsa.core.schema import add_null_item_tally
 from jibsa.providers.dabang.api.models.response.common import (
     DabangBaseResponseModel,
     DabangV5ResponseModel,
     Meters,
 )
 
-from typing import Annotated
+from typing import (
+    Annotated,
+    Any,
+)
 
 
 class DabangNearLineModel(DabangBaseResponseModel):
@@ -23,9 +30,9 @@ class DabangNearStationModel(DabangBaseResponseModel):
     """가까운 지하철역 하나."""
 
     name: Annotated[
-        str,
-        Field(description='역 이름')
-    ]
+        str | None,
+        Field(description='역 이름. null 인 역은 서비스가 빼고 안내한다')
+    ] = None
     distance: Annotated[
         Meters,
         Field(description='거리 (m). 정수로 온다 (2026-11-20 실측: 은마 transit/near 역·버스 정류장 모두 int, 소수는 주변 시설 near 의 pois 만). 웹(distance-km-m 청크 x)도 반올림 없이 그대로 보인다. 소수로 와도 단지 정보 전체가 깨지지 않게 Meters 로 받는다')
@@ -40,9 +47,9 @@ class DabangNearStationsModel(DabangBaseResponseModel):
     """반경 안 지하철역."""
 
     list_: Annotated[
-        list[DabangNearStationModel],
-        Field(description='가까운 순 역', alias='list')
-    ] = []
+        list[DabangNearStationModel] | None,
+        Field(description='가까운 순 역. null 이면 모름 (없으면 다방은 빈 목록을 준다)', alias='list')
+    ] = None
     radius: Annotated[
         int | None,
         Field(description='반경 (m, 1000)')
@@ -53,9 +60,9 @@ class DabangNearRoutesModel(DabangBaseResponseModel):
     """반경 안 버스 노선 (노선마다 첫·막차, 배차가 오지만 jibsa 는 수만 쓴다)."""
 
     list_: Annotated[
-        list[dict[str, object]],
-        Field(description='버스 노선', alias='list')
-    ] = []
+        list[dict[str, object] | None] | None,
+        Field(description='버스 노선. null 이면 모름. 수만 세며 null 원소는 서비스가 세어 bus_route_count 를 null 로 둔다', alias='list')
+    ] = None
     radius: Annotated[
         int | None,
         Field(description='반경 (m, 500)')
@@ -100,9 +107,9 @@ class DabangNearGroupModel(DabangBaseResponseModel):
     """
 
     query: Annotated[
-        str,
-        Field(description='시설 종류 코드')
-    ]
+        str | None,
+        Field(description='시설 종류 코드. null 인 묶음은 서비스가 빼고 안내한다')
+    ] = None
     pois: Annotated[
         list[DabangNearPoiModel],
         Field(description='시설. 편의 종류는 거리순 15곳까지, 어린이집·CCTV 는 순서가 섞여 온다 (2026-11-13 실측)')
@@ -113,17 +120,17 @@ class DabangNearResultModel(DabangBaseResponseModel):
     """가까운 시설 `result`."""
 
     convenience: Annotated[
-        list[DabangNearGroupModel],
-        Field(description='편의·교통')
-    ] = []
+        list[DabangNearGroupModel] | None,
+        Field(description='편의·교통. null 이면 모름')
+    ] = None
     safety: Annotated[
-        list[DabangNearGroupModel],
-        Field(description='안전')
-    ] = []
+        list[DabangNearGroupModel] | None,
+        Field(description='안전. null 이면 모름')
+    ] = None
     education: Annotated[
-        list[DabangNearGroupModel],
-        Field(description='교육')
-    ] = []
+        list[DabangNearGroupModel] | None,
+        Field(description='교육. null 이면 모름')
+    ] = None
 
 
 class DabangNearV5ResponseModel(DabangV5ResponseModel[DabangNearResultModel]):
@@ -149,6 +156,18 @@ class DabangPetPlaceModel(DabangBaseResponseModel):
         list[str] | None,
         Field(description="분류 ('가정,생활', '반려동물', '동물병원', 웹은 '#' 꼬리표로 보여 준다). null 이면 꼬리표 없음", alias='categoryList')
     ] = None
+
+    @field_validator('category_list', mode='before')
+    @classmethod
+    def drop_null_categories(cls, value: Any) -> Any:
+        """분류 목록 안의 null 원소는 빼고 그 수를 명령 전체 합에 더한다 (공통 `drop_null_items` 는 글자 목록을 보지 않는다).
+        목록 자체가 null 이면 그대로 둔다 (서비스가 [] 로 읽는다)."""
+        if not isinstance(value, list):
+            return value
+        kept = [item for item in value if item is not None]
+        if len(kept) < len(value):
+            add_null_item_tally(len(value) - len(kept))
+        return kept
 
 
 class DabangPetPlaceGroupModel(DabangBaseResponseModel):

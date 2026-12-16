@@ -42,7 +42,10 @@ def number_of(text: str | None, *, signed: bool = False) -> float | None:
 
 
 def count_of(text: str | None) -> int | None:
-    """'1,074개'·'60위'·'대학교 163명' 같은 글자의 (첫) 숫자를 정수로. 없으면 None."""
+    """'1,074개'·'60위'·'대학교 163명' 같은 글자의 (첫) 숫자를 정수로. 없으면 None.
+
+    소수는 버리므로 소수가 올 수 있는 칸(학급당 학생 수 같은 평균)에는 `number_of` 를 쓴다.
+    """
     number = number_of(text)
     return None if number is None else int(number)
 

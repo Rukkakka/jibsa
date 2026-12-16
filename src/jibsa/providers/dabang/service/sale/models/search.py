@@ -30,9 +30,9 @@ class DabangSaleSummary(BaseModel):
         Field(description='분양 ID. jibsa dabang sale 에 넘긴다')
     ]
     name: Annotated[
-        str,
-        Field(description='단지 이름')
-    ]
+        str | None,
+        Field(description='단지 이름. 다방이 비워 주면 null')
+    ] = None
     status: Annotated[
         str | None,
         Field(description='분양 상태 (분양예정·접수중·접수마감·입주예정·입주모집)')
@@ -88,7 +88,7 @@ class DabangSaleListResult(OptionalPage[DabangSaleSummary]):
 
     `total` 은 다방이 센 분양 단지 수다. 전국·시·도·시군구는 다방 분양 지역 목록의 '총 N건'이고, 동·역·대학·좌표는 지도 범위(사각형)
     안 수라 `total_approximate` 가 true 다 (동은 주소로 거르기 전 수).
-    `has_more` 는 더 받을 단지가 있는지다.
+    `has_more` 는 더 받을 단지가 있는지다. 다방이 다음 쪽이 있는지 알려 주지 않으면 null 이고 [참고] 로 알린다.
 
     `notes`: 범위·제외 안내. 첫 쪽을 받지 못하면 `[실패]` 이고 `items`·`total`·`has_more` 가 null 이다.
     """

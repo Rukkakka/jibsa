@@ -29,9 +29,9 @@ class DabangRegionalSchoolModel(DabangBaseResponseModel):
     """
 
     school_code: Annotated[
-        str,
-        Field(description='학교 코드', alias='schoolCode')
-    ]
+        str | None,
+        Field(description='학교 코드. 없으면 상세를 열 수 없어 그 줄을 뺀다', alias='schoolCode')
+    ] = None
     school_name: Annotated[
         str | None,
         Field(description='이름', alias='schoolName')
@@ -55,7 +55,7 @@ class DabangRegionalSchoolResultModel(DabangBaseResponseModel):
 
     list_: Annotated[
         list[DabangRegionalSchoolModel] | None,
-        Field(description='학교', alias='list')
+        Field(description='학교. null 이면 못 받은 것 (0곳이면 다방은 빈 목록을 준다)', alias='list')
     ] = None
     total: Annotated[
         int | None,

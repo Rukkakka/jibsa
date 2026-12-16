@@ -172,7 +172,7 @@ def test_change_count_decrease_is_negative(kind: ValueKind, values: dict[str, st
     # 다방은 인구·거래·매물 변화 수를 부호 없이('327명') 준다. 앞·지금 수가 있으면 그 차로 내서, changeStatus 가 빠지고
     # 변화율이 '0%' 로 반올림돼도 줄었으면 음수다
     row = DabangRegionRankingItemModel.model_validate({'rank': 1, 'regionName': '[가상]동', **values})
-    entry = _entry(row, kind, {})
+    entry = _entry(row, kind, set())
     assert (entry.count, entry.prev_count, entry.change_count, entry.change_percent) == (2000, 2001, -1, 0)
 
 
@@ -213,8 +213,9 @@ def test_region_ranking_sends_complex_type_like_the_web(
 def test_null_list_fields_read_as_missing_keys() -> None:
     # 서버가 비운 목록 칸에 null 을 주면 조회 전체가 파싱 에러로 끝나지 않고 키가 없을 때처럼 빈 목록이 된다.
     # 실제 응답으로는 재현되지 않아 null 을 직접 넣는다
+    # 쪽 목록 칸(roomList)은 null 이 못 받은 것이라 None 으로 남기고(2026-12-14 결정), 광고 칸처럼 개수만 쓰는 목록 칸은 키가 없을 때처럼 빈 목록이다
     result = DabangRoomListResultModel.model_validate({'roomList': None, 'premiumList': None, 'total': 0})
-    assert result.room_list == [] and result.premium_list == []
+    assert result.room_list is None and result.premium_list == []
     # `| None` 칸은 null 이 모름이라 빈 목록으로 바꾸지 않는다 (단지 학교·어린이집)
     assert DabangComplexEducationModel.model_validate({'nurserySchool': None}).nursery_school is None
 

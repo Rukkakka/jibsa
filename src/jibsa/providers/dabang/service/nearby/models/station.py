@@ -22,13 +22,13 @@ class DabangStationPrice(BaseModel):
     )
 
     property_type: Annotated[
-        str,
-        Field(description='매물 유형 (빌라, 오피스텔, 아파트)')
-    ]
+        str | None,
+        Field(description='매물 유형 (빌라, 오피스텔, 아파트). 다방이 주지 않으면 null')
+    ] = None
     room_type: Annotated[
-        str,
-        Field(description='방 개수 (원룸, 투룸)')
-    ]
+        str | None,
+        Field(description='방 개수 (원룸, 투룸). 다방이 주지 않으면 null')
+    ] = None
     asking_averages: Annotated[
         dict[str, AmountSet | None],
         Field(description=(

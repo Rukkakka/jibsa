@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from jibsa.core.address import normalize_address
 from jibsa.core.browser import EntryOpenError
 from jibsa.core.errors import JibsaError
+from jibsa.core.notes import UPDATE_MAYBE_NEEDED, note
+from jibsa.core.schema import add_null_item_tally
 from jibsa.providers.dabang.api.client import DabangClient
 from jibsa.providers.dabang.api.models.request.school.detail import (
     DabangEducationKinderSchoolV3RequestParameterModel,
@@ -70,7 +72,7 @@ def _fetch_education(fetch: Callable[[], T], level: EducationLevel, school_code:
     """학교·유치원·어린이집 상세 요청 하나. 다방 오류를 입력을 다시 보라는 안내로 바꾼다.
 
     Raises:
-        JibsaError: 다방이 시설을 주지 않을 때 (4xx 는 NOT_FOUND). 단계와 코드가 맞지 않거나 없는 코드면 다방이 500 을
+        JibsaError: 다방이 시설을 주지 않을 때 (다방이 없는 ID 라고 답하면 NOT_FOUND: 사유가 '존재하지 않…' 인 400, 404, 본문이 빈 403. `is_missing_id`). 단계와 코드가 맞지 않거나 없는 코드면 다방이 500 을
             줘서, 서버 고장과 가르지 못해 UPSTREAM_ERROR(status 500)로 두고 hint 로 입력을 다시 보게 한다.
     """
     try:
@@ -128,11 +130,20 @@ def _teachers(model: BaseModel, grades: tuple[tuple[str, str], ...]) -> list[Dab
     return [DabangTeacherGrade(grade=name, count=getattr(model, field)) for name, field in grades]
 
 
-def _services(values: list[str] | None) -> list[str] | None:
+def _services(values: list[str | None] | None) -> list[str] | None:
     # 다방이 null 로 주면 모름(null)이고 빈 목록으로 주면 없음([])이다. 유치원은 ' 특수학급' 처럼 앞에 빈칸이 붙어 온다 (2026-11-14 실측)
     if values is None:
         return None
-    return [value.strip() for value in values if value.strip()]
+    # null 원소는 빼고 그 수를 명령 전체 합에 더한다 (공통 `drop_null_items` 는 글자 목록을 보지 않는다)
+    add_null_item_tally(values.count(None))
+    return [value.strip() for value in values if value is not None and value.strip()]
+
+
+def _name_notes(name: str | None) -> list[str]:
+    """다방이 학교 이름을 주지 않아 name 이 null 이면 그 안내 (결과 하나라 0 또는 1곳)."""
+    if name is not None:
+        return []
+    return [note('참고', f'다방이 학교 이름을 주지 않아 name 이 null 인 곳이 1곳 있습니다. API 가 바뀌었을 수 있어 {UPDATE_MAYBE_NEEDED}')]
 
 
 def get_school(client: DabangClient, school_code: str, level: EducationLevel) -> DabangSchoolDetail | DabangChildcareDetail:
@@ -164,6 +175,7 @@ def get_school(client: DabangClient, school_code: str, level: EducationLevel) ->
             children_per_teacher=nursery.child_per_teacher,
             services=_services(nursery.provide_service),
             disclosure_url=nursery.link_url,
+            notes=_name_notes(nursery.name),
         )
     if level == '유치원':
         kinder = _fetch_education(
@@ -192,6 +204,7 @@ def get_school(client: DabangClient, school_code: str, level: EducationLevel) ->
             children_per_teacher=kinder.child_per_teacher,
             services=_services(kinder.provide_service),
             disclosure_url=kinder.link_url,
+            notes=_name_notes(kinder.name),
         )
     school_level: SchoolLevel = level
     school = _fetch_education(
@@ -226,4 +239,5 @@ def get_school(client: DabangClient, school_code: str, level: EducationLevel) ->
         ),
         advancement=_advancement(school, school_level),
         disclosure_url=school.link_url,
+        notes=_name_notes(school.name),
     )

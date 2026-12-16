@@ -85,8 +85,8 @@ class DabangSchoolDetail(Result):
         Field(description='초등학교 / 중학교 / 고등학교')
     ]
     name: Annotated[
-        str,
-        Field(description='학교 이름')
+        str | None,
+        Field(description='학교 이름. 다방이 주지 않으면 null')
     ]
     establishment: Annotated[
         str | None,
@@ -199,8 +199,8 @@ class DabangChildcareDetail(Result):
         Field(description='유치원 / 어린이집')
     ]
     name: Annotated[
-        str,
-        Field(description='이름')
+        str | None,
+        Field(description='이름. 다방이 주지 않으면 null')
     ]
     establishment: Annotated[
         str | None,

@@ -43,12 +43,11 @@ def schools_command(
         jibsa dabang search schools 역삼동 --level 어린이집 --establishment 공공
     """
     chosen_level = check_choice(level, EDUCATION_LEVELS, '--level')
-    # 빈 값은 주지 않은 것과 같이 전체다
-    given_establishment = (establishment or '').strip()
+    # 빈 글자·공백만 준 값도 주지 않은 것으로 보지 않고 검사해 사용법 오류로 막는다 (체크리스트 correctness-28)
     chosen_establishment = check_choice(
-        given_establishment, establishment_labels(chosen_level), '--establishment',
+        establishment, establishment_labels(chosen_level), '--establishment',
         context=f'--level {chosen_level} 의 설립 구분',
-    ) if given_establishment else None
+    ) if establishment is not None else None
     with handle_errors(SOURCE), DabangClient() as client:
         result = search_schools(
             client, resolve_dong(client, region, subject='동 안 학교', elsewhere=None), chosen_level,

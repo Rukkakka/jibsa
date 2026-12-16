@@ -71,9 +71,11 @@
    - 빈 항목(null)을 빼고 읽었거나 다음 쪽 표시를 주지 않은 목록에서 '하나뿐' 을 고르지 않는가. 빠진 자리가 같은 이름일 수 있다.
      예: `providers/naver/service/region/common.py` `pick_complex` (2026-12-09). 이름이 정확히 맞는 갈래(같은 이름 수만 세는 갈래)도, 그 까닭으로 멈출 때 `message` 끝의 이유도 모든 갈래에 닿는가.
      예: `providers/naver/service/region/search.py` `_find_subway_station` (역만 빈 항목에도 골랐다)·`_find_legal_division` (하나뿐인지 확인 못 한 갈래만 이유가 없었다)·`_check_ga_dongs` (`○가` 동 한 곳을 고르지 않는 갈래도 이유가 없었다), 2026-12-10.
+     예: `providers/dabang/service/region/region.py` `_match` 의 `lone_univ` (좌표 빈 동·둘째 대학을 뺀 뒤 '동·역 없음, 대학 하나뿐' 으로 세어 앞부분 대학을 골랐다, 2026-12-16).
    - 같은 이름이 빠졌을 수 있다고 세는 수(`dropped`)에는 이름을 몰라 같은 이름일 수 있는 항목만 넣는가. 이름이 다른 줄 아는 항목은 ID·위치가 없어도
      찾는 곳이 아니라, 세면 거짓 `[모호]`·'빠졌을 수 있습니다' 힌트가 나간다. 예: `providers/daangn/service/region/station.py` `find_station`
-     ('강남' 검색의 ID 없는 '강남구청' 하나를 세었다, 2026-12-14).
+     ('강남' 검색의 ID 없는 '강남구청' 하나를 세었다, 2026-12-14). 모른다고 세는 수(`uncounted`)도 잃은 것이 있을 수 있는 항목만 넣는다.
+     예: `providers/dabang/service/sale/schedule.py` `get_sale_schedule` 의 `dateless` (일정 0건인 날의 날짜만 비어도 `total` 이 null 이고 `[제외]` 였다, 2026-12-16).
 
    확인: 후보 목록에 걸린 `len(...) == 1`·`break`·`next(...)`·`[0]` 자리마다 그 목록이 어디서 왔는지 거슬러 본다.
    예: `providers/naver/service/region/search.py:141`·`:145`·`:170` (2026-11-16), `providers/daangn/service/school/school.py:206`.
@@ -97,7 +99,7 @@
 6. **서버 값 한 칸이 결과 전체를 깨뜨림.** 서버 글자·목록·헤더를 `int()`·`[0]`·`del`·`.encode` 로 바로 다루지 않는가 (그 칸만
    `null`·건너뛰기여야 한다). 확인: diff 의 그 호출과 Optional 아닌 list 필드에 빈 글자·'-'·null·소수를 넣어 본다.
    예: `providers/daangn/service/compare/complexes.py:254` (`is_year_month`. 연월 `int()` 로 비교 전체가 PARSE_ERROR).
-   언제: 서버 값에 `int(`·`float(`·`[0]`·`del `·`.split(`·`.encode` 를 바로 쓰는 `+` 줄, `api/models/response/` 의 필드 자료형을 바꾸거나
+   언제: 서버 값에 `int(`·`float(`·`[0]`·`del `·`.split(`·`.encode` 를 바로 쓰는 `+` 줄, 그 값을 거르는 조건을 `is not None` 으로 바꾸거나 새로 둔 줄(빈 글자가 남아 뒤의 `.split()[-1]` 에 닿는다: `providers/dabang/service/region/region.py` `_areas`, 2026-12-15 diff 리뷰), `api/models/response/` 의 필드 자료형을 바꾸거나
    응답 모델을 새로 더한 diff, 출력하지 않는 칸(좌표)의 하위 모델 필수 칸이 null 로 와도 명령 전체가 깨진다 (`providers/naver/api/models/response/common.py` `NaverCoordinatesModel`, 2026-12-09) (나눗셈·평균으로 나오는 값(원/평 등)을 `int` 로 받으면 소수 한 행에 ValidationError 가 나고, 덤
    조회면 `result_or_empty` 가 삼켜 목록 전체가 `null` 이 된다: `providers/naver/api/models/response/real_price.py`
    `NaverVillaPyeongPriceModel.pyeong_price`, 2026-11-19). 한 필드를 이 이유로 `float` 로 바꿨으면 같은 응답 모델 파일들의 다른 평균·나눗셈 필드(`average*`·`avg*`·`*AverageFee`)도 함께 본다 (2026-11-19 네이버 빌라 real-price 리뷰: 평당 호가 둘만 바꾸고 평균 관리비·시세 평균·실거래 평균·주간 평균 매물 수를 `int` 로 남김). 개수 평균은 출력 모델도 `int | float` 로 바꿔야 하고, `float` 만 쓰면 정수가 `1006.0` 으로 나가 출력이 바뀐다.
@@ -165,6 +167,8 @@
     언제: 지역·역·학교 해석 함수를 고치거나 새 경로가 부르게 한 diff, 같은 명령 안에서 경로마다 쓰는 칸이 다른 해석.
 20. **응답 객체 목록의 길이·합으로 계산하거나 자리를 세는 코드가 뺀 빈 항목을 보는가.** 기반 모델이 목록 안 null 원소를 빼고 칸마다 센다 (`null_items`). 그 목록으로 합계·평균·개수·순위·대표 고르기를 하는 코드는 계산한 값을 `null`(모름)로 두고, 쪽 넘김·`--limit` 자리를 세는 코드는 `len(목록)` 에 뺀 수를 더하며, 둘 다 `null_items_note` 로 `[제외]` 안내를 붙인다. 안 보면 적은 합계가 완전한 값처럼 나가거나 다음 쪽에서 같은 항목을 다시 받는다. 확인: 목록 길이를 쓰는 `len(`·`sum(`·`enumerate(`·`[0]`·`== 1`·빈 쪽 판정마다 빈 항목 하나를 섞은 응답을 넣어 본다. 목록을 그대로 보여 주기만 하면 보지 않아도 되고, 자리별 안내가 없어도 `emit` 의 공통 안내(`null_items_total_note`)가 뺀 수를 알리니 자리별 안내를 요구하지 않는다.
     예: `providers/dabang/service/neighborhood/info.py` `_type_counts` (유형 목록에서 빈 항목을 뺀 합계는 모름이다, 2026-11-21).
+    목록 원소 안의 목록 칸(다방 동네정보 유형의 `compositionList`)도 센다: `providers/dabang/service/neighborhood/info.py` `_type_counts` (2026-12-15 diff 리뷰).
+    빈 목록 `[]` 을 "0건" 으로 계산하기 전에 그 사이트가 0건을 실제로 어떻게 주는지(빈 목록인지, 0 값 항목인지, null 인지) 실측과 맞춘다: 같은 함수 (`[]` 이면 합계가 안내 없이 null 이었다, 2026-12-15).
     파서가 HTML·스토어에서 목록을 직접 만들어 모델에 넘기면, 파서가 null 원소를 미리 버려 모델이 세지 못한다 (null 도 넘겨 `null_items` 로 세게 한다).
     Relay 스토어의 null 참조나 없는 참조(`__ref`·`__refs`)를 말없이 버리는 것도 같다 (`providers/daangn/api/relay.py` `resolve` 가 None 원소로 자리를 지키게 했다, 2026-12-11).
     네이버 평당가 `base_date`(지역 목록에서 뺐으면 가장 늦은 날을 알 수 없다)와 `group_pyeong_numbers`(평형 목록에서 뺐으면 묶음 번호를 알 수 없다)도 같다 (2026-12-09).
@@ -232,6 +236,22 @@
     확인: 대조하는 두 값에 모두 빈 글자를 넣어 본다 (한쪽만 비우는 경우만 보면 놓친다).
     예: `providers/naver/service/region/search.py` `_find_legal_division` 의 `confirmed` (자동완성 코드와 주소 검색 bcode 가 모두 빈 글자면 다른 동을 하나뿐이라 골랐다, 2026-12-10 diff 리뷰).
     언제: 응답 칸을 빈 글자·`None` 일 수 있다고 본 diff 에서, 그 칸을 다른 값과 `==` 로 대조하는 줄.
+33. **첫 쪽만 쪽 크기가 다를 때 뒤 쪽 위치를 받은 수로 세지 않는가.** 서버가 첫 쪽을 덜 채워 줘도 다음 쪽은 쪽 번호 × 고정 쪽 크기부터라, 받은 수로 순위·위치를 세면 그 사이 칸을 건너뛰고 뒤 순위가 당겨진다. 쪽 크기를 고정으로 보고 건너뛴 칸은 `[일부]` 로 알리는가.
+    확인: 첫 쪽이 짧게 오는 응답으로 둘째 쪽 순위·위치가 `(쪽 - 1) × 쪽 크기 + 칸` 과 같은지 본다.
+    예: `providers/dabang/service/ranking/region.py` `get_region_ranking` (2026-12-14 다방 전체 리뷰).
+    언제: 쪽을 이어 받으며 순위·위치·건너뛴 수를 세는 `+` 줄.
+34. **이름으로 위치를 고를 때 종류마다 앞 낱말·시·도 검사가 같은가.** 동은 앞 낱말을 전체 이름으로 거르는데 역·대학은 거르지 않거나, 시·도 이름은 동에서만 막고 역·대학 후보로는 고르면 같은 이름이 종류에 따라 다르게 풀린다. 앞 낱말('양평군 양평역')·시·도 이름('부산'·'서울시')·'역' 유무를 종류마다 같은 기준으로 보는가.
+    확인: 같은 이름을 동·역·대학이 모두 후보로 오는 검색어로 불러 종류별로 고르는 결과를 견준다.
+    예: `providers/dabang/service/region/region.py` `resolve_places` (2026-12-14 다방 전체 리뷰).
+    언제: 이름 하나를 여러 종류 후보에서 고르는 `+` 줄.
+35. **입력에서 계산한 날짜의 `ValueError` 가 `PARSE_ERROR` 로 끝나지 않는가.** 입력 숫자로 날짜를 만들면(`date(year - n, …)`) 범위를 벗어났을 때 `ValueError` 가 나고 `handle_errors` 가 `PARSE_ERROR` 로 바꿔, 사용자 입력 탓인데 서버 응답을 읽지 못한 것처럼 알린다. 요청 전에 입력 범위를 막아 `INVALID_ARGUMENT` 로 알리는가.
+    확인: 옵션에 아주 큰 값(`--building-age-max 2026`)을 줘 본다.
+    예: `cli/dabang/search/listings/common.py` `BuiltWithinOption` (`--building-age-max` 0~100, 2026-12-14 다방 전체 리뷰).
+    언제: 옵션 값으로 날짜·연월을 계산하는 `+` 줄.
+36. **사이트 표시 글자를 표로 좁혀 가를 때 실측한 모든 값을 덮는가.** 표에 없는 값이 다른 갈래로 샌다 (인기 매물 유형 판정에서 '쓰리룸' 이 빌라 표에 없어 원룸·투룸 규칙으로 읽혔다).
+    확인: 여러 지역 실측에서 나온 값 목록과 표를 대 본다.
+    예: `providers/dabang/service/neighborhood/popular.py` 유형 판정 (2026-12-15 diff 리뷰).
+    언제: 표시 글자(`label`)를 표·목록으로 갈라 유형·갈래를 정하는 `+` 줄.
 
 ## `contract` 출력 계약
 
@@ -267,7 +287,7 @@
    목록(`list[str]`)으로 받는 옵션을 되풀이한 것(`-t 원룸 -t 투룸`)이다 (`check_choice`·`split_csv`, `cli/daangn/region_popular_listings.py` 의
    `popular_listings_command` 의 `-t`). 예: `cli/daangn/region_popular_listings.py:41`.
    한 소스의 힌트 표에 다른 소스 이름의 안내를 더했으면, 그 다른 소스의 표에도 반대 방향 안내가 있는가 (같은 뜻의 옵션이
-   있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang/hints.py` `LISTING_HINTS`
+   있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang/hints.py` `LISTING_HINTS_BY_KIND`·`COMPLEX_LISTING_HINTS`
    (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰).
    옛 옵션 이름 바꿈 안내가 다른 소스의 같은 이름 옵션(다른 뜻)을 옮겨 쓴 사람에게 틀린 옵션을 권하지 않는가. 예: 네이버 `--parking`(직방은 주차 가능 매물)·`--pyeong`(당근은 평수) (`cli/naver/hints.py`, 2026-12-09).
    언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`·`renamed_options`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
@@ -346,7 +366,7 @@
 21. **명령 단위로 모으는 안내가 출력에 없는 항목까지 세지 않는가.** `read_date`·`read_month`·`null_item_tally` 처럼 명령 안에서 모았다가 `emit` 이 한 줄로 알리는 안내는, 변환한 뒤에 거르거나(반경·중복) 자르는(`[:limit]`) 목록이면 출력에 없는 항목의 것까지 센다. 확인: 그 변환 뒤에 거르기·자르기·`continue` 가 있는지 보고, 있으면 변환을 `holding_unread_dates` 블록 안에서 하고 남은 항목의 것만 `keep_unread_dates` 로 넣는지(`--limit 1`·결과 0건·반경 밖 항목에 못 읽은 날짜를 넣어 안내 건수가 출력과 같은지) 본다.
     예: `providers/naver/service/common/listing.py` `listing_keeper` (2026-11-26 리뷰: 반경 밖으로 걸러져 매물이 0건인데 "등록일 30건" 안내가 나왔다).
     언제: 날짜·연월을 읽는 변환(`read_date`·`read_month`)이나 notes 에 건수를 모으는 변환 뒤에 거르기·자르기를 더하거나 순서를 바꾼 diff.
-22. **목록 결과 모델이 페이지 칸을 따로 만들지 않고 값이 맞는가.** 목록 결과는 `Page`·`OptionalPage` 를 물려받고 목록 칸은 `items` 이며 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 모델에 따로 선언하지 않는다. 응답 목록에 빈 항목이 섞이면 정확히 센 수인 `total` 은 `null` 이다 (처음부터 대략의 수인 직방 원룸 핀 수는 숫자). 끝까지 받은 목록(`has_more: false`, 멈춤·쪽 상한 아님, 빈 항목 없음)은 `total` 이 받은 수다. 소스가 전체 수를 주지 않는다고 `total=None` 으로 고정하지 않고, 반대로 빈 항목을 뺀 목록의 길이를 `total` 로 넘기지도 않는다. 사이트(API)가 더 주지 않아 멈춘 목록(당근 유치원 20곳·대학 후보 100곳·역 후보 50곳, 다방 장소 후보 종류마다 50곳. 대학 100곳만 안내하고 짝인 역·다방을 빠뜨렸던 적이 있다, 2026-11-29 리뷰)은 `has_more: false` 이고 안내 태그는 `[참고]` 며 그 N 은 정확한 수라 `total_approximate` 도 `false` 다. jibsa 가 정한 상한(당근 `nearby-complexes` 1200곳)은 결과에서 빼는 것(기준 단지·기타 유형)을 뺀 뒤 세고, 넘으면 jibsa 가 자른 것이라 `has_more: true` 이고 `[일부]` 다 (2026-11-29 재현: 상한 259 에서 259곳을 받고 258곳만 내며 `[일부]` 였다). `total_approximate` 는 안내의 '약' 과 같은 조건이다 (서버가 숫자를 잘라 주면 `true`). 파이썬 정문(`providers/<source>/__init__.py`)의 `<함수>_result` 결과(`ZigbangRegionSearchResult`·`DaangnComplexCandidatesResult`·`DaangnAreaSearchResult` 등, CLI 출력이 아닌 후보 묶음)는 전체 수·`--limit` 이 없어 `Page` 를 물려받지 않는다. 받은 칸(`items`, 서버가 준 `has_more`)만 둔다 (2026-11-30 사용자 결정).
+22. **목록 결과 모델이 페이지 칸을 따로 만들지 않고 값이 맞는가.** 목록 결과는 `Page`·`OptionalPage` 를 물려받고 목록 칸은 `items` 이며 페이지 칸(`total`·`total_approximate`·`returned`·`limit`·`has_more`·`next`)을 모델에 따로 선언하지 않는다. 응답 목록에 빈 항목이 섞이면 정확히 센 수인 `total` 은 `null` 이다 (처음부터 대략의 수인 직방 원룸 핀 수는 숫자). 끝까지 받은 목록(`has_more: false`, 멈춤·쪽 상한 아님, 빈 항목 없음)은 `total` 이 받은 수다. 다만 받은 줄 하나가 한 곳일 때만이라, 쪽끼리 겹쳐 다시 온 줄·번호가 없어 다시 온 줄인지 모르는 줄·짧은 쪽 때문에 건너뛴 자리가 있으면 `null` 이다 (다방 `finished_total` 의 `uncounted`·`region-ranking` 의 `skipped`. 서버가 `total` 을 주지 않을 때 받은 줄 수를 그대로 써서 중복을 뺀 결과보다 크거나 `[일부] …곳을 받지 못했습니다` 와 함께 정확한 수로 냈다, 2026-12-15 diff 리뷰). 이어 받기(`--next`)로 앞 호출들이 받은 수를 더하는 목록은 앞 호출에 그런 줄이 있었는지도 이어 받을 위치에 실어 보낸다 (다방 `DabangListPosition.uncounted`. 앞 호출의 빈 항목·겹친 줄까지 센 수를 마지막 호출이 정확한 `total` 로 냈다, 2026-12-15 diff 리뷰). 소스가 전체 수를 주지 않는다고 `total=None` 으로 고정하지 않고, 반대로 빈 항목을 뺀 목록의 길이를 `total` 로 넘기지도 않는다. 사이트(API)가 더 주지 않아 멈춘 목록(당근 유치원 20곳·대학 후보 100곳·역 후보 50곳, 다방 장소 후보 종류마다 50곳. 대학 100곳만 안내하고 짝인 역·다방을 빠뜨렸던 적이 있다, 2026-11-29 리뷰)은 `has_more: false` 이고 안내 태그는 `[참고]` 며 그 N 은 정확한 수라 `total_approximate` 도 `false` 다. jibsa 가 정한 상한(당근 `nearby-complexes` 1200곳)은 결과에서 빼는 것(기준 단지·기타 유형)을 뺀 뒤 세고, 넘으면 jibsa 가 자른 것이라 `has_more: true` 이고 `[일부]` 다 (2026-11-29 재현: 상한 259 에서 259곳을 받고 258곳만 내며 `[일부]` 였다). `total_approximate` 는 안내의 '약' 과 같은 조건이다 (서버가 숫자를 잘라 주면 `true`). 파이썬 정문(`providers/<source>/__init__.py`)의 `<함수>_result` 결과(`ZigbangRegionSearchResult`·`DaangnComplexCandidatesResult`·`DaangnAreaSearchResult` 등, CLI 출력이 아닌 후보 묶음)는 전체 수·`--limit` 이 없어 `Page` 를 물려받지 않는다. 받은 칸(`items`, 서버가 준 `has_more`)만 둔다 (2026-11-30 사용자 결정).
     확인: 결과 모델의 부모와 생성자의 `total_approximate=` 를 grep 하고, `total=` 을 넘기는 생성자마다 끝까지 받은 응답(`has_more` false)·빈 항목을 섞은 응답·더 주지 않는 API 의 한도·jibsa 상한을 넘는 응답으로 `total`·`has_more`·태그를 본다.
     예: `providers/daangn/service/compare/nearby.py:95` (jibsa 가 정한 1200곳 상한을 넘어도 더 있는지 몰라 `has_more: null` 이었다. 넉넉히 받아 뺄 것을 뺀 뒤 넘는지 본다, 2026-11-28).
     언제: 목록 결과 모델·`Page`/`OptionalPage` 생성자를 더하거나 고친 diff, `total` 을 `null` 로 두는 조건을 바꾼 diff, `total=None` 을 고정으로 넘기는 생성자, 빈 항목을 뺀 목록 길이를 `total` 로 넘기는 생성자, jibsa 가 상한을 정해 자르는 목록의 `has_more`·안내 태그.
@@ -437,6 +457,14 @@
 12. **웹이 값을 지우는 칸을 jibsa 가 읽어 갈래를 만들지 않았는가.** 웹 번들이 어떤 칸을 항상 null·빈 값으로 두는데 jibsa 가 그 칸으로 분기하면 그 갈래는 웹에서 늘 거짓이다. 확인: 갈래의 조건 칸을 번들에서 grep 해 값이 실제로 채워지는지 본다.
     예: 당근 `_web_school_card` 의 '5곳 이하면 자동 배정 40분 안 학교' (번들 `je`/`Ne` 에서 중·고등학교 `allocationMethod` 가 null 이라 늘 거짓이었다, 2026-12-11).
     언제: 응답 칸 값에 따라 출력 값을 가르는 `+` 줄, 웹 화면의 분기를 옮긴 줄.
+13. **웹이 대신 고르지 않는 후보를 이름 규칙으로 고르지 않는가.** 웹 검색창이 후보 목록만 보이고 사람이 눌러야 하는 곳에서 '앞부분이 맞으면', '역으로 끝나지 않아도', '시·도 이름이면' 같은 규칙으로 후보를 대신 고르면 웹에 없는 결과를 만든다. 이름이 똑같은 후보가 하나뿐일 때만 고르고 나머지는 후보를 보이며 묻는가.
+    확인: 웹 번들에서 후보 목록이 열리는 곳(고르는 함수)을 grep 하고, `부산`·`서울시`·`강남` 처럼 후보가 있어도 이름이 똑같지 않은 검색어를 불러 본다.
+    예: `providers/dabang/service/region/region.py` `resolve_places` (`부산` → 부산역, `서울시` → 서울시립대학교, 번들 `web.D7OV2Dzl.js`, 2026-12-14 다방 전체 리뷰).
+    언제: 이름으로 후보를 고르는 갈래(앞부분·줄임말·종류 우선순위)를 더하거나 바꾼 diff.
+14. **웹이 정상 빈 화면으로 보이는 응답을 고장으로 알리지 않는가.** 서버가 값·목록을 `null` 로 주면 '못 받음' 인지 '그곳엔 정보가 없음' 인지는 웹 화면이 가른다. 웹이 그 응답에 '조회되는 정보가 없습니다' 같은 빈 화면을 보이면 값은 `null` 로 두되 `[실패]`·업데이트 문구가 아니라 `[참고]` 로 알린다 (매일 감시가 `[실패]` 를 고장으로 센다).
+    확인: 그 칸이 `null` 로 오는 실제 대상(작은 동·0건 지역)을 찾아 웹에서 같은 곳을 열어 본다.
+    예: `providers/dabang/service/neighborhood/info.py` `_no_info` (가회동 매물정보·시세정보, 2026-12-15 diff 리뷰).
+    언제: 목록·값 칸의 `null` 을 `[실패]` 로 알리는 갈래를 더하거나 바꾼 diff.
 
 ## `requests` 요청 수·차단 위험
 
@@ -520,6 +548,10 @@
    확인: 모름·없음을 가르는 공용 함수의 부르는 곳마다 빈 값의 해석을 대 본다.
    예: `providers/naver/service/common/pyeong.py` `group_pyeong_numbers` 의 `pyeongTypes: []` 를 `complex` 는 `pyeong_ids: []`, `real-price --group` 은 번호 모름으로 읽었다 (2026-12-10).
    언제: 공용 읽기 함수의 반환값 해석을 한 호출부에서 바꾼 diff.
+8. **같은 꼴 목록 안의 빈 원소를 한 곳은 세고 다른 곳은 말없이 빼지 않는가.** 글자 목록(꼬리표·분류) 안의 `null` 원소는 공통 `drop_null_items` 가 보지 않아, 뺀 자리마다 `add_null_item_tally` 로 세야 `[제외]` 공통 안내에 든다 (`core/schema.py` `null_item_tally`).
+   확인: 새로 `null` 원소를 빼는 자리를 grep 해(`is not None]`·`drop_null_`) 같은 꼴의 다른 칸과 세는지 대 본다.
+   예: 다방 반려동물 `categoryList` 만 세고 단지 `hashTags`·핫플레이스 `labelList`·학교 `provideService` 는 말없이 뺐다 (`providers/dabang/api/models/response/common.py` `drop_null_tags`, 2026-12-15 diff 리뷰).
+   언제: 응답 목록 안의 `null` 원소를 빼는 검증기·컴프리헨션을 더한 diff.
 
 ## `convention` 규약 위반
 

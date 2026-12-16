@@ -20,6 +20,7 @@ from jibsa.providers.dabang.service.ranking.constants import (
     PREVIOUS_TRADE_PERIOD,
     TRADE_PERIOD_BY_LABEL,
     WATCH_RANKING_MAX_LIMIT,
+    unknown_rank_note,
 )
 from jibsa.providers.dabang.service.ranking.models.trade import (
     DabangTradeRanking,
@@ -64,11 +65,14 @@ def get_trade_rankings(
         if has_more:
             shown = f'다방 순위에서 앞 {limit}곳입니다.' if dropped else f'다방 순위 {received}곳 중 앞 {limit}곳입니다.'
             notes.append(note('일부', f'{shown} {more_hint(limit, WATCH_RANKING_MAX_LIMIT, None)}'))
-        if not rankings and period in PREVIOUS_TRADE_PERIOD:
+        # 순위가 비었다는 안내는 다방이 빈 목록([])을 줬을 때만이다. 빈 항목만 와서 뺀 것은 빈 순위가 아니다 (소스 가이드 거래·조회 순위)
+        if not rows_all and not dropped and period in PREVIOUS_TRADE_PERIOD:
             notes.append(note('참고', (
                 f'{period} 순위가 비었습니다. 기간이 막 시작돼 다방이 아직 세지 않았을 수 있습니다. '
                 f'--period {PREVIOUS_TRADE_PERIOD[period]} 로 보세요'
             )))
+    if rank_note := unknown_rank_note(sum(item.rank is None for item in rankings)):
+        notes.append(rank_note)
     return DabangTradeRankings(
         complex_type=complex_type,
         trade_type=trade,
