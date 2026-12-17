@@ -805,13 +805,19 @@ class DaangnRegionComplexNodeModel(DaangnBaseResponseModel):
         DaangnTradeArticleCountModel | None,
         Field(description='거래 유형별 현재 매물 수', alias='liveArticleCount')
     ] = None
-    near_station: Annotated[
-        bool | None,
-        Field(description='역 가까운 단지 (당근 기준)', alias='nearStation')
-    ] = None
     lived_reviews: Annotated[
         DaangnLivedReviewPreviewModel | None,
-        Field(description='거주 후기 미리보기', alias='livedReviews')
+        Field(description='거주 후기 미리보기. 학교 배정 단지(SchoolDetailQuery)만 준다', alias='livedReviews')
+    ] = None
+    lived_review_highlights: Annotated[
+        list[dict[str, Any] | None] | None,
+        Field(
+            description=(
+                '거주 후기 하이라이트. 지역 단지 목록 쿼리(Cluster·Viewport)만 준다. 작성자 닉네임·프로필 사진이 들어 '
+                '있어 내보내지 않고 있는지만 본다. 목록 안의 null 원소는 그대로 둔다 (`region_complex_of`)'
+            ),
+            alias='livedReviewHighlights',
+        )
     ] = None
     lived_review_summary: Annotated[
         dict[str, Any] | None,

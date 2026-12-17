@@ -215,12 +215,25 @@ def region_complex_of(
         raise ValueError('단지 ID 가 없는 단지 카드는 걸러서 넘겨야 합니다')
     danji = node.danji
     counts = node.live_article_count
-    # 단지 카드에 거주 후기가 있는지. 후기 요약이 있으면 있다. 요약이 없을 때 후기 연결(`livedReviews`)이나 그 목록(`edges`)을
-    # 당근이 null 로 주면 없는 것이 아니라 모름(None)이다. 리뷰 오탐 (2026-11-19): 지역 단지 쿼리는 두 키를 모두 요청하므로
-    # (school 배정 단지·search complexes 클러스터·좌표 목록에서 model_fields_set 로 확인) 키가 빠져 null 이 되는 일은 없고,
+    # 단지 카드에 거주 후기가 있는지. 쿼리마다 주는 칸이 다르다 (2026-12-v207): 지역 단지 목록(search complexes 클러스터·좌표
+    # 목록)은 후기 하이라이트(`livedReviewHighlights`)만, 학교 배정 단지는 후기 요약과 후기 연결(`livedReviews`)을 준다.
+    # 하이라이트 키가 왔으면(`model_fields_set`) 그것으로, 아니면 요약·후기 연결로 본다. 2026-12-17 같은 변수로 옛 해시(후기
+    # 연결)와 새 해시(하이라이트)를 견주니 클러스터·좌표 목록 단지 4개와 같은 카드 칸을 주는 지도 단지 카드(MapPins) 259개에서
+    # 후기가 1건 이상인지가 모두 같았다. 어느 칸이든 당근이 null 로 주면 없는 것이 아니라 모름(None)이다. 리뷰 오탐 (2026-11-19): 쿼리가 그 키를 요청하므로 키가 빠져 null 이 되는 일은 없고,
     # 서버가 null 로 준 것이다.
     has_reviews: bool | None
-    if node.lived_review_summary is not None:
+    if 'lived_review_highlights' in node.model_fields_set:
+        highlights = node.lived_review_highlights
+        if highlights is None:
+            has_reviews = None
+        elif not highlights:
+            has_reviews = False
+        elif any(item is not None for item in highlights):
+            has_reviews = True
+        else:
+            # 후기가 있다고 온 목록의 원소가 모두 null 이면 있는지 모른다
+            has_reviews = None
+    elif node.lived_review_summary is not None:
         has_reviews = True
     elif node.lived_reviews is None or node.lived_reviews.edges is None:
         has_reviews = None
@@ -243,7 +256,6 @@ def region_complex_of(
             'wolse': counts.month if counts else None,
         },
         recent_trades=_recent_trades(node, trade_type, max_trades),
-        near_station=node.near_station,
         has_reviews=has_reviews,
         url=COMPLEX_URL.format(node.original_id),
     )
