@@ -34,9 +34,9 @@ class ZigbangDanjiSchoolLevelModel(ZigbangBaseResponseModel):
         Field(description='통학구역(초등) 또는 학교군(중·고) 이름', alias='zoneName')
     ] = None
     schools: Annotated[
-        list[ZigbangDanjiSchoolModel],
-        Field(description='통학구역·학교군 안의 학교 (가까운 순)', alias='list')
-    ] = []
+        list[ZigbangDanjiSchoolModel] | None,
+        Field(description='통학구역·학교군 안의 학교 (가까운 순). 키가 없거나 null 이면 None (모름. 학교가 없는 [] 과 가르려고 기본값을 [] 로 두지 않는다)', alias='list')
+    ] = None
 
 
 class ZigbangDanjisSchoolsResponseModel(ZigbangBaseResponseModel):

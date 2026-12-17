@@ -16,6 +16,7 @@ from jibsa.core.geo import haversine_km
 from jibsa.core.http.errors import error_body
 from jibsa.core.korean import is_ri_code
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     limit_notes,
     note,
     null_items_note,
@@ -38,11 +39,13 @@ from jibsa.providers.zigbang.api.models.response.stay.search import (
 )
 from jibsa.providers.zigbang.service.common.constants import (
     MAX_LIST_LIMIT,
+    UNEXPECTED_FORMAT_TEXT,
 )
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangBoundary,
     ZigbangRegion,
 )
+from jibsa.providers.zigbang.service.common.notes import unlocated_listings_note
 from jibsa.providers.zigbang.service.region import (
     outside_boundary,
     scope_geohashes,
@@ -195,7 +198,7 @@ def _search_stay_by_search_api(
     sort: StaySort,
     limit: int,
 ) -> ZigbangStaySearchResult:
-    """검색 API 가 정렬해 준 ID 순서 그대로 앞 `limit` 개의 요약을 받는다. `total` 은 검색 ID 수다.
+    """검색 API 가 정렬해 준 ID 순서 그대로 앞 `limit` 개의 요약을 받는다. `total` 은 직방 `totalCount` 와 ID 목록(빈 원소·겹친 ID 포함)으로 정한다.
 
     by-ids 가 빼는 매물(그사이 내려간 매물)은 다시 채우지 않는다. 검색 ID 에는 위치가 없어 `distance_km` 는 요약 좌표로 잰다.
     """
@@ -205,7 +208,7 @@ def _search_stay_by_search_api(
     # 400 은 소스 장애(UPSTREAM_ERROR)로 보이지 않게 `RegionNotFoundError` 로 바꾸고 CLI 가 지도 칸(동 경계·반경) 검색으로
     # 다시 찾는다. 이 경로를 타면 직방이 바뀐 것이라 CLI 의 대체 경로 안내에 업데이트 문구가 붙는다.
     try:
-        found_ids = _stay_search_call(client.run_request_guest_items_search, context).item_ids
+        found = _stay_search_call(client.run_request_guest_items_search, context)
     except HTTPStatusError as exc:
         body = _stay_400_body(exc)
         if body is None or body.get('error') != 'REGION_NOT_FOUND':
@@ -218,22 +221,63 @@ def _search_stay_by_search_api(
             normalize_address(join_address(context.local1, context.local2, context.local3)) or region.name,
             hint='--radius 로 반경 검색하세요',
         ) from None
-    ids = list(dict.fromkeys(found_ids))
+    # 빈 원소(null)는 빼고 읽는다. 어느 매물이었는지 몰라 센 수가 모자랄 수 있다
+    null_ids = sum(1 for item_id in found.item_ids if item_id is None)
+    ids = list(dict.fromkeys(item_id for item_id in found.item_ids if item_id is not None))
+    # 같은 ID 가 겹쳐 왔으면 한 번만 낸다. 직방 수(totalCount)에는 겹친 자리도 들어 있어 비교는 받은 자리 수(빈 원소·겹친 ID 포함)로 한다
+    duplicate_ids = len(found.item_ids) - null_ids - len(ids)
+    received = len(found.item_ids)
     head = ids[:limit]
+    summaries = _stay_summaries(client, head, conditions)
     listings = [
         stay_summary_to_listing(
             summary,
             None if summary.lat is None or summary.lng is None else haversine_km(region.lat, region.lng, summary.lat, summary.lng),
             has_center=True,
         )
-        for summary in _stay_summaries(client, head, conditions)
+        for summary in summaries
     ]
+    # 직방이 준 전체 수(totalCount)가 받은 자리 수보다 크면 그 수가 전체이고 모자란 ID 는 더 받을 길이 없다. 작으면 어긋나 모름이다
+    total_count = found.total_count
     has_more = len(ids) > len(head)
+    notes: list[str] = []
+    if total_count is None:
+        total = None if null_ids else len(ids)
+        notes.append(note('참고', f'직방이 단기임대 전체 수를 주지 않았습니다. {UNEXPECTED_FORMAT_TEXT}'))
+    elif total_count > received:
+        # 리뷰 오탐 (2026-12-16): total 이 returned 보다 큰데 has_more 가 false 인 것은 출력 규약의 '소스가 더 주지 않음' 이고 [참고] 가
+        # 알린다. limit_notes 는 has_more 가 false 면 [일부] 를 내지 않는다
+        total = total_count
+        # 직방이 더 있다면서 ID 를 주지 않았다. 더 받을 길이 없어 has_more 는 그대로다 (실거래 빈 쪽·아파트 stalled 와 같다)
+        notes.append(note(
+            '참고',
+            f'직방이 단기임대 {total_count}건이라면서 매물 ID 는 {received}개만 줘 받은 데까지입니다. {UNEXPECTED_FORMAT_TEXT}',
+        ))
+    elif total_count < received:
+        # 직방이 준 전체 수가 받은 자리 수보다 작아 어느 쪽이 맞는지 모른다
+        total = None
+        notes.append(note(
+            '참고',
+            f'직방이 단기임대 {total_count}건이라면서 매물 ID 는 {received}개를 줘 전체 수를 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+        ))
+    else:
+        # 받은 자리가 직방 수와 같아 다 받았다. 빈 원소 자리의 매물은 몰라 모름이고, 겹친 ID 는 직방 수에 든 채로 두고 [제외] 가 알린다
+        total = None if null_ids else total_count
+    # 이 API 는 쪽 넘김 없이 ID 를 한 번에 다 줘, 빈 원소 자리의 매물은 --limit 을 늘려도 받을 수 없다. 그래서 빈 원소가 있어도
+    # has_more 는 --limit 에 잘렸는지만 뜻한다 (total 만 모름이다)
     address_scope = context.type == 'address'
+    # 역 가까운 순은 반경을 줄 수 없어 반경으로 좁히라고 권하지 않는다
+    narrow_by = '지역' if address_scope else None if sort == 'distance' else '반경'
     notes = limit_notes(
-        len(ids), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if address_scope else '반경'}",
+        total, len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=STAY_NARROW if narrow_by is None else f'{STAY_NARROW}·{narrow_by}',
         order=STAY_SORT_ORDERS[sort], inspected=len(head), has_more=has_more,
-    )
+    ) + notes
+    if null_ids:
+        notes.append(null_items_note('직방 단기임대 검색 결과의 매물 ID', null_ids, ('total',) if total is None else ()))
+    if duplicate_ids:
+        notes.append(note('제외', f'직방 단기임대 검색 결과에 같은 매물 ID 가 겹쳐 온 {duplicate_ids}개는 한 번만 냈습니다. {UPDATE_MAYBE_NEEDED}'))
+    if len(head) > len(summaries):
+        notes.append(_stay_excluded_note(len(head) - len(summaries)))
     area = None
     if address_scope:
         area = region.local3 if is_ri_code(region.legal_division_code) and region.local3 else region.name
@@ -248,13 +292,21 @@ def _search_stay_by_search_api(
         region=region,
         radius_km=STAY_SUBWAY_RADIUS_KM if context.type == 'subway' else None,
         boundary=area,
-        total=len(ids),
+        total=total,
         total_approximate=False,
         limit=limit,
         has_more=has_more,
         items=listings,
         notes=notes,
     )
+
+
+def _stay_excluded_note(count: int) -> str:
+    """요약을 받으려 한 매물 중 요약에 없어 뺀 매물이 있다는 안내.
+
+    빈 항목(null)으로 와서 요약이 없는 매물도 여기서 세어, 명령 전체의 공통 `[제외]` 안내(`null_items_total_note`, 겹칠 수 있다고 밝힌다)와 겹칠 수 있다.
+    """
+    return note('제외', f'직방 요약에 없거나 거래할 수 없는 매물 {count}건을 뺐습니다 (뺀 만큼 다시 채우지 않음)')
 
 
 def _search_stay_by_markers(
@@ -274,6 +326,8 @@ def _search_stay_by_markers(
     # 읽은 수를 함께 센다 (받은 칸 전부의 합).
     pins: dict[int, tuple[ZigbangStayMarkerModel, float]] = {}
     dropped = 0
+    # 좌표를 주지 않아 범위 안인지 알 수 없어 뺀 핀 수. 하나라도 있으면 `total` 을 셀 수 없다
+    unlocated = 0
     for geohash in scope_geohashes(region, radius_km, boundary, STAY_GEOHASH_PRECISION):
         response = _stay_search_call(
             client.run_request_guest_items_markers,
@@ -281,6 +335,9 @@ def _search_stay_by_markers(
         )
         dropped += response.null_items('markers')
         for marker in response.markers:
+            if marker.lat is None or marker.lng is None:
+                unlocated += 1
+                continue
             if outside_boundary(boundary, marker.lat, marker.lng):
                 continue
             pins[marker.id] = (marker, haversine_km(region.lat, region.lng, marker.lat, marker.lng))
@@ -288,20 +345,25 @@ def _search_stay_by_markers(
         # 지도 칸은 반경보다 넓어 반경 밖 핀은 요약을 받지 않고 뺀다 (반올림 없이 잰 거리)
         pins = {item_id: pin for item_id, pin in pins.items() if pin[1] <= radius_km}
     head = stay_marker_order([marker for marker, _ in pins.values()], sort)[:limit]
-    listings = [stay_summary_to_listing(summary, pins[summary.id][1], has_center=True) for summary in _stay_summaries(client, head, conditions)]
+    summaries = _stay_summaries(client, head, conditions)
+    listings = [stay_summary_to_listing(summary, pins[summary.id][1], has_center=True) for summary in summaries]
     has_more = len(pins) > len(head)
     notes = limit_notes(
-        None if dropped else len(pins), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if boundary else '반경'}",
+        None if dropped or unlocated else len(pins), len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow=f"{STAY_NARROW}·{'지역' if boundary else '반경'}",
         order=STAY_SORT_ORDERS[sort], inspected=len(head), has_more=has_more,
     )
     if dropped:
         notes.append(null_items_note('직방 단기임대 지도 핀', dropped, ('total',)))
+    if unlocated:
+        notes.append(unlocated_listings_note(unlocated))
+    if len(head) > len(summaries):
+        notes.append(_stay_excluded_note(len(head) - len(summaries)))
     return ZigbangStaySearchResult(
         region=region,
         radius_km=None if boundary else radius_km,
         boundary=boundary.name if boundary else None,
-        # 지도 핀에서 빈 항목을 빼고 읽었으면 센 수가 모자랄 수 있어 모름(null)이다
-        total=None if dropped else len(pins),
+        # 지도 핀에서 빈 항목을 빼고 읽었거나 좌표 없는 핀을 뺐으면 센 수가 모자랄 수 있어 모름(null)이다
+        total=None if dropped or unlocated else len(pins),
         total_approximate=False,
         limit=limit,
         has_more=has_more,

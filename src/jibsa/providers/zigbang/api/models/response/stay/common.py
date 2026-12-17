@@ -36,7 +36,7 @@ class ZigbangStayDiscountModel(ZigbangBaseResponseModel):
     """단기임대 할인 조건."""
 
     discount_type: Annotated[
-        str,
+        str | None,
         Field(description='할인 종류 (LONG_TERM 장기 계약, INSTANT 즉시)', alias='discountType')
     ]
     condition_weeks: Annotated[

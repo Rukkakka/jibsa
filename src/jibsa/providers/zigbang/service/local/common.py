@@ -1,9 +1,11 @@
 """직방 service 지역 화면 공통: 동·구 해석, 결과 머리(`region`), 거래 유형·정렬 이름 찾기 (region-info·region-real-price·region-ranking). 해당 없는 키를 빼는 결과·줄 기반 모델은 local.models 에 있다."""
 
+from jibsa.core.address import normalize_address
 from jibsa.core.errors import JibsaError
 from jibsa.core.korean import full_legal_division_code
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.service.common.models import ZigbangAptRegion
+from jibsa.providers.zigbang.service.common.text import text_or_none
 from jibsa.providers.zigbang.service.local.constants import (
     LOCAL_NOT_FOUND_HINT,
     LOCAL_RI_CHECK,
@@ -56,12 +58,22 @@ def resolve_local_area(client: ZigbangClient, query: str) -> ZigbangLocalArea:
     return ZigbangLocalArea(region=region, level=level, code=code, notes=notes)
 
 
-def local_region_of(area: ZigbangLocalArea, name: str | None = None) -> ZigbangLocalRegion:
-    """결과 머리 `region`. `name` 이 있으면 그것(직방 지역 정보의 이름), 없으면 찾은 지역 이름이다."""
+def local_region_of(area: ZigbangLocalArea, name: str | None = None, address: str | None = None) -> ZigbangLocalRegion:
+    """결과 머리 `region`. `name`·`address` 는 직방 지역 정보의 이름·주소다.
+
+    이름과 주소는 같은 응답에서 와야 어긋나지 않는다. 지역 정보가 둘 다 줄 때만 그것을 쓰고, 하나라도 없으면 둘 다 찾은 지역의 것이다.
+    """
+    info_name = text_or_none(name)
+    info_address = normalize_address(text_or_none(address))
+    address_value: str | None
+    if info_name and info_address:
+        name_value, address_value = info_name, info_address
+    else:
+        name_value, address_value = area.region.name, area.region.address
     return ZigbangLocalRegion(
-        name=name or area.region.name,
+        name=name_value,
         level=area.level,
-        address=area.region.address,
+        address=address_value,
         legal_division_code=full_legal_division_code(area.code),
     )
 

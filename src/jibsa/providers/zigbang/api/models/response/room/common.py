@@ -1,15 +1,22 @@
 """응답 모델: 원룸·빌라·오피스텔 검색(search)·상세(detail)이 같이 쓰는 주거 상세 경로."""
 
-from pydantic import Field
+from pydantic import (
+    Field,
+    field_validator,
+)
 
 from jibsa.providers.zigbang.api.models.response.common import (
     ZigbangAddressOriginModel,
     ZigbangBaseResponseModel,
     ZigbangLatLngModel,
     ZigbangSubwayBriefModel,
+    badge_codes_or_none,
 )
 
-from typing import Annotated
+from typing import (
+    Annotated,
+    Any,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +324,12 @@ class ZigbangItemsDetailV1MetaModel(ZigbangBaseResponseModel):
         str | None,
         Field(description='매물 상태를 마지막으로 확인한 시각 (UTC ISO 8601, 예: 2026-11-19T02:43:39.000Z)', alias='statusCheckedAt')
     ] = None
+
+    @field_validator('badges', mode='before')
+    @classmethod
+    def badge_list_or_none(cls, value: Any) -> Any:
+        """문자열 목록이 아니면(null 원소가 낀 것 포함) 목록 전체를 None (모름). 이 모델을 읽지 못하면 상세 전체가 PARSE_ERROR 다."""
+        return badge_codes_or_none(value)
 
 
 class ZigbangItemsDetailV1NearbyPoiModel(ZigbangBaseResponseModel):

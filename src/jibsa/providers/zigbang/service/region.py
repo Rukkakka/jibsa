@@ -23,7 +23,10 @@ from jibsa.core.korean import (
     legal_dong_hint,
     quoted,
 )
-from jibsa.core.notes import note
+from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
+    note,
+)
 from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.region import (
     ZigbangLocalPolygonV2RequestParameterModel,
@@ -31,12 +34,17 @@ from jibsa.providers.zigbang.api.models.request.region import (
     ZigbangSearchV2RequestParameterModel,
 )
 from jibsa.providers.zigbang.api.models.response.common import ZigbangSearchItemModel
+from jibsa.providers.zigbang.service.common.constants import (
+    UNEXPECTED_FORMAT_TEXT,
+    UPSTREAM_RETRY_HINT,
+)
 from jibsa.providers.zigbang.service.common.models import (
     ZigbangAptRegion,
     ZigbangBoundary,
     ZigbangRegion,
     ZigbangRegionSearchResult,
 )
+from jibsa.providers.zigbang.service.common.text import text_or_none
 
 from typing import Literal
 
@@ -47,6 +55,9 @@ MAX_RADIUS_KM: float = 5.0
 # 경계를 물을 geohash 정밀도. 7 에서 옆 동이 잡히면 8 로 한 번 더 묻는다
 BOUNDARY_GEOHASH_PRECISIONS: tuple[int, ...] = (7, 8)
 
+# `search_items` 의 결과: (지역 검색 결과, 응답에서 빈 항목(null)이라 뺀 수). 이미 받은 검색 결과를 넘길 때 뺀 수와 떨어지지 않게 한 묶음으로 넘긴다
+FoundItems = tuple[list[ZigbangSearchItemModel], int]
+
 
 def search_items(
     client: ZigbangClient,
@@ -54,11 +65,34 @@ def search_items(
     *,
     service_type: ZigbangSearchServiceType = '원룸',
 ) -> tuple[list[ZigbangSearchItemModel], int]:
-    """`/v2/search` 결과와 응답에서 빈 항목(null)이라 뺀 수를 함께 돌려준다 (뺀 수는 `search locations` 가 total 을 모름으로 둘 때 쓴다)."""
+    """`/v2/search` 결과와 응답에서 빈 항목(null)이라 뺀 수를 함께 돌려준다 (뺀 수는 `search locations` 가 total 을 모름으로 두고,
+    지역 해석이 찾는 곳이 빠졌을 수 있어 멈출 때 쓴다).
+
+    기본(원룸)으로 찾으면 지역·역·학교·대학교가 나오고, 아파트 단지는 `service_type='아파트'`, 오피스텔 건물은
+    `service_type='오피스텔'` 로 따로 찾아야 나온다 (2026-10-10 실측: 원룸으로는 헬리오시티·래미안대치팰리스 0건).
+    지역 해석은 같은 이름 후보를 빠짐없이 세려고 좌표 없는 결과도 거르지 않는다. 먼저 버리면 `settled_item` 이 남은 한 곳을
+    묻지 않고 고른다. 같은 곳(종류·이름·주소가 같은 결과)이 둘 이상이면 좌표 있는 쪽을 고르고(`_located_first`), 고른 곳에
+    좌표가 없으면 좌표를 쓰는 경로의 `region_from_search_item` 이 알린다 (아파트 동·구와 search complexes 의 역·학교·동·구는
+    좌표를 쓰지 않아 멈추지 않는다). 좌표를 그대로 내보내는 후보 목록(`search locations`)은 좌표 없는 후보를 직접 센다.
+    """
     response = client.run_request_search_v2(
         ZigbangSearchV2RequestParameterModel(q=query, service_type=service_type)
     )
     return response.items, response.null_items('items')
+
+
+def empty_search_error(query: str, dropped: int, hint: str | None = None) -> JibsaError:
+    """지역 검색 결과가 하나도 없을 때 던질 에러. 뺀 빈 항목이 있으면 찾는 곳이 거기 있었을 수 있어 `UPSTREAM_ERROR`, 없으면 `RegionNotFoundError`.
+
+    `hint` 는 `RegionNotFoundError` 일 때만 쓴다 (None 이면 그 에러의 기본 hint).
+    """
+    if dropped:
+        return JibsaError(
+            code='UPSTREAM_ERROR',
+            message=f"직방 지역 검색 결과가 모두 빈 항목(null)이라 {quoted(query, '을/를')} 찾지 못했습니다",
+            hint=UPSTREAM_RETRY_HINT,
+        )
+    return RegionNotFoundError(query, hint=hint)
 
 
 def search_regions(
@@ -67,15 +101,8 @@ def search_regions(
     *,
     service_type: ZigbangSearchServiceType = '원룸',
 ) -> list[ZigbangSearchItemModel]:
-    """`/v2/search` 결과를 돌려준다.
-
-    기본(원룸)으로 찾으면 지역·역·학교·대학교가 나오고, 아파트 단지는 `service_type='아파트'`, 오피스텔 건물은
-    `service_type='오피스텔'` 로 따로 찾아야 나온다 (2026-10-10 실측: 원룸으로는 헬리오시티·래미안대치팰리스 0건).
-    지역 해석은 같은 이름 후보를 빠짐없이 세려고 좌표 없는 결과도 거르지 않는다. 먼저 버리면 `settled_item` 이 남은 한 곳을
-    묻지 않고 고른다. 같은 곳(종류·이름·주소가 같은 결과)이 둘 이상이면 좌표 있는 쪽을 고르고(`_located_first`), 고른 곳에
-    좌표가 없으면 좌표를 쓰는 경로의 `region_from_search_item` 이 알린다 (아파트 동·구와 search complexes 의 역·학교·동·구는
-    좌표를 쓰지 않아 멈추지 않는다). 좌표를 그대로 내보내는 후보 목록(`search locations`)은 `search_items` 로 받아 좌표 없는
-    후보를 직접 센다.
+    """`search_items` 의 `/v2/search` 결과만 돌려준다 (뺀 빈 항목 수는 버린다). CLI 는 `search_items` 를 쓰고, 이 함수는 파이썬
+    정문(`search_regions_result`)이 쓴다.
     """
     return search_items(client, query, service_type=service_type)[0]
 
@@ -86,7 +113,7 @@ def search_regions_result(
     *,
     service_type: ZigbangSearchServiceType = '원룸',
 ) -> ZigbangRegionSearchResult:
-    """CLI 는 `search_regions` 를 쓰고, 파이썬 정문은 안내를 결과 `notes` 로 받게 이 함수를 감싼다.
+    """파이썬 정문이 안내를 결과 `notes` 로 받게 `search_regions` 를 감싼다.
 
     Returns:
         `search_regions` 의 후보를 `items` 에 담은 결과.
@@ -98,8 +125,19 @@ def has_coordinates(item: ZigbangSearchItemModel) -> bool:
     return item.lat is not None and item.lng is not None
 
 
+def has_legal_code(item: ZigbangSearchItemModel) -> bool:
+    return bool(item.source and item.source.legal_division_code)
+
+
 def _same_place(first: ZigbangSearchItemModel, second: ZigbangSearchItemModel) -> bool:
-    """종류·이름·주소(설명)가 같은 결과는 직방이 같은 곳을 중복으로 준 것이다. 후보를 셀 때도 하나로 본다 (`settled_item`)."""
+    """종류·이름·주소(설명)가 같은 결과는 직방이 같은 곳을 중복으로 준 것이다. 후보를 셀 때도 하나로 본다 (`settled_item`).
+
+    이름이나 주소를 모르는(null·빈 글자) 결과끼리는 같다고 확정하지 않는다. 같은 결과 자신은 같은 곳이다.
+    """
+    if first is second:
+        return True
+    if text_or_none(first.name) is None or not first.description:
+        return False
     return (first.type, first.name, first.description) == (second.type, second.name, second.description)
 
 
@@ -115,6 +153,16 @@ def _located_first(
     return next((item for item in candidates if _same_place(item, chosen) and has_coordinates(item)), chosen)
 
 
+def search_item_name(item: ZigbangSearchItemModel) -> str:
+    """검색 결과의 이름. 이름을 주지 않은 결과는 주소로 대신한다 (둘 다 없으면 빈 이름)."""
+    return item.name or normalize_address(item.description) or ''
+
+
+def search_item_has_dong_code(item: ZigbangSearchItemModel) -> bool:
+    """검색 결과에 직방이 동(읍·면·동) 법정동 코드를 주었는지. 코드가 없는 '○가' 동은 경계(상가는 코드로 찾는 동 안)를 묻지 못한다."""
+    return item.source is not None and is_dong_code(item.source.legal_division_code)
+
+
 def region_from_search_item(item: ZigbangSearchItemModel) -> ZigbangRegion:
     """검색 결과 하나를 검색 중심 지역으로 바꾼다. 좌표를 쓰는 검색(room·store·stay, 아파트의 역·학교 위치)이 부른다.
 
@@ -125,14 +173,14 @@ def region_from_search_item(item: ZigbangSearchItemModel) -> ZigbangRegion:
             조용히 넘어가면 같은 이름 후보 중 하나를 임의로 고르게 된다.
     """
     if item.lat is None or item.lng is None:
-        name = item.name or normalize_address(item.description) or ''
+        name = search_item_name(item)
         raise JibsaError(
             code='UPSTREAM_ERROR',
             message=f"직방이 '{name}' 의 좌표를 주지 않아 검색 중심으로 쓸 수 없습니다",
             hint='같은 곳의 다른 이름(동·역 이름)으로 찾으세요',
         )
     return ZigbangRegion(
-        name=item.name,
+        name=search_item_name(item),
         # 설명은 정식 시·도 이름으로 오지만 세종 학교는 '세종특별자치시  반곡동' 처럼 공백이 두 칸이라 정규화한다 (2026-10-11)
         address=normalize_address(item.description),
         search_type=item.type,
@@ -142,7 +190,8 @@ def region_from_search_item(item: ZigbangSearchItemModel) -> ZigbangRegion:
         subway_id=item.id if item.type == 'subway' and item.id > 0 else None,
         lat=item.lat,
         lng=item.lng,
-        legal_division_code=item.source.legal_division_code if item.source else None,
+        # 빈 글자는 코드를 주지 않은 것이다 (`has_legal_code`·`lacks_dong_code` 와 같게 모름)
+        legal_division_code=text_or_none(item.source.legal_division_code) if item.source else None,
     )
 
 
@@ -152,9 +201,10 @@ def _qualified_item(query: str, same: list[ZigbangSearchItemModel]) -> ZigbangSe
     직방은 '신촌동 신촌역' 에도 서대문구 창천동·신촌동의 두 신촌역을 함께 준다 (2026-11-15 실측). 사용자가 붙인 낱말로
     가릴 수 있으면 임의로 고르는 것이 아니라 그 후보로 찾는다. 주소까지 같은 결과는 같은 곳으로 보고(`settled_item` 도
     주소로 후보를 센다) 첫 결과를 고르되 좌표가 없으면 좌표 있는 같은 곳을 고른다 (`_located_first`).
+    주소를 주지 않은 후보가 섞여 있으면 그 후보가 다른 곳일 수 있어 None 이다 (주소 낱말로 가린 결과를 믿을 수 없다).
     """
     qualifiers = query.split()[:-1]
-    if not qualifiers:
+    if not qualifiers or any(not item.description for item in same):
         return None
     matched = [item for item in same if all(word in (item.description or '').split() for word in qualifiers)]
     if not matched or len({item.description for item in matched}) != 1:
@@ -162,10 +212,36 @@ def _qualified_item(query: str, same: list[ZigbangSearchItemModel]) -> ZigbangSe
     return _located_first(matched, matched[0])
 
 
+def unknown_candidate_count(items: list[ZigbangSearchItemModel], item_type: str, dropped: int) -> int:
+    """모르는 후보 수. 직방이 빈 항목(null)으로 준 자리(`dropped`)와 이름을 주지 않은 같은 종류 후보(빈 글자 포함)를 센다."""
+    return dropped + sum(1 for item in items if item.type == item_type and text_or_none(item.name) is None)
+
+
+def unknown_candidates_error(query: str, candidates: list[str], unknown: int, *, matched: bool) -> RegionAmbiguousError:
+    """모르는 후보가 있어 한 곳으로 정하지 않을 때의 에러.
+
+    Args:
+        matched: 이름이 맞는 후보를 찾았으면 True (같은 이름의 다른 곳이 빠졌을 수 있다). 못 찾았으면 False (찾는 곳이 빈 항목이었을 수 있다).
+    """
+    missing = '같은 이름의 다른 곳이' if matched else '찾는 곳이 그 안에'
+    return RegionAmbiguousError(
+        query,
+        candidates,
+        None,
+        # 리뷰 오탐 (2026-12-17): '좌표 옵션이 있는 명령은' 으로 조건을 달아 좌표 옵션이 없는 명령(search complexes·region-*)에서도 틀린 지시가 아니다
+        hint=(
+            f'직방 검색 결과에 빈 항목이나 이름 없는 후보가 {unknown}개 와서 {missing} 빠졌을 수 있어 고르지 않았습니다. '
+            f'잠시 뒤 다시 시도하세요. 좌표 옵션(--lat/--lng)이 있는 명령은 좌표로 찾을 수 있습니다. {UPDATE_MAYBE_NEEDED}'
+        ),
+    )
+
+
 def settled_item(
     query: str,
     items: list[ZigbangSearchItemModel],
     best: ZigbangSearchItemModel,
+    *,
+    dropped: int,
 ) -> ZigbangSearchItemModel:
     """고른 곳과 이름·종류가 같은 후보 가운데 검색할 곳 하나를 정한다. 여러 곳이면 고르지 않고 멈춘다.
 
@@ -179,14 +255,36 @@ def settled_item(
     사용자가 고른다). 전체 주소('서울특별시 강남구 신사동')는 직방이 학교만 찾아 주므로 낱말 하나를 붙인 검색어를 권한다
     (맨 아래 hint). 모든 검색이 이 함수로 정해, 검색어 앞 낱말로 가리는 규칙이 명령마다 다르지 않다.
 
+    모르는 후보가 있으면 한 곳으로 정하지 않는다. 직방이 빈 항목(null)으로 준 자리(`dropped`)와 이름을 주지 않은 같은 종류 후보(빈 글자 포함)는
+    같은 이름의 다른 곳일 수 있다 (고른 후보 자신이 이름을 주지 않았을 때도 같다). 같은 이름 후보가 둘 이상인데 주소를 주지 않은 곳이 있으면 그 후보가 다른 곳일 수 있다.
+
+    Args:
+        dropped: 지역 검색 응답에서 빈 항목(null)이라 뺀 수 (`search_items`).
+
     Raises:
-        RegionAmbiguousError: 같은 이름·같은 종류의 후보가 여러 곳일 때.
+        RegionAmbiguousError: 같은 이름·같은 종류의 후보가 여러 곳일 때, 또는 모르는 후보가 있어 한 곳으로 정할 수 없을 때.
     """
-    same = [item for item in items if item.type == best.type and item.name == best.name]
+    same = [item for item in items if item is best or (item.type == best.type and text_or_none(item.name) is not None and item.name == best.name)]
+    addresses = list(dict.fromkeys(item.description for item in same if item.description))
+    unknown = unknown_candidate_count(items, best.type, dropped)
+    if unknown:
+        # 빠진 자리가 같은 이름일 수 있어 앞 낱말로 가려지든 주소가 하나뿐이든 고르지 않는다. 앞 낱말을 붙여 다시 검색해도 같은
+        # 응답이면 또 멈추므로 다시 검색하라고 하지 않는다
+        raise unknown_candidates_error(query, addresses or [best.name or query], unknown, matched=True)
+    # 리뷰 오탐 (2026-12-17): 법정동 코드 없는 후보가 앞 낱말로 골라져 REGION_NOT_FOUND 로 끝나도, 모르는 후보는 위에서 먼저
+    # REGION_AMBIGUOUS 로 멈췄으므로 그 갈래를 건너뛰지 않는다
     qualified = _qualified_item(query, same)
     if qualified is not None:
         return qualified
-    addresses = list(dict.fromkeys(item.description for item in same if item.description))
+    if len(same) >= 2 and any(not item.description for item in same):
+        # 주소를 주지 않은 후보가 다른 곳일 수 있어 주소가 하나뿐이어도 한 곳으로 정하지 않는다. 후보가 하나뿐이면 주소가 없어도 그 후보다
+        raise RegionAmbiguousError(
+            query,
+            addresses or [best.name or query],
+            None,
+            # 리뷰 오탐 (2026-12-17): '좌표 옵션이 있는 명령은' 으로 조건을 달아 좌표 옵션이 없는 명령(search complexes·region-*)에서도 틀린 지시가 아니다
+            hint='직방이 같은 이름 후보 중 주소를 주지 않은 곳이 있어 어느 곳인지 가리지 못했습니다. 잠시 뒤 다시 시도하세요. 좌표 옵션(--lat/--lng)이 있는 명령은 좌표로 찾을 수 있습니다',
+        )
     if len(addresses) < 2:
         return _located_first(same, best)
     # 다른 후보로 다시 검색하는 법. 예로 드는 검색어는 후보 하나로 가려지는 것(`_qualified_item`)만 쓴다.
@@ -241,19 +339,19 @@ def resolve_region_with_notes(
     query: str,
     *,
     radius_km: float = 1.0,
-    items: list[ZigbangSearchItemModel] | None = None,
+    found: FoundItems | None = None,
 ) -> tuple[ZigbangRegion, list[str]]:
     """지역명·역명을 반경 검색 중심점으로 바꾸고(지역(address) 결과 우선), 넓은 지역이거나 '○가' 로 나뉜 동이면 안내
     (`wide_area_note`·`ga_dong_note`)를 함께 준다. 같은 이름 후보가 여러 곳이면 멈춘다 (`settled_item`).
 
-    `items` 는 같은 검색어로 이미 받은 `search_regions` 결과다. 주면 지역 검색을 다시 하지 않는다.
+    `found` 는 같은 검색어로 이미 받은 `search_items` 결과다. 주면 지역 검색을 다시 하지 않는다.
 
     Raises:
         RegionNotFoundError: 결과가 하나도 없을 때.
-        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때 (`settled_item`).
-        JibsaError: 고른 곳에 좌표가 없을 때 (`region_from_search_item`).
+        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`).
+        JibsaError: 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`), 고른 곳에 좌표가 없을 때 (`region_from_search_item`).
     """
-    region, split_note, _ = resolve_region_scope(client, query, items=items)
+    region, split_note, _ = resolve_region_scope(client, query, found=found)
     wide_note = wide_area_note(query, region, radius_km)
     return region, [note for note in (wide_note, split_note) if note]
 
@@ -285,10 +383,7 @@ def best_region_item(
     # 리뷰 오탐 (2026-11-22): 지역 화면 명령(region-info·region-real-price·region-ranking)이 역·학교·단지 이름을 첫 지역 결과의 다른 동으로
     # 바꾼다는 지적. 직방 지역 검색은 이름이 검색어로 시작하는 결과만 줘서 '잠실역'·'서울역'·'잠실중학교' 는 address 없이 역·학교만 오고
     # '잠실' 은 잠실동과 역·학교가 온다 (2026-11-22 실측). 그래서 완전한 역·학교 이름에 다른 동이 섞이지 않는다
-    regions = [
-        item for item in items
-        if item.type == 'address' and (not require_code or (item.source and item.source.legal_division_code))
-    ]
+    regions = [item for item in items if item.type == 'address' and (not require_code or has_legal_code(item))]
     if not regions:
         return None
     if regions[0].name != name and name.endswith('동'):
@@ -300,23 +395,29 @@ def best_region_item(
 def region_scope_items(
     query: str,
     items: list[ZigbangSearchItemModel],
+    *,
+    dropped: int,
 ) -> tuple[ZigbangSearchItemModel, list[ZigbangSearchItemModel]]:
     """검색 결과만으로 검색 중심으로 쓸 곳과 함께 찾을 '○가' 동을 정한다. 요청도 좌표도 쓰지 않는다.
 
     어느 곳인지만 묻고 끝나는 쪽(단기임대의 '어느 동인지' 묻기)이 좌표 없는 후보에 막히지 않고 `divided_region_error` 를 낼 수
     있게, 지역(`ZigbangRegion`)으로 바꾸기 전의 검색 결과를 준다. `resolve_region_scope` 가 이 결과를 지역으로 바꾼다.
 
+    Args:
+        dropped: 지역 검색 응답에서 빈 항목(null)이라 뺀 수 (`search_items`).
+
     Returns:
         (고른 결과, 함께 찾을 '○가' 동 결과 (없으면 [])).
 
     Raises:
         RegionNotFoundError: 결과가 하나도 없을 때.
-        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때 (`settled_item`).
+        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`).
+        JibsaError: 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`).
     """
     if not items:
-        raise RegionNotFoundError(query, hint=legal_dong_hint(query))
+        raise empty_search_error(query, dropped, legal_dong_hint(query))
     # 같은 이름 후보가 여럿이어도 검색어 앞 낱말로 하나가 가려지면 그 후보가 검색 중심이다 ('신촌동 신촌역')
-    best = settled_item(query, items, best_region_item(query, items) or items[0])
+    best = settled_item(query, items, best_region_item(query, items) or items[0], dropped=dropped)
     return best, ga_dong_split(query, ga_dong_siblings(query, items, best), best)
 
 
@@ -324,7 +425,7 @@ def resolve_region_scope(
     client: ZigbangClient,
     query: str,
     *,
-    items: list[ZigbangSearchItemModel] | None = None,
+    found: FoundItems | None = None,
 ) -> tuple[ZigbangRegion, str | None, list[ZigbangSearchItemModel]]:
     """`resolve_region_with_notes` 와 같되 넓은 지역 안내 없이, '○가' 로 나뉜 동의 안내와 동들을 따로 준다.
 
@@ -344,11 +445,11 @@ def resolve_region_scope(
 
     Raises:
         RegionNotFoundError: 결과가 하나도 없을 때.
-        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때 (`settled_item`).
-        JibsaError: 고른 곳에 좌표가 없을 때 (`region_from_search_item`).
+        RegionAmbiguousError: 같은 이름·같은 종류의 후보(동·구·역·학교)가 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`).
+        JibsaError: 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`), 고른 곳에 좌표가 없을 때 (`region_from_search_item`).
     """
-    items = search_regions(client, query) if items is None else items
-    best, split = region_scope_items(query, items)
+    items, dropped = search_items(client, query) if found is None else found
+    best, split = region_scope_items(query, items, dropped=dropped)
     return (
         region_from_search_item(best),
         ga_dong_note(query, ga_dong_siblings(query, items, best), best),
@@ -378,7 +479,7 @@ def ga_dong_siblings(
         if item.type == 'address' and item.name and pattern.fullmatch(item.name)
         and item.description and item.description.rsplit(' ', 1)[0] == parent
     ]
-    unique: dict[tuple[str, str | None], ZigbangSearchItemModel] = {}
+    unique: dict[tuple[str | None, str | None], ZigbangSearchItemModel] = {}
     for item in matched:
         unique.setdefault((item.name, item.description), _located_first(matched, item))
     return list(unique.values())
@@ -499,9 +600,9 @@ def divided_region_error(
     `parts` 는 이름·주소만 쓴다. 좌표 없는 후보가 섞여도 묻는 에러가 좌표 에러(`region_from_search_item`)로 바뀌지 않게
     지역으로 바꾸기 전의 검색 결과(`ZigbangSearchItemModel`)도 받는다.
     """
-    # 후보의 이름과 주소. 검색 결과는 `region_from_search_item` 과 같은 주소(정규화한 설명)를 쓴다
+    # 후보의 이름과 주소. 검색 결과는 `region_from_search_item` 과 같은 주소(정규화한 설명)를 쓴다. 이름을 주지 않은 검색 결과는 검색어로 대신한다
     labels = [
-        (part.name, part.address) if isinstance(part, ZigbangRegion) else (part.name, normalize_address(part.description))
+        (part.name, part.address) if isinstance(part, ZigbangRegion) else (part.name or query, normalize_address(part.description))
         for part in parts
     ]
     first = labels[0][0] if labels else query
@@ -534,14 +635,14 @@ def resolve_apt_region(
     client: ZigbangClient,
     query: str,
     *,
-    items: list[ZigbangSearchItemModel] | None = None,
+    found: FoundItems | None = None,
     ri_check: str = 'address 로 위치를 확인하세요',
 ) -> tuple[ZigbangAptRegion, list[str]]:
     """아파트 검색 지역(동·구 하나)과 결과에 붙일 안내를 찾는다. 아파트는 반경이 아니라 동·구 단위로 조회한다.
 
     웹 지역 매물 화면(`/home/apt/items/{지역 코드}`)은 지역 코드 하나의 목록만 보여 준다 (2026-11-15 캡처). 그래서
     '○가' 로만 나뉜 동(성수동 → 성수동1가·2가)이나 구가 있는 시(성남시 → 분당구·수정구·중원구)는 목록을 합치지 않고
-    어느 동·구인지 묻는다. `items` 는 같은 검색어로 이미 받은 `search_regions` 결과다. 주면 지역 검색을 다시 하지 않는다.
+    어느 동·구인지 묻는다. `found` 는 같은 검색어로 이미 받은 `search_items` 결과다. 주면 지역 검색을 다시 하지 않는다.
     `ri_check` 는 리로 찾았을 때 [범위] 안내 끝에 붙이는, 어디서 위치를 확인하는지 알리는 문장이다 (위치를 확인할 칸이 명령마다
     달라 부르는 쪽이 바꿔 넘긴다).
 
@@ -553,14 +654,30 @@ def resolve_apt_region(
     Raises:
         RegionNotFoundError: 법정동코드가 있는 지역 결과가 없거나(역 이름만 준 경우 등) 시·도일 때. 직방 지역 목록은
             시·도 코드에 늘 0건이다 (`local_code_of`). 행정동 이름이면 법정동으로 찾으라는 힌트가 붙는다 (`legal_dong_hint`).
-        RegionAmbiguousError: 같은 이름의 동·구가 여러 곳일 때 (`settled_item`), '○가' 로만 나뉜 동이거나 구가 있는
+        RegionAmbiguousError: 같은 이름의 동·구가 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`), 법정동 코드가 있는 지역 결과도
+            이름이 같은 역·학교 결과도 없는데 모르는 후보가 있을 때, '○가' 로만 나뉜 동이거나 구가 있는
             시일 때 (`divided_region_error`).
+        JibsaError: 지역 검색 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`).
     """
-    items = search_regions(client, query) if items is None else items
+    items, dropped = search_items(client, query) if found is None else found
+    if not items and dropped:
+        raise empty_search_error(query, dropped)
     best = best_region_item(query, items, require_code=True)
-    # 같은 이름 동·구는 room·store·stay 와 같이 검색어 앞 낱말로 가리고, 가려지지 않으면 묻는다
-    best = settled_item(query, items, best) if best is not None else None
-    code = best.source.legal_division_code if best and best.source else None
+    # 같은 이름 동·구는 room·store·stay 와 같이 검색어 앞 낱말로 가리고, 가려지지 않으면 묻는다. 법정동코드가 없는 같은 이름 결과도
+    # 후보로 센다: 아파트에 쓸 수 없어도 사용자가 찾는 곳이 그쪽일 수 있어 코드 있는 곳을 말없이 고르지 않는다 (2026-12-17 리뷰)
+    if best is not None:
+        settled = settled_item(query, items, best, dropped=dropped)
+        # 같은 곳이 중복으로 와 좌표 있는 쪽을 골랐는데 그쪽이 코드를 주지 않았으면 코드 있는 쪽으로 찾는다 (같은 곳이다)
+        best = best if not has_legal_code(settled) and _same_place(settled, best) else settled
+    code = text_or_none(best.source.legal_division_code) if best and best.source else None
+    if best is None and not any(item.type != 'address' and item.name == dong_name(query) for item in items):
+        # 이름이 같은 역·학교 등 지역이 아닌 결과가 없는데 모르는 후보가 있으면 찾던 곳이 그 후보였을 수 있어 '없음' 으로 단정하지 않는다.
+        # 이름이 같은 지역 결과라도 법정동 코드가 없으면(`has_legal_code`) 아파트에 쓸 수 없어 여기서 멈춘다 (빠진 빈 항목이 코드 있는 그
+        # 동이었을 수 있다). 이름이 같은 역·학교가 있으면 여기서 멈추지 않는다: CLI(search listings apt)가 RegionNotFoundError 를 잡아
+        # 그 위치가 속한 동으로 찾고, 역 종류의 빈 항목은 거기서 따로 센다
+        unknown = unknown_candidate_count(items, 'address', dropped)
+        if unknown:
+            raise unknown_candidates_error(query, [query], unknown, matched=False)
     if best is None or code is None or is_province_code(code):
         # 행정동(역삼1동)은 직방 지역 검색이 0건이라(2026-10-11 실측: 역삼1동·화곡제1동·상계3.4동·월곡1동) 법정동으로 찾으라는
         # 힌트를 낸다. search listings apt 와 search complexes 가 같은 힌트를 내도록 여기서 정한다. 역 이름이면 CLI 가 이 에러를
@@ -595,7 +712,7 @@ def resolve_apt_region(
         lat=best.lat if located else None,
         lng=best.lng if located else None,
         local3=best.source.local3 if best.source else None,
-        legal_division_code=best.source.legal_division_code if best.source else None,
+        legal_division_code=text_or_none(best.source.legal_division_code) if best.source else None,
     )
     return apt_region, notes + ([split_note] if split_note else [])
 
@@ -629,13 +746,13 @@ def resolve_apt_area(
     Raises:
         JibsaError: 시·도 이름일 때 (INVALID_ARGUMENT).
         RegionNotFoundError: 법정동코드가 있는 지역을 찾지 못했을 때.
-        RegionAmbiguousError: 같은 이름의 동·구가 여럿이거나, '○가' 로만 나뉜 동·구가 있는 시일 때.
+        RegionAmbiguousError: 같은 이름의 동·구가 여럿이거나, '○가' 로만 나뉜 동·구가 있는 시일 때, 모르는 후보가 있을 때 (`resolve_apt_region`).
     """
-    items = search_regions(client, query)
+    found = search_items(client, query)
     try:
-        region, notes = resolve_apt_region(client, query, items=items, ri_check=ri_check)
+        region, notes = resolve_apt_region(client, query, found=found, ri_check=ri_check)
     except RegionNotFoundError:
-        best = best_region_item(query, items, require_code=True)
+        best = best_region_item(query, found[0], require_code=True)
         sido_code = best.source.legal_division_code if best and best.source else None
         if sido_code is not None and not (is_district_code(sido_code) or is_dong_code(sido_code) or is_ri_code(sido_code)):
             raise JibsaError(
@@ -646,22 +763,98 @@ def resolve_apt_area(
         if not_found_hint is not None and legal_dong_hint(query) is None:
             raise RegionNotFoundError(query, hint=not_found_hint) from None
         raise
+    # 리뷰 오탐 (2026-12-16): resolve_apt_region 이 코드 없는 곳에서 먼저 던져 실행 중에는 닿지 않지만, legal_division_code 가 str | None 이라 아래 local_code_of 에 넘기려면 타입을 좁혀야 한다
     if region.legal_division_code is None:
         raise RegionNotFoundError(region.name)
     code = region.legal_division_code
     return region, '구' if is_district_code(code) else '동', local_code_of(code), notes
 
 
-def merge_dong_boundaries(client: ZigbangClient, regions: list[ZigbangRegion]) -> ZigbangBoundary | None:
-    """'○가' 동들의 경계를 하나로 합친다 (동마다 경계 요청 1회). 받은 경계가 없으면 None."""
-    boundaries = [boundary for region in regions if (boundary := dong_boundary(client, region)) is not None]
+def merge_dong_boundaries(
+    client: ZigbangClient,
+    regions: list[ZigbangRegion],
+) -> tuple[ZigbangBoundary | None, list[ZigbangRegion], list[ZigbangRegion]]:
+    """'○가' 동들의 경계를 하나로 합친다 (동마다 경계 요청 1회).
+
+    Returns:
+        (합친 경계 (받은 경계가 없으면 None), 경계를 받은 동, 경계를 받지 못한 동). 경계 이름은 직방이 준 이름이라 동 이름과
+        다를 수 있어, 어느 동의 경계를 받았는지는 이름이 아니라 이 목록으로 안다.
+    """
+    received: list[ZigbangRegion] = []
+    missing: list[ZigbangRegion] = []
+    boundaries: list[ZigbangBoundary] = []
+    for region in regions:
+        boundary = dong_boundary(client, region)
+        if boundary is None:
+            missing.append(region)
+        else:
+            received.append(region)
+            boundaries.append(boundary)
     if not boundaries:
-        return None
-    return ZigbangBoundary(
+        return None, received, missing
+    merged = ZigbangBoundary(
         name='·'.join(boundary.name for boundary in boundaries),
         code=boundaries[0].code,
         polygons=[polygon for boundary in boundaries for polygon in boundary.polygons],
     )
+    return merged, received, missing
+
+
+def boundary_expected(region: ZigbangRegion) -> bool:
+    """이름으로 찾은 지역이 동 경계를 받을 수 있어야 하는 곳인지. 경계를 못 받았을 때 안내를 붙일지 가른다 (`boundary_missing_note`).
+
+    동 코드(읍·면·동)인 지역이거나, 지역 결과인데 주소 끝 낱말이 동·가·읍·면 이고 법정동 코드를 주지 않은 곳이다. 리·구·시·시·도와
+    역·학교는 원래 반경으로 찾아 해당하지 않는다.
+    """
+    return is_dong_code(region.legal_division_code) or lacks_dong_code(region)
+
+
+def lacks_dong_code(region: ZigbangRegion) -> bool:
+    """지역 결과의 주소 끝 낱말이 동·가·읍·면 으로 끝나는데 법정동 코드가 없는지 (동인데 직방이 코드를 주지 않은 곳)."""
+    words = (region.address or '').split()
+    return region.search_type == 'address' and not region.legal_division_code and bool(words) and words[-1][-1] in '동가읍면'
+
+
+def boundary_missing_note(
+    region: ZigbangRegion,
+    radius_km: float,
+    *,
+    missing: str = '경계를',
+    dongs: Sequence[ZigbangRegion | ZigbangSearchItemModel] | None = None,
+    uncoded: Sequence[ZigbangSearchItemModel] = (),
+) -> str:
+    """동 경계(상가는 법정동 코드)를 받지 못해 동 안 대신 중심 반경으로 찾았다는 안내. 직방이 줄 것을 주지 않은 것이라 끝말이 업데이트 안내다.
+
+    Args:
+        missing: 직방이 주지 않은 것 (조사 포함). 상가는 경계가 아니라 법정동 코드로 동 안을 찾아 '법정동 코드를' 로 부른다.
+        dongs: 그것을 주지 않은 동들. '○가' 동을 하나도 받지 못했으면 모두를 대고, 없으면 `region` 하나다. 중심은 늘 `region` 이다.
+            이름만 쓰므로 좌표로 바꾸기 전의 검색 결과도 받는다 (상가는 코드 없는 동의 좌표를 쓰지 않아 좌표가 없어도 막지 않는다).
+        uncoded: 법정동 코드를 주지 않아 경계를 묻지도 못한 '○가' 동들 (room·stay). `dongs` 와 이유를 나눠 알린다 (`missing_dongs_text`).
+    """
+    what = missing_dongs_text(dongs or (), uncoded, missing) if dongs or uncoded else f'{region.name} {missing}'
+    center = f'중심({region.address})' if region.address else '중심'
+    return note(
+        '범위',
+        f'직방이 {what} 주지 않아 동 안 대신 {center}에서 반경 {radius_km:g}km 안을 찾았습니다. {UNEXPECTED_FORMAT_TEXT}',
+    )
+
+
+def missing_dongs_text(
+    dongs: Sequence[ZigbangRegion | ZigbangSearchItemModel],
+    uncoded: Sequence[ZigbangSearchItemModel] = (),
+    missing: str = '경계를',
+) -> str:
+    """직방이 주지 않은 것을 동마다 이유별로 적는다 ('성수동1가 법정동 코드를, 성수동2가 경계를'). 뒤에 '주지 않아' 가 온다.
+
+    법정동 코드가 없는 동(`uncoded`)은 경계를 묻지도 못해 '법정동 코드를' 로, 나머지(`dongs`)는 `missing` 으로 부른다.
+    """
+    parts = []
+    if uncoded:
+        parts.append(f"{'·'.join(search_item_name(item) for item in uncoded)} 법정동 코드를")
+    if dongs:
+        names = '·'.join(dong.name if isinstance(dong, ZigbangRegion) else search_item_name(dong) for dong in dongs)
+        parts.append(f'{names} {missing}')
+    return ', '.join(parts)
 
 
 def dong_boundary(client: ZigbangClient, region: ZigbangRegion) -> ZigbangBoundary | None:
@@ -673,7 +866,8 @@ def dong_boundary(client: ZigbangClient, region: ZigbangRegion) -> ZigbangBounda
 
     동 코드인데 None 이 되는 경우는 실측으로 없었다. 직방 지역 검색의 동 중심은 늘 그 동 경계 안이라 8 까지 물으면
     맞는다 (2026-10-11 실측: 강변·해안·섬처럼 모양이 복잡한 읍·면·동 28곳 모두 중심이 경계 안이고 경계를 받음).
-    그래서 호출하는 쪽은 경계를 못 받아 반경으로 찾게 된 경우의 안내를 따로 두지 않는다.
+    그래서 실측으로는 닿지 않지만, 직방이 경계를 주지 않아 반경으로 찾게 되면 호출하는 쪽이 안내를 붙인다
+    (`boundary_expected`·`boundary_missing_note`. 직방이 응답 형식을 바꿨을 때 매일 API 감시가 잡는다).
 
     검색 결과의 종류(type)는 따로 보지 않는다. 법정동코드는 지역·아파트 결과에만 있고(역·학교·대학교 결과에는 키가
     없다), room·store·stay 가 쓰는 기본(원룸) 검색에는 아파트 결과가 나오지 않아 동 경계는 지역 결과로만 찾는다

@@ -66,7 +66,8 @@ def get_any_listing(
             hint="search 결과는 숫자, store 결과는 'store-123', stay 결과는 'stay-123', 아파트 제휴 매물은 'coalition-123' 처럼 결과의 id 를 그대로 주세요",
         )
     kind, number = match.groups()
-    if kind != 'stay' and (check_in or check_out):
+    # 빈 글자('')를 줘도 준 것이라 단기임대가 아니면 막는다
+    if kind != 'stay' and (check_in is not None or check_out is not None):
         raise JibsaError(
             code='INVALID_ARGUMENT',
             message='입주·퇴거일은 직방 단기임대(stay-…) 상세에만 쓸 수 있습니다',

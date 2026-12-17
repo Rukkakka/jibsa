@@ -96,9 +96,9 @@ class ZigbangSearchItemModel(ZigbangBaseResponseModel):
         Field(description='결과 종류 (address, subway, school, apartment ...)')
     ]
     name: Annotated[
-        str,
-        Field(description='표시 이름')
-    ]
+        str | None,
+        Field(description='표시 이름. 키가 없거나 null 이면 None (모름)')
+    ] = None
     description: Annotated[
         str | None,
         Field(description='보조 설명. 지역이면 전체 주소')
@@ -125,8 +125,8 @@ class ZigbangItemSectionModel(ZigbangBaseResponseModel):
         Field(description='구역 종류 (VIP, PREMIUM_RECOMMEND, PREMIUM, RECOMMEND, NORMAL)')
     ]
     ids: Annotated[
-        list[int],
-        Field(description='해당 구역의 매물 ID')
+        list[int | None],
+        Field(description='해당 구역의 매물 ID. 직방이 빈 칸(null)으로 준 자리는 None 이다 (쓰는 쪽이 건너뛰고 센다)')
     ] = []
 
 
@@ -138,13 +138,13 @@ class ZigbangItemPinModel(ZigbangBaseResponseModel):
         Field(description='매물 ID')
     ]
     lat: Annotated[
-        float,
-        Field(description='위도 (흐린 좌표)')
-    ]
+        float | None,
+        Field(description='위도 (흐린 좌표). 키가 없거나 null 이면 None (모름. 범위 안인지 알 수 없다)')
+    ] = None
     lng: Annotated[
-        float,
-        Field(description='경도 (흐린 좌표)')
-    ]
+        float | None,
+        Field(description='경도 (흐린 좌표). 키가 없거나 null 이면 None (모름. 범위 안인지 알 수 없다)')
+    ] = None
     user_no: Annotated[
         int | None,
         Field(description='등록한 중개사 회원번호', alias='userNo')
@@ -159,13 +159,13 @@ class ZigbangLatLngModel(ZigbangBaseResponseModel):
     """좌표."""
 
     lat: Annotated[
-        float,
-        Field(description='위도')
-    ]
+        float | None,
+        Field(description='위도. 키가 없거나 null 이면 None (모름)')
+    ] = None
     lng: Annotated[
-        float,
-        Field(description='경도')
-    ]
+        float | None,
+        Field(description='경도. 키가 없거나 null 이면 None (모름)')
+    ] = None
 
 
 # ---------------------------------------------------------------------------
@@ -419,13 +419,13 @@ class ZigbangSubwayBriefModel(ZigbangBaseResponseModel):
     """매물 인근 지하철역."""
 
     id: Annotated[
-        int,
-        Field(description='역 ID')
-    ]
+        int | None,
+        Field(description='역 ID (jibsa 는 읽지 않는다)')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='역 이름')
-    ]
+        str | None,
+        Field(description='역 이름 (없으면 그 역은 빼고 `[제외]` 로 알린다)')
+    ] = None
     description: Annotated[
         str | None,
         Field(description='노선 (예: 2호선,3호선)')

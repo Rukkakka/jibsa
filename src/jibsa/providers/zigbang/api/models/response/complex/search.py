@@ -15,9 +15,9 @@ class ZigbangSubwayAptModel(ZigbangBaseResponseModel):
     """역 주변 아파트 단지 하나. 단지 좌표(`lat`·`lng`)도 오지만 읽지 않는다."""
 
     id: Annotated[
-        int,
-        Field(description='단지 ID')
-    ]
+        int | None,
+        Field(description='단지 ID. null 이면 그 단지는 뺀다')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='단지 이름')
@@ -40,9 +40,9 @@ class ZigbangSubwaysResponseModel(ZigbangBaseResponseModel):
     """역 정보와 역에서 1.5km 안 아파트 단지 (거리순, 2026-11-15 실측: 강남역 112곳)."""
 
     id: Annotated[
-        int,
-        Field(description='역 ID')
-    ]
+        int | None,
+        Field(description='역 ID (읽지 않는다)')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='역 이름')
@@ -65,8 +65,8 @@ class ZigbangDanjisIdsResponseModel(ZigbangBaseResponseModel):
         Field(description='주변 단지 전체 수 (limit 적용 전)')
     ] = None
     ids: Annotated[
-        list[int] | None,
-        Field(description='단지 ID (요청한 순서). 서버가 null 을 주면 없는 것으로 읽는다')
+        list[int | None] | None,
+        Field(description='단지 ID (요청한 순서). 서버가 null 을 주면 없는 것으로 읽고 (목록이 없으면 `search_place_complexes` 가 UPSTREAM_ERROR), 원소 null 은 쓰는 쪽이 건너뛴다')
     ] = None
 
 
@@ -78,9 +78,9 @@ class ZigbangDanjiCardModel(ZigbangBaseResponseModel):
     """웹 단지 목록 카드 하나. 사진(`image`)은 읽지 않는다."""
 
     id: Annotated[
-        int,
-        Field(description='단지 ID')
-    ]
+        int | None,
+        Field(description='단지 ID. null 이면 그 카드는 뺀다')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='단지 이름')
@@ -195,9 +195,9 @@ class ZigbangSchoolDetailModel(ZigbangBaseResponseModel):
     """
 
     id: Annotated[
-        int,
-        Field(description='학교 ID. 단지 ID 목록 조회(`type=school`)에 넘기는 값이다 (학교 코드가 아니다)')
-    ]
+        int | None,
+        Field(description='학교 ID. 단지 ID 목록 조회(`type=school`)에 넘기는 값이다 (학교 코드가 아니다). null 이면 학교 정보를 받지 못한 것으로 본다')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='학교 이름')
@@ -304,9 +304,9 @@ class ZigbangSchoolAptModel(ZigbangBaseResponseModel):
     """학교 주변 아파트 단지 하나."""
 
     apartment_id: Annotated[
-        int,
-        Field(description='단지 ID', alias='apartmentId')
-    ]
+        int | None,
+        Field(description='단지 ID. null 이면 그 줄은 뺀다', alias='apartmentId')
+    ] = None
     name: Annotated[
         str | None,
         Field(description='단지 이름')

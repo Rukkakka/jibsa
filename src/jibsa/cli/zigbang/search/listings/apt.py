@@ -37,7 +37,7 @@ from jibsa.providers.zigbang.service.region import (
     region_from_search_item,
     region_scope_items,
     resolve_apt_region,
-    search_regions,
+    search_items,
 )
 
 from typing import Annotated
@@ -84,7 +84,7 @@ def search_apt_command(
     """아파트 매물. 동·구 하나의 직방 지역 목록을 직방 순서 그대로 준다 (거리 없음).
 
     역·학교 이름이나 --lat/--lng 를 주면 그 위치가 속한 동의 목록을 준다 (직방 웹 지도의 '○○동 주변 매물보기').
-    그 위치에서 가까운 순이 아니고 이웃 동은 빠진다. 성수동(성수동1가·2가)·성남시(분당구·수정구·중원구)처럼 직방이
+    그 위치에서 가까운 순이 아니고, 직방 지역 목록이라 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있다. 성수동(성수동1가·2가)·성남시(분당구·수정구·중원구)처럼 직방이
     따로 보여 주는 지역 여럿에 걸리는 이름은 REGION_AMBIGUOUS 로 후보를 알려 주니 하나를 골라 다시 찾는다.
     결과는 같은 호·거래 유형의 매물을 묶은 것이다 (realtor_count 는 같은 호를 올린 중개사 수). 상세는 결과의 id 로 jibsa zigbang listing <id>.
     가격 범위(mixed_prices true) 줄은 가격이 묶음 최저가라 매물별 가격은 jibsa zigbang catalog <catalog_id>.
@@ -135,39 +135,40 @@ def search_apt_command(
             notes = [note(
                 '범위',
                 f"좌표가 속한 {district.name}의 아파트 목록입니다 (직방 웹 지도의 '{district.name} 주변 매물보기'). "
-                '좌표에서 가까운 순이 아니고 이웃 동은 빠집니다',
+                '좌표에서 가까운 순이 아니고, 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있습니다',
             )]
         else:
-            items = search_regions(client, query or '')
+            found = search_items(client, query or '')
             try:
-                district, notes = resolve_apt_region(client, query or '', items=items)
+                district, notes = resolve_apt_region(client, query or '', found=found)
             except RegionNotFoundError:
                 # 동·구가 아닌 곳(역·학교)은 웹 아파트 지도처럼 그 위치가 속한 동의 목록으로 찾는다. 반경 안 단지의 매물을 거리순으로
                 # 잇는 목록은 웹에 없다 (2026-11-15 캡처: 역을 고르면 주변 단지 목록과 지도 가운데 동의 매물 목록만 있다).
                 # 지역(시·도, 행정동처럼 결과가 없는 이름)은 동 이름으로 다시 찾으라는 에러를 그대로 낸다. 좌표를 보지 않으므로
                 # 좌표 없는 시·도가 좌표 에러(UPSTREAM_ERROR)로 바뀌지 않게, 지역으로 바꾸기 전의 검색 결과로 먼저 가른다
-                place_item, _ = region_scope_items(query or '', items)
+                place_item, _ = region_scope_items(query or '', found[0], dropped=found[1])
                 if place_item.type == 'address':
                     raise
                 place = region_from_search_item(place_item)
-                district = apt_dong_at(client, place.lat, place.lng)
-                # `search complexes` 에 권할 검색어. 검색어 끝 낱말이 찾은 곳의 이름이면 그 검색어 전체다. 사용자가 구·동 낱말을 붙여 같은
-                # 이름의 역·학교 중 하나를 가렸으면('영등포구 양평역') 이름만 권하면 그 명령이 어느 곳인지 다시 묻고 멈춘다
-                # (REGION_AMBIGUOUS). 공백이 있으면 작은따옴표로 감싼다
-                words = (query or '').split()
-                chosen = ' '.join(words) if words and words[-1] == place.name else place.name
+                district = apt_dong_at(client, place.lat, place.lng, query=query)
+                # `search complexes` 에 권할 검색어. 검색어에 앞 낱말이 있으면 찾은 이름 앞에 붙인다. 사용자가 구·동 낱말을 붙여 같은
+                # 이름의 역·학교 중 하나를 가렸으면('영등포구 양평역', '강서구 가락초') 이름만 권하면 그 명령이 어느 곳인지 다시 묻고 멈춘다
+                # (REGION_AMBIGUOUS). 이름에 이미 든 낱말은 붙이지 않는다. 공백이 있으면 작은따옴표로 감싼다
+                chosen = ' '.join([*(word for word in (query or '').split()[:-1] if word not in place.name), place.name])
                 complexes_command_text = 'jibsa zigbang search complexes ' + (f"'{chosen}'" if len(chosen.split()) > 1 else chosen)
                 # search complexes 가 찾는 역·학교만 권한다. 배정단지 목록이 없는 학교(학교 코드가 없거나 'NL_' 로 시작)는 그 명령이
-                # INVALID_ARGUMENT 라 권하지 않는다 (`school_has_assigned_complexes`)
+                # INVALID_ARGUMENT 라 권하지 않는다 (`school_has_assigned_complexes`). 이름에 공백이 든 역·학교('부산대 양산캠퍼스역')는
+                # 그 명령이 검색어 마지막 낱말로 찾아 어떤 검색어로도 찾지 못해 권하지 않는다 (2026-12-17 실측: INVALID_ARGUMENT·REGION_NOT_FOUND)
+                recommend = ' ' not in place.name
                 notes = [note(
                     '범위',
                     f"{quoted(query or '', '은/는')} 동·구가 아니라 그 위치가 속한 {district.name}의 아파트 목록을 찾았습니다 "
-                    f"(직방 웹 지도의 '{district.name} 주변 매물보기'). {place.name}에서 가까운 순이 아니고 이웃 동은 빠집니다"
+                    f"(직방 웹 지도의 '{district.name} 주변 매물보기'). {place.name}에서 가까운 순이 아니고, 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있습니다"
                     + (
                         f'. 역 주변 단지는 {complexes_command_text}'
-                        if place.subway_id is not None
+                        if recommend and place.subway_id is not None
                         else f'. 학교 배정단지는 {complexes_command_text}'
-                        if place.search_type == 'school' and school_has_assigned_complexes(place_item) else ''
+                        if recommend and place.search_type == 'school' and school_has_assigned_complexes(place_item) else ''
                     ),
                 )]
         result = search_apt_listings(client, district, conditions=conditions, limit=limit, start=position)

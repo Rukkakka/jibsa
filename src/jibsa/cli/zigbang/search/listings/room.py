@@ -6,6 +6,7 @@ from jibsa.cli.common.options import (
     DepositMaxOption,
     DepositMinOption,
     FieldsOption,
+    HintedBadParameter,
     PrettyOption,
     PriceMaxOption,
     PriceMinOption,
@@ -47,6 +48,8 @@ from jibsa.providers.zigbang.service.room.constants import (
 from jibsa.providers.zigbang.service.room.search import (
     attach_building_use,
     search_listings,
+    skipped_error,
+    skipped_types,
     unsearchable_note,
     unsearchable_types,
 )
@@ -167,6 +170,7 @@ def search_room_command(
             bathroom=bathroom,
             option=option,
             condition=condition,
+            hints=ROOM_HINTS,
         )
     property_types = split_csv(property_type, PROPERTY_TYPES, '--type', ROOM_HINTS)
     trade_types, trade_notes = infer_trade_types(
@@ -176,9 +180,17 @@ def search_room_command(
         deposit=deposit_min is not None or deposit_max is not None,
     )
     conditions = conditions.model_copy(update={'trade_types': trade_types})
-    skipped_types = unsearchable_types(property_types, trade_types)
-    if skipped_types:
-        trade_notes.append(unsearchable_note(skipped_types))
+    # 고른 종류(기본은 셋)가 모두 조회할 수 없는 조합이면 요청 전에 막는다. 일부만이면 요청하고 안내한다 (`search_listings`)
+    chosen_types = property_types or list(PROPERTY_TYPES)
+    unsearchable = skipped_types(chosen_types, trade_types, conditions.room_types)
+    if len(unsearchable) == len(chosen_types):
+        message, hint = skipped_error(unsearchable, trade_types, conditions.room_types)
+        # 리뷰 오탐 (2026-12-16): param 이 --trade·--room 이 원인이어도 --type 인 것은 고른 종류 전부를 못 쓰는 조합이라서다. 원인 옵션은 message 가, 고치는 법은 hint 가 말한다 (skipped_error)
+        raise HintedBadParameter(message, '--type', hint)
+    # -t 를 주지 않았으면 기본 세 종류 중 빠지는 종류(원룸 매매)도 알린다
+    no_trade_types = unsearchable_types(chosen_types, trade_types)
+    if no_trade_types:
+        trade_notes.append(unsearchable_note(no_trade_types))
     if '단기임대' in trade_types:
         trade_notes.append(STAY_SERVICE_NOTE)
 

@@ -16,6 +16,7 @@ from jibsa.providers.zigbang.api.models.response.local.trades import (
 )
 from jibsa.providers.zigbang.service.common.constants import (
     MAX_LIST_LIMIT,
+    UNEXPECTED_FORMAT_TEXT,
     UPSTREAM_RETRY_HINT,
 )
 from jibsa.providers.zigbang.service.common.ids import (
@@ -143,8 +144,20 @@ def get_region_trades(
     not_updated = period == '오늘' and data.is_updated is False
     if dropped:
         notes.append(null_items_note('직방 지역 실거래', dropped))
-    # 서버는 요청한 수까지 다 주므로 받은 수가 요청한 수에 닿았을 때만 더 있을 수 있다
-    has_more = received >= limit and (total is None or total > received)
+    if total is None:
+        notes.append(note('참고', f'직방이 최근 실거래 전체 수를 주지 않아 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
+    elif received > total:
+        # 전체 수가 받은 자리 수(빈 항목 포함)보다 작으면 어긋난 값이라 모름이다 (region-ranking 의 순위 수와 같다, contract-22)
+        notes.append(note(
+            '참고', f'직방이 최근 실거래 전체 수를 {total}건이라면서 목록은 {received}건을 줘 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+        ))
+        total = None
+    # 서버는 요청한 수까지 다 주므로 받은 수가 요청한 수에 닿았을 때만 더 있을 수 있다. 전체 수를 모르면 닿았어도 더 있는지 모른다
+    has_more: bool | None
+    if received < limit:
+        has_more = False
+    else:
+        has_more = None if total is None else total > received
     if not_updated:
         notes.append(note(
             '참고',
@@ -162,11 +175,8 @@ def get_region_trades(
     if has_more:
         # 하루 단위 기간(오늘·어제)은 더 좁힐 수 없다
         narrow = None if period in ('오늘', '어제') else '--period 기간'
-        head = (
-            # 보여 준 수(returned)로 센다 (region-ranking 과 같다). 뺀 빈 항목은 [제외] 가 알린다
-            f'조건에 맞는 실거래 {total}건 중 {len(trades)}건입니다' if total is not None
-            else f'실거래 {len(trades)}건을 받았습니다. 직방이 전체 건수를 주지 않아 더 있을 수 있습니다'
-        )
+        # 보여 준 수(returned)로 센다 (region-ranking 과 같다). 뺀 빈 항목은 [제외] 가 알린다. has_more 가 true 면 전체 수가 있다
+        head = f'조건에 맞는 실거래 {total}건 중 {len(trades)}건입니다'
         notes.append(note('일부', f'{head}. {more_hint(limit, MAX_LIST_LIMIT, narrow)}. 다른 쪽 거래는 --sort 로 순서를 바꿔 보세요'))
     return ZigbangRegionTradesResult(
         region=local_region_of(area),

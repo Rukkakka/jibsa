@@ -586,8 +586,10 @@ class ZigbangClient(BaseHTTPClient):
 
         POST 지만 조회 전용이라 idempotent 재시도를 쓴다. Retries up to 3
         attempts on HTTP 5xx/429 responses and httpx timeout/transport errors,
-        waiting 1s between attempts or the server's `Retry-After` (capped at
-        60s). 요청 제한이 켜져 있으면(기본) 429 는 재시도 없이 곧바로
+        waiting for the server's `Retry-After` on a 5xx/429 (1s when the
+        header is absent; a `Retry-After` over 60s stops retrying instead of
+        waiting); any other error, and the final failed attempt, is raised.
+        요청 제한이 켜져 있으면(기본) 429 는 재시도 없이 곧바로
         `RateLimitedError` (쿨다운) 로 끝난다.
 
         Args:

@@ -22,9 +22,9 @@ class ZigbangLocalsItemCatalogsResponseModel(ZigbangBaseResponseModel):
         Field(description='조회한 지역 코드', alias='localCode')
     ] = None
     count: Annotated[
-        int,
-        Field(description='조건에 맞는 카탈로그 수 (페이지 무관)')
-    ] = 0
+        int | None,
+        Field(description='조건에 맞는 카탈로그 수 (페이지 무관). 직방이 주지 않으면 모름(None)')
+    ] = None
     catalogs: Annotated[
         list[ZigbangItemCatalogModel],
         Field(description='이번 페이지의 카탈로그', alias='list')

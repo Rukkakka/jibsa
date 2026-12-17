@@ -54,6 +54,7 @@ from jibsa.providers.zigbang.service.common.models import (
     ZigbangRegion,
     ZigbangRoomConditions,
 )
+from jibsa.providers.zigbang.service.common.notes import unlocated_listings_note
 from jibsa.providers.zigbang.service.common.room import (
     excluded_notes,
     pin_null_notes,
@@ -75,6 +76,7 @@ from jibsa.providers.zigbang.service.room.constants import (
     ONE_ROOM_STRUCTURES,
     PROPERTY_TYPES,
     ZigbangPropertyType,
+    ZigbangSkipReason,
 )
 from jibsa.providers.zigbang.service.room.models import (
     ZigbangDetailedListing,
@@ -106,6 +108,72 @@ class _ScopePins(NamedTuple):
     overlaps: dict[ZigbangPropertyType, int]
     # 핀·섹션 목록에서 빈 항목(null)을 빼고 읽었다는 안내 (없으면 빈 목록)
     null_notes: list[str]
+    # 직방이 좌표를 주지 않아 범위(동 경계·반경) 안인지 알 수 없어 뺀 매물 ID. 하나라도 있으면 `total` 을 셀 수 없다
+    unlocated: set[int]
+
+
+def skipped_types(
+    property_types: Sequence[str], trade_types: Sequence[str], room_types: Sequence[str],
+) -> dict[str, ZigbangSkipReason]:
+    """고른 종류 중 직방이 조회할 수 없는 조합과 그 까닭. `search_listings` 의 건너뛰기와 CLI 의 미리 막기가 같은 판정을 쓴다.
+
+    원룸은 매매가 없고(전세·월세·단기임대만), 원룸 목록은 방 하나짜리 구조만 요청해 투룸 이상 구조만 주면 늘 0건이다. 빌라 목록은
+    투룸 이상뿐이라 원룸형 구조만 주면 늘 0건이다. 두 구조 규칙은 서로 배타라 한 종류에 둘이 함께 걸리지 않는다.
+    """
+    reasons: dict[str, ZigbangSkipReason] = {}
+    for kind in property_types:
+        if kind == '빌라' and room_types and all(room in ONE_ROOM_STRUCTURES for room in room_types):
+            reasons[kind] = 'villa_one_room'
+        elif kind == '원룸':
+            if trade_types and all(trade == '매매' for trade in trade_types):
+                reasons[kind] = 'trade'
+            elif room_types and not any(room in ONE_ROOM_STRUCTURES for room in room_types):
+                reasons[kind] = 'one_room_multi'
+    return reasons
+
+
+# 조회할 수 없는 조합의 에러 (message, hint). 종류가 여럿이면 각각을 잇는다 (`skipped_error`)
+_SKIPPED_ERRORS: dict[ZigbangSkipReason, tuple[str, str]] = {
+    'trade': (
+        '직방 원룸은 매매가 없어 조회할 수 없습니다',
+        '직방 원룸은 매매가 없습니다. 매매는 -t 빌라,오피스텔 --trade 매매 로 찾으세요',
+    ),
+    'villa_one_room': (
+        '직방 빌라 목록은 투룸 이상만 있어 --room 의 원룸형 조건으로는 조회할 수 없습니다',
+        '직방 빌라 목록은 투룸 이상만 있습니다. 빌라 건물의 원룸은 -t 원룸 으로 찾으세요',
+    ),
+    'one_room_multi': (
+        '직방 원룸은 방 하나짜리만 찾아 --room 의 투룸 이상 조건으로는 조회할 수 없습니다',
+        '직방 원룸은 방 하나짜리만 찾습니다. 투룸 이상은 -t 빌라,오피스텔 로 찾으세요',
+    ),
+}
+
+
+# 원룸형 구조만 주고 거래가 매매뿐인 조합은 오피스텔 목록만 받는다 (2026-12-16 실측: `search listings room 역삼동 -t 오피스텔
+# --room 오픈형원룸 --trade 매매 --limit 1` 이 에러 없이 성공, 0건)
+_ONE_ROOM_SALE_HINT = '직방에서 원룸형 구조의 매매는 오피스텔 목록에만 있습니다. -t 오피스텔 로 찾으세요'
+
+
+def _one_room_sale_only(trade_types: Sequence[str], room_types: Sequence[str]) -> bool:
+    """거래가 매매뿐이고 구조가 원룸형뿐인 조합인지. 이 조합은 빌라·원룸 목록에서 늘 0건이라 오피스텔 목록만 쓴다."""
+    return (
+        bool(trade_types) and all(trade == '매매' for trade in trade_types)
+        and bool(room_types) and all(room in ONE_ROOM_STRUCTURES for room in room_types)
+    )
+
+
+def skipped_error(
+    reasons: dict[str, ZigbangSkipReason], trade_types: Sequence[str], room_types: Sequence[str],
+) -> tuple[str, str]:
+    """고른 종류가 모두 조회할 수 없을 때(`skipped_types`) 에러의 (message, hint). 까닭마다 문장을 ' / ' 로 잇는다.
+
+    원룸형 구조만 + 매매만인 조합은 까닭별 hint 를 따라 불러도 다시 막히므로 hint 를 오피스텔 안내 하나로 바꾼다.
+    """
+    pairs = [_SKIPPED_ERRORS[reason] for reason in reasons.values()]
+    message = ' / '.join(message for message, _ in pairs)
+    if _one_room_sale_only(trade_types, room_types):
+        return message, _ONE_ROOM_SALE_HINT
+    return message, ' / '.join(hint for _, hint in pairs)
 
 
 def unsearchable_types(property_types: Sequence[str], trade_types: Sequence[str]) -> list[str]:
@@ -114,9 +182,7 @@ def unsearchable_types(property_types: Sequence[str], trade_types: Sequence[str]
     `search_listings` 는 이런 유형을 요청 없이 건너뛰므로, 0건을 "매물이 없다"로 오해하지
     않도록 호출한 쪽이 `unsearchable_note` 로 알린다.
     """
-    if '원룸' in property_types and trade_types and all(trade == '매매' for trade in trade_types):
-        return ['원룸']
-    return []
+    return [kind for kind, reason in skipped_types(property_types, trade_types, []).items() if reason == 'trade']
 
 
 def unsearchable_note(types: list[str]) -> str:
@@ -310,33 +376,38 @@ def _type_queries(
     }
     notes: list[str] = []
     queries: dict[ZigbangPropertyType, _TypeQuery] = {}
-    # 조회할 게 없는 유형은 건너뛰고, 사용자가 직접 고른 유형(`requested_types`)이면 `notes` 에 알린다 (원룸에 매매만 준 것은
-    # `unsearchable_note` 가 알린다)
+    # 조회할 게 없는 유형(`skipped_types`)은 건너뛰고, 사용자가 직접 고른 유형(`requested_types`)이면 `notes` 에 알린다 (원룸에 매매만
+    # 준 것은 `unsearchable_note` 가 알린다)
+    skipped = skipped_types(property_types, conditions.trade_types, conditions.room_types)
     for property_type in property_types:
-        all_sales_types = [SALES_TYPE_BY_TRADE[trade] for trade in conditions.trade_types]
-        sales_types = all_sales_types
-        type_rooms = list(conditions.room_types)
-        if property_type == '빌라' and type_rooms and all(room in ONE_ROOM_STRUCTURES for room in type_rooms):
+        reason = skipped.get(property_type)
+        if reason == 'villa_one_room':
             # 직방 빌라 목록은 투룸 이상뿐이라 원룸형 구조만 주면 늘 0건이다 (2026-10-10 실측: 3개 동 빌라
             # 135건 모두 투룸 이상, 원룸형 조건 0건). 빌라 건물의 원룸은 직방이 원룸 목록에 둔다
             if '빌라' in requested_types:
+                where = (
+                    _ONE_ROOM_SALE_HINT if _one_room_sale_only(conditions.trade_types, conditions.room_types)
+                    else '빌라(다세대·다가구) 건물의 원룸은 -t 원룸으로 찾으세요'
+                )
                 notes.append(note(
                     '범위',
-                    '직방 빌라 목록은 투룸 이상만 있어 --room 의 원룸형 조건으로는 조회하지 않았습니다. '
-                    '빌라(다세대·다가구) 건물의 원룸은 -t 원룸으로 찾으세요',
+                    f'직방 빌라 목록은 투룸 이상만 있어 --room 의 원룸형 조건으로는 조회하지 않았습니다. {where}',
                 ))
             continue
+        if reason == 'trade':
+            # 원룸에 매매만 요청하면 해당 유형은 조회할 게 없다.
+            continue
+        if reason == 'one_room_multi':
+            if '원룸' in requested_types:
+                notes.append(note('범위', '원룸은 방 하나짜리(오픈형·분리형·복층형)만 찾아 --room 의 투룸 이상 조건으로는 조회하지 않았습니다'))
+            continue
+        all_sales_types = [SALES_TYPE_BY_TRADE[trade] for trade in conditions.trade_types]
+        sales_types = all_sales_types
+        type_rooms = list(conditions.room_types)
         if property_type == '원룸':
             sales_types = [sales_type for sales_type in all_sales_types if sales_type != '매매']
-            if conditions.trade_types and not sales_types:
-                # 원룸에 매매만 요청하면 해당 유형은 조회할 게 없다.
-                continue
             # 원룸 목록은 투룸 오피스텔까지 섞어 주므로 방 하나짜리 구조만 요청한다
             type_rooms = [room for room in type_rooms or ONE_ROOM_STRUCTURES if room in ONE_ROOM_STRUCTURES]
-            if not type_rooms:
-                if '원룸' in requested_types:
-                    notes.append(note('범위', '원룸은 방 하나짜리(오픈형·분리형·복층형)만 찾아 --room 의 투룸 이상 조건으로는 조회하지 않았습니다'))
-                continue
         type_filters = {**filters, 'room_types': [ROOM_TYPE_FILTER_BY_LABEL[room] for room in type_rooms]}
         # 방 1개짜리 아파트는 여기서 찾지 않는다는 안내는 원룸을 찾을 때마다 나와 docs/llm.md 로 옮겼다
         if property_type == '오피스텔':
@@ -381,7 +452,7 @@ def _collect_pins(
     """
     scan = _ScopePins(
         ids_by_type={}, distances={}, buildings={}, oneroom_query=queries.get('원룸'), oneroom_cells={}, overlaps={},
-        null_notes=[],
+        null_notes=[], unlocated=set(),
     )
     claimed: set[int] = set()
 
@@ -389,6 +460,11 @@ def _collect_pins(
         if pin is None:
             # 섹션에 있는데 핀이 없는 매물 (실측으로는 두 ID 집합이 같다, 2026-11-15 wydm6 원룸 1187건). 역은 서버가 반경으로
             # 준 결과라 그대로 두고, 지도 칸은 좌표를 몰라 범위 안인지 볼 수 없어 뺀다
+            return subway_id is not None
+        if pin.lat is None or pin.lng is None:
+            # 좌표 없는 핀은 동 경계·반경 안인지 판정할 수 없어 뺀다 (`unlocated`). 역은 서버가 반경으로 거른 결과라 좌표가 없어도 둔다
+            if subway_id is None:
+                scan.unlocated.add(pin.id)
             return subway_id is not None
         if boundary is not None:
             return not outside_boundary(boundary, pin.lat, pin.lng)
@@ -402,7 +478,8 @@ def _collect_pins(
         ))
         for geohash, response in responses:
             for pin in response.items:
-                scan.distances[pin.id] = haversine_km(region.lat, region.lng, pin.lat, pin.lng)
+                if pin.lat is not None and pin.lng is not None:
+                    scan.distances[pin.id] = haversine_km(region.lat, region.lng, pin.lat, pin.lng)
                 if pin.building_id:
                     scan.buildings[pin.id] = pin.building_id
                 if property_type == '원룸' and geohash is not None:
@@ -489,9 +566,13 @@ def _search_result(
         limit, taken, len(listings), order='직방 목록 순으로 앞의', has_more=has_more, null_items=summary_nulls,
     )
     notes += scan.null_notes
+    # 좌표 없는 핀을 뺐으면 범위 안 매물 수를 셀 수 없다
+    total = None if scan.unlocated else in_scope
+    if scan.unlocated:
+        notes.append(unlocated_listings_note(len(scan.unlocated)))
     # 핀 수는 거래 불가를 요약에서 거르기 전이라 근사값이다. 이어 받은 자리는 종류별 자리를 더한 수다
     notes += limit_notes(
-        in_scope, len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow='조건·반경' if boundary is None else '조건·지역',
+        total, len(listings), limit, max_limit=MAX_LIST_LIMIT, narrow='조건·반경' if boundary is None else '조건·지역',
         order='직방 목록', approximate=True, inspected=taken, offset=sum(starts.values()), resumable=has_more,
         has_more=has_more,
     )
@@ -522,7 +603,7 @@ def _search_result(
         region=region,
         radius_km=radius_km if boundary is None else None,
         boundary=boundary.name if boundary is not None else None,
-        total=in_scope,
+        total=total,
         total_approximate=True,
         limit=limit,
         items=listings,

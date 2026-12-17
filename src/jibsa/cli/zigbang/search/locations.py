@@ -10,11 +10,30 @@ from jibsa.core.address import normalize_address
 from jibsa.core.notes import more_hint, note, null_items_note
 from jibsa.core.result import Page
 from jibsa.providers.zigbang.api.client import ZigbangClient
+from jibsa.providers.zigbang.api.models.response.common import ZigbangSearchItemModel
+from jibsa.providers.zigbang.service.common.text import text_or_none
 from jibsa.providers.zigbang.service.complex.constants import LOCATIONS_MAX_LIMIT
 from jibsa.providers.zigbang.service.complex.info import search_regions_and_complexes
 from jibsa.providers.zigbang.service.complex.models.info import ZigbangComplexCandidate
 
 from typing import Annotated, Any
+
+
+def _region_row(item: ZigbangSearchItemModel) -> dict[str, Any]:
+    """지역·역·학교 후보 한 줄. 법정동코드는 지역(address) 결과만 가진다 (역·학교·대학교는 해당 없음이라 키가 없다).
+
+    지역인데 직방이 코드를 주지 않았으면(빈 글자 포함) 모름이라 null 이다.
+    """
+    row: dict[str, Any] = {
+        'type': item.type,
+        'name': item.name,
+        'address': normalize_address(item.description),
+        'lat': item.lat,
+        'lng': item.lng,
+    }
+    if item.type == 'address':
+        row['legal_division_code'] = text_or_none(item.source.legal_division_code) if item.source else None
+    return row
 
 
 @search_app.command('locations')
@@ -37,15 +56,7 @@ def locations_command(
         shown = complexes[:limit]
         region_page = Page[dict[str, Any]].of(
             [
-                {
-                    'type': item.type,
-                    'name': item.name,
-                    'address': normalize_address(item.description),
-                    'lat': item.lat,
-                    'lng': item.lng,
-                    'legal_division_code': item.source.legal_division_code if item.source else None,
-                }
-                for item in items
+                _region_row(item) for item in items
             ],
             total=found.region_total,
             has_more=len(regions) > limit,
@@ -64,13 +75,11 @@ def locations_command(
             '일부',
             f"종류마다 직방 순서로 앞 {limit}곳만 보여 줍니다 ({', '.join(cut)}). {more_hint(limit, LOCATIONS_MAX_LIMIT, None)}",
         )] if cut else []
-        # 좌표를 주지 않아 뺀 후보는 total 에는 세고 목록에서만 뺀다
+        # 좌표를 주지 않아 뺀 지역 후보는 total 에는 세고 목록에서만 뺀다 (단지 후보는 좌표를 내지 않아 빼지 않는다)
         if found.no_coordinate_regions:
             notes.append(note(
                 '제외', f'직방이 좌표를 주지 않은 지역 후보 {found.no_coordinate_regions}곳은 위치를 줄 수 없어 뺐습니다',
             ))
-        if found.no_coordinate_complexes:
-            notes.append(note('제외', f'직방이 좌표를 주지 않은 단지 후보 {found.no_coordinate_complexes}곳은 뺐습니다'))
         # 오피스텔 응답에서 빈 항목을 뺐으면 지역·단지 total 이, 아파트 응답에서 뺐으면 단지 total 만 모른다
         if found.officetel_null_items:
             notes.append(null_items_note('직방 오피스텔 검색', found.officetel_null_items, ('results.total', 'complexes.total')))

@@ -23,7 +23,7 @@ class ZigbangStayOptionModel(ZigbangBaseResponseModel):
         Field(description='옵션 분류 (BASIC, ADDITIONAL, SECURITY_CONVENIENCE, PET_FRIENDLY)')
     ] = None
     option_name: Annotated[
-        str,
+        str | None,
         Field(description='옵션 코드 (AIR_CONDITIONER ...)', alias='optionName')
     ]
 
@@ -36,7 +36,7 @@ class ZigbangStayStationModel(ZigbangBaseResponseModel):
         Field(description='역 ID')
     ] = None
     name: Annotated[
-        str,
+        str | None,
         Field(description='역 이름')
     ]
     description: Annotated[
@@ -194,7 +194,7 @@ class ZigbangGuestItemsResponseModel(ZigbangBaseResponseModel):
         Field(description='주당 관리비 (원)', alias='weeklyManageCost')
     ] = None
     manage_cost_includes: Annotated[
-        dict[str, bool] | None,
+        dict[str, bool | None] | None,
         Field(description='관리비 포함 여부 (gas, water, electricity)', alias='manageCostIncludes')
     ] = None
     cleaning_fee: Annotated[

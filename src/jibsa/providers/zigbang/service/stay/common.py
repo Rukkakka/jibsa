@@ -1,6 +1,9 @@
 """직방 service 공통(단기임대 목록): 방 종류·옵션 표시 이름, 할인 조건 글, 요약 → 매물 변환. 목록 줄 모델은 stay.models 에 있다."""
 
-from jibsa.core.address import join_address
+from jibsa.core.address import (
+    join_address,
+    normalize_address,
+)
 from jibsa.core.dates import read_date
 from jibsa.core.numbers import (
     format_manwon,
@@ -71,12 +74,12 @@ def stay_summary_to_listing(
         area_m2=summary.size_m2,
         area_pyeong=m2_to_pyeong(summary.size_m2),
         floor=summary.floor,
-        address=join_address(
+        address=normalize_address(join_address(
             address.local1 if address else None,
             address.local2 if address else None,
             address.local3 if address else None,
             address.local4 if address else None,
-        ),
+        )),
         lat=summary.lat,
         lng=summary.lng,
         distance_km=None if distance_km is None else round(distance_km, 2),

@@ -13,6 +13,7 @@ from jibsa.core.dates import (
 from jibsa.core.notes import (
     lookup_failure_note,
     note,
+    null_items_note,
 )
 from jibsa.core.numbers import (
     TRADE_KEY_BY_NAME,
@@ -85,23 +86,25 @@ from typing import (
 NumberT = TypeVar('NumberT', bound=float)
 
 
-def danji_schools(response: ZigbangDanjisSchoolsResponseModel) -> list[str]:
-    """아파트 단지 학군을 당근 `schools` 와 같은 문구로 바꾼다.
+def danji_schools(response: ZigbangDanjisSchoolsResponseModel) -> list[str] | None:
+    """아파트 단지 학군을 당근 `schools` 와 같은 문구로 바꾼다. 읽지 못한 학교급이 있으면 모름(None).
 
     초등은 통학구역 안 학교를 '배정' 으로, 중·고는 학교군 안에서 가까운 `NEAREST_SCHOOLS` 곳을 학교군 이름과 함께 준다.
+    학교급 키가 없거나 그 학교 목록이 null 이거나 목록에 빈 항목(null)이 섞였거나 읽을 학교의 이름이 없으면 그 학교급을 모르는 것이라 빈 목록(학교 없음)으로 내지 않고
+    통째로 모름이다. 세 학교급이 모두 빈 목록이면 학교가 없는 것이라 `[]` 다.
     """
-    labels: list[str | None] = []
-    if response.elementary:
-        labels += [school_label(school.name, '배정', school.distance) for school in response.elementary.schools]
+    labels: list[str] = []
     # 중·고교는 거리순으로 와서 정렬하지 않고 앞에서 자른다. 매물 학군(`building_schools`)은 거리 숫자를 받아 정렬한다
     # (2026-10-14 실측: 단지 6곳(apt-38487·946·33293·2873·2942·4567) 중학교 9~17곳·고등학교 21~26곳 모두 거리 오름차순)
-    for level in (response.middle, response.high):
-        if level:
-            labels += [
-                school_label(school.name, level.zone_name, school.distance)
-                for school in level.schools[:NEAREST_SCHOOLS]
-            ]
-    return [label for label in labels if label]
+    for level, shown in ((response.elementary, None), (response.middle, NEAREST_SCHOOLS), (response.high, NEAREST_SCHOOLS)):
+        if level is None or level.schools is None or level.null_items('schools'):
+            return None
+        for school in level.schools[:shown]:
+            label = school_label(text_or_none(school.name), '배정' if level is response.elementary else level.zone_name, school.distance)
+            if label is None:
+                return None
+            labels.append(label)
+    return labels
 
 
 def complex_candidate_of(item: ZigbangSearchItemModel) -> ZigbangComplexCandidate | None:
@@ -113,7 +116,7 @@ def complex_candidate_of(item: ZigbangSearchItemModel) -> ZigbangComplexCandidat
     return ZigbangComplexCandidate(
         complex_id=f'{kind}-{item.id}',
         complex_type=PROPERTY_TYPE_BY_COMPLEX_KIND[kind],
-        name=item.name,
+        name=text_or_none(item.name),
         address=normalize_address(item.description),
         household_count=source.household if source else None,
         approved_date=read_date(source.approval_date, '사용승인일') if source else None,
@@ -121,16 +124,15 @@ def complex_candidate_of(item: ZigbangSearchItemModel) -> ZigbangComplexCandidat
 
 
 class ZigbangLocationCandidates(NamedTuple):
-    """`search_regions_and_complexes` 의 결과. 좌표 없는 후보는 `regions`·`complexes` 에 없지만 전체 수(`*_total`)에는 센다."""
+    """`search_regions_and_complexes` 의 결과. 좌표 없는 지역 후보는 `regions` 에 없지만 전체 수(`region_total`)에는 센다. 단지 후보는 좌표를 내지 않아 좌표가 없어도 `complexes` 에 든다."""
 
     regions: list[ZigbangSearchItemModel]
     complexes: list[ZigbangComplexCandidate]
     # 지역·단지 후보의 전체 수. 응답에서 빈 항목(null)을 빼고 읽었으면 센 수가 모자랄 수 있어 None (모름)
     region_total: int | None
     complex_total: int | None
-    # 직방이 좌표를 주지 않아 뺀 후보 수 (단지는 서로 다른 단지 ID 수)
+    # 직방이 좌표를 주지 않아 뺀 지역 후보 수
     no_coordinate_regions: int
-    no_coordinate_complexes: int
     # 오피스텔·아파트 검색 응답에서 빈 항목(null)이라 뺀 수
     officetel_null_items: int
     apt_null_items: int
@@ -151,10 +153,10 @@ def search_regions_and_complexes(
 
     Returns:
         지역 결과(단지 없음)와 단지 후보 (자르지 않고 전부, 중복 뺀 단지 후보·좌표 없는 후보 뺀 지역), 그 전체 수와 뺀 수
-        (`ZigbangLocationCandidates`). 좌표 없는 후보는 목록에서 빼되 전체 수에는 센다.
+        (`ZigbangLocationCandidates`). 좌표 없는 지역 후보는 목록에서 빼되 전체 수에는 센다.
     """
-    # 후보 목록이라 하나를 고르지 않고 좌표(`search locations` 가 지역마다 lat·lng 로 낸다)를 그대로 내보낸다. 좌표 없는 후보는
-    # 위치를 줄 수 없어 지금처럼 뺀다
+    # 후보 목록이라 하나를 고르지 않고 좌표(`search locations` 가 지역마다 lat·lng 로 낸다)를 그대로 내보낸다. 좌표 없는 지역 후보는
+    # 위치를 줄 수 없어 뺀다. 단지 후보는 좌표를 내지 않아 좌표가 없어도 후보로 낸다
     officetel_items, officetel_null = search_items(client, query, service_type='오피스텔')
     apt_items, apt_null = search_items(client, query, service_type='아파트')
     regions = [
@@ -165,14 +167,8 @@ def search_regions_and_complexes(
     )
     candidates: dict[str, ZigbangComplexCandidate] = {}
     held: dict[str, list[tuple[str, str]]] = {}
-    no_coordinate_ids: set[str] = set()
     for item in [*apt_items, *officetel_items]:
-        if not has_coordinates(item):
-            # 좌표 없는 결과로는 단지 후보를 만들지 않는다 (못 읽은 날짜 안내가 새어 나간다). 단지 ID 만 계산해 센다
-            kind = COMPLEX_KIND_BY_SEARCH_TYPE.get(item.type)
-            if kind is not None:
-                no_coordinate_ids.add(f'{kind}-{item.id}')
-            continue
+        # 못 읽은 날짜 안내는 후보를 만들 때 붙들어 두었다가 내보낼 앞 `limit` 곳만 남기므로(`holding_unread_dates`), 좌표 없는 결과도 후보로 만든다
         with holding_unread_dates() as dates:
             candidate = complex_candidate_of(item)
         if candidate is not None and candidate.complex_id not in candidates:
@@ -182,14 +178,13 @@ def search_regions_and_complexes(
     # 날짜 안내는 호출자가 내보낼 앞 `limit` 곳에만 남긴다
     for candidate in result[:limit]:
         keep_unread_dates(held[candidate.complex_id])
-    no_coordinate_complexes = len(no_coordinate_ids - candidates.keys())
+    # 리뷰 오탐 (2026-12-16): region_total 이 None 일 때와 officetel_null_items > 0 은 같은 판정을 한 곳에서 하고, locations.py 는 뺀 수를 안내 문장에 쓰는 다른 용도다
     return ZigbangLocationCandidates(
         regions=regions,
         complexes=result,
         region_total=None if officetel_null else len(regions) + no_coordinate_regions,
-        complex_total=None if officetel_null or apt_null else len(result) + no_coordinate_complexes,
+        complex_total=None if officetel_null or apt_null else len(result),
         no_coordinate_regions=no_coordinate_regions,
-        no_coordinate_complexes=no_coordinate_complexes,
         officetel_null_items=officetel_null,
         apt_null_items=apt_null,
     )
@@ -240,6 +235,8 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
     school_notes: list[str] = []
     try:
         schools = danji_schools(client.run_request_danjis_schools(ZigbangDanjisSchoolsRequestParameterModel(danji_id=number)))
+        if schools is None:
+            school_notes = [note('참고', f'직방이 단지 학군의 학교 목록을 주지 않았거나 빈 항목·이름 없는 학교를 섞어 줘 schools 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}')]
     except OPTIONAL_LOOKUP_ERRORS as exc:
         # 학군을 못 받아도 단지 정보는 돌려준다 (모름)
         schools = None
@@ -257,7 +254,19 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
             exc, '직방', '평형 정보',
             '평형별 면적·관리비·직방시세와 단지 직방시세를 모릅니다 (url 의 직방 단지 페이지에서 확인)',
         )]
-    details = {room_type.id: room_type for room_type in room_info.room_types or []} if room_info else {}
+    detail_list = room_info.room_types if room_info else None
+    if room_info is not None and detail_list is None:
+        # 평형 정보 응답에 평형 목록이 없으면 평형별 값을 모른다. 평형이 없는 단지(분양예정)는 빈 목록이라 안내하지 않는다
+        lookup_notes = [note(
+            '참고',
+            f'직방이 단지 평형별 면적·관리비·시세 정보를 주지 않아 pyeongs 의 그 값을 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+        )]
+    # 리뷰 오탐 (2026-12-17): room_types 의 null 원소는 목록을 보여 주고 ID 로 값을 붙일 뿐 판정에 쓰지 않아 emit 공통 [제외] 가
+    # 알린다 (단지 매물·price-trend 는 평형 ID 가 단지에 있는지 판정하므로 null_items('room_types') 를 따로 센다)
+    details = {room_type.id: room_type for room_type in detail_list or [] if room_type.id is not None}
+    no_id_details = sum(1 for room_type in detail_list or [] if room_type.id is None)
+    if no_id_details:
+        lookup_notes.append(null_items_note('직방 평형 정보', no_id_details))
     average_sales = _positive_or_none(room_info.average_sales_price) if room_info else None
     average_rent = _positive_or_none(room_info.average_rent_price) if room_info else None
     pyeong_notes: list[str] = []
@@ -267,7 +276,12 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
     pyeongs: list[ZigbangPyeong] | None = None
     if catalogs.room_types is not None:
         pyeongs = []
+        no_id_pyeongs = 0
         for room_type in catalogs.room_types:
+            # 평형 ID 가 없는 평형은 빈 항목처럼 빼고 [제외] 로 센다
+            if room_type.id is None:
+                no_id_pyeongs += 1
+                continue
             # 평형 정보 조회(`detail`)의 값은 같은 ID 로 붙이고, 없으면 새 값은 모름(null)이다
             detail = details.get(room_type.id)
             title = room_type.room_type_title
@@ -278,7 +292,7 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
             rent = detail.rent_price if detail else None
             pyeongs.append(ZigbangPyeong(
                 pyeong_id=room_type.id,
-                name=title.m2 if title else None,
+                name=text_or_none(title.m2) if title else None,
                 pyeong_name=text_or_none(title.p) if title else None,
                 supply_area_m2=supply.m2 if supply else None,
                 supply_area_pyeong=supply.p if supply else None,
@@ -301,6 +315,8 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
                     _positive_or_none(rent.per_area) if rent else None,
                 ),
             ))
+        if no_id_pyeongs:
+            pyeong_notes.append(null_items_note('직방 단지 평형', no_id_pyeongs))
     return ZigbangComplex(
         complex_id=complex_id,
         name=danji.name,
@@ -316,11 +332,11 @@ def get_complex(client: ZigbangClient, complex_id: str) -> ZigbangComplex:
         parking_per_household=danji.parking_per_household,
         floor_area_ratio_percent=danji.floor_area_ratio,
         heating=danji.heating,
-        # 응답 모델은 totalCount 가 빠지면 페이지 계산용으로 0 을 채우지만, 여기서는 모름(null)이다 (실측 40곳 모두 왔다)
-        listing_count=catalogs.total_count if 'total_count' in catalogs.model_fields_set else None,
-        # 매물 없는 유형도 0 으로 온다 (2026-10-10 실측 40곳 모두 세 유형). 빠진 유형은 모름이다
+        # totalCount 가 빠지거나 null 이면 모름(null)이다 (실측 40곳 모두 왔다)
+        listing_count=catalogs.total_count,
+        # 매물 없는 유형도 0 으로 온다 (2026-10-10 실측 40곳 모두 세 유형). 빠진 유형이나 칸 자체가 null 이면 모름이다
         listing_counts={
-            TRADE_KEY_BY_NAME[trade]: catalogs.count_by_tran_type.get(tran_type)
+            TRADE_KEY_BY_NAME[trade]: (catalogs.count_by_tran_type or {}).get(tran_type)
             for tran_type, trade in TRADE_BY_APT_TRAN_TYPE.items()
         },
         pyeongs=pyeongs,

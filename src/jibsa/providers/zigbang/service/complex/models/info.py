@@ -42,8 +42,8 @@ class ZigbangComplexCandidate(BaseModel):
         Field(description='아파트 또는 오피스텔')
     ]
     name: Annotated[
-        str,
-        Field(description='단지 이름')
+        str | None,
+        Field(description='단지 이름. 직방이 주지 않으면 null')
     ]
     address: Annotated[
         str | None,

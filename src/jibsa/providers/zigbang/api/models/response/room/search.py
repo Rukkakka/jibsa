@@ -20,9 +20,9 @@ class ZigbangSubwayLineModel(ZigbangBaseResponseModel):
     """지하철 노선."""
 
     name: Annotated[
-        str,
-        Field(description='노선명 (예: 2호선)')
-    ]
+        str | None,
+        Field(description='노선명 (예: 2호선). 읽지 않아 키가 없거나 null 이어도 받는다')
+    ] = None
     code: Annotated[
         str | None,
         Field(description='노선 코드')
@@ -33,13 +33,13 @@ class ZigbangSubwayModel(ZigbangBaseResponseModel):
     """타일 안의 지하철역."""
 
     id: Annotated[
-        int,
-        Field(description='역 ID')
-    ]
+        int | None,
+        Field(description='역 ID. 읽지 않아 키가 없거나 null 이어도 받는다')
+    ] = None
     name: Annotated[
-        str,
-        Field(description='역 이름')
-    ]
+        str | None,
+        Field(description='역 이름. 읽지 않아 키가 없거나 null 이어도 받는다')
+    ] = None
     location: Annotated[
         ZigbangLatLngModel | None,
         Field(description='역 좌표')

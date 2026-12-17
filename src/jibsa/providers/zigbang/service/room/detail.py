@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from httpx import HTTPStatusError
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import read_date
 from jibsa.core.errors import (
     JibsaError,
@@ -16,7 +17,9 @@ from jibsa.core.listing import (
     parking_label,
 )
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     lookup_failure_note,
+    note,
     null_items_note,
 )
 from jibsa.core.numbers import (
@@ -35,6 +38,9 @@ from jibsa.providers.zigbang.api.models.request.room.detail import (
     ZigbangBlsRtsV2RequestParameterModel,
     ZigbangBlsSchoolZonesV1RequestParameterModel,
     ZigbangItemsV3RequestParameterModel,
+)
+from jibsa.providers.zigbang.api.models.response.common import (
+    ZigbangItemSummaryModel,
 )
 from jibsa.providers.zigbang.api.models.response.room.common import (
     ZigbangItemsDetailV1ManageCostDetailModel,
@@ -57,6 +63,7 @@ from jibsa.providers.zigbang.service.common.constants import (
     HUG_BADGE,
     NEAREST_SCHOOLS,
     OPTIONAL_LOOKUP_ERRORS,
+    UNEXPECTED_FORMAT_TEXT,
     VERIFICATION_BADGE,
 )
 from jibsa.providers.zigbang.service.common.ids import (
@@ -67,6 +74,7 @@ from jibsa.providers.zigbang.service.common.models import (
     ZigbangListingDetail,
     ZigbangNearbyFacility,
 )
+from jibsa.providers.zigbang.service.common.notes import unnamed_stations_note
 from jibsa.providers.zigbang.service.common.room import (
     badge_flag,
     item_url,
@@ -75,6 +83,7 @@ from jibsa.providers.zigbang.service.common.room import (
 from jibsa.providers.zigbang.service.common.text import (
     school_label,
     sent_or_none,
+    station_label,
     text_or_none,
     to_int,
 )
@@ -120,28 +129,44 @@ MANAGE_COST_ORDER: dict[str, int] = {
 }
 
 
-def _distance_text(meters: int | None) -> str | None:
+def _distance_text(meters: int | float | None) -> str | None:
     if meters is None:
         return None
-    return f'{meters}m' if meters < 1000 else f'{meters / 1000:.1f}km'
+    if meters >= 1000:
+        return f'{meters / 1000:.1f}km'
+    # 직방이 소수로 줘도('350.0') 값을 반올림하지 않고 끝의 .0 만 뗀다
+    return f'{int(meters) if float(meters).is_integer() else meters}m'
 
 
-def building_schools(response: ZigbangBlsSchoolZonesV1ResponseModel) -> list[str]:
-    """원룸·빌라·오피스텔 건물 학군을 `danji_schools` 와 같은 문구로 바꾼다 (거리는 m 정수로 온다)."""
-    labels: list[str | None] = []
-    if response.elementary:
+def building_schools(response: ZigbangBlsSchoolZonesV1ResponseModel) -> list[str] | None:
+    """원룸·빌라·오피스텔 건물 학군을 `danji_schools` 와 같은 문구로 바꾼다 (거리는 m 정수로 온다).
+
+    초·중·고 세 학교급의 학교 목록을 모두 받았을 때만 낸다 (세 목록이 모두 비면 학교 없음 `[]`). 학교급 키가 없거나 그 학교
+    목록이 null 이면 어느 학교가 있는지 알 수 없어 None (모름) 이다. 학교 목록에 빈 항목이 섞였거나 내보낼 학교의 이름이 없으면
+    그 학교급을 모르는 것이라 None 이다.
+    """
+    elementary, middle, high = response.elementary, response.middle, response.high
+    if (
+        elementary is None or elementary.schools is None
+        or middle is None or middle.schools is None
+        or high is None or high.schools is None
+    ):
+        return None
+    if elementary.null_items('schools') or middle.null_items('schools') or high.null_items('schools'):
+        return None
+    labels: list[str | None] = [
+        school_label(text_or_none(school.name), '배정', _distance_text(school.distance))
+        for school in elementary.schools
+    ]
+    for level in (middle, high):
+        zone = level.school_zone.zone_name if level.school_zone else None
+        nearest = sorted(level.schools or [], key=lambda school: school.distance if school.distance is not None else 10**9)
         labels += [
-            school_label(school.name, '배정', _distance_text(school.distance))
-            for school in response.elementary.schools or []
+            school_label(text_or_none(school.name), zone, _distance_text(school.distance))
+            for school in nearest[:NEAREST_SCHOOLS]
         ]
-    for level in (response.middle, response.high):
-        if level:
-            zone = level.school_zone.zone_name if level.school_zone else None
-            nearest = sorted(level.schools or [], key=lambda school: school.distance if school.distance is not None else 10**9)
-            labels += [
-                school_label(school.name, zone, _distance_text(school.distance))
-                for school in nearest[:NEAREST_SCHOOLS]
-            ]
+    if None in labels:
+        return None
     return [label for label in labels if label]
 
 
@@ -220,6 +245,11 @@ def _ordered_names(entries: list[ZigbangStructuredOptionModel]) -> list[str]:
     )
 
 
+def _unreadable_entries(manage: ZigbangItemsDetailV1ManageCostModel, field: str, entries: list[ZigbangStructuredOptionModel]) -> int:
+    """관리비 항목 목록에서 빈 항목(null)으로 뺀 수와 이름이 null·빈 글자라 이름을 낼 수 없는 항목 수. 0 보다 크면 빠진 항목을 알 수 없다."""
+    return manage.null_items(field) + sum(1 for entry in entries if not text_or_none(entry.name))
+
+
 def manage_cost_excludes(manage: ZigbangItemsDetailV1ManageCostModel) -> list[str] | None:
     """관리비에 들지 않는 항목 (웹 '관리비 미포함 항목'). 웹이 그 줄을 그리는 경우에만 응답 값을 낸다. 순서는 웹(`getLegacyManageCostData`)처럼
     `manage_cost_includes` 와 같다.
@@ -231,8 +261,8 @@ def manage_cost_excludes(manage: ZigbangItemsDetailV1ManageCostModel) -> list[st
     응답 `exclude` 에 항목이 있어도 빈 목록이다 (실측 50815925: 웹은 '관리비 없음' 뿐이고 '미포함' 글자가 없는데 `exclude` 에 8개 항목이 있었다).
     그리는 경우에 응답에 `exclude` 키가 빠졌으면 빈 목록이 아니라 모름(None)이다. 확인 불가(`UnknownManageCost`)는 부르는 쪽이 거른다.
     """
-    # 별도 항목 목록에서 빈 항목(null)을 뺐으면 빠진 항목을 알 수 없어 목록을 내지 않는다 (모름)
-    listed = None if manage.null_items('excludes') else sent_or_none(manage, 'excludes', _ordered_names(manage.excludes))
+    # 별도 항목 목록에서 빈 항목(null)을 뺐거나 이름이 빈 항목이 있으면 빠진 항목을 알 수 없어 목록을 내지 않는다 (모름)
+    listed = None if _unreadable_entries(manage, 'excludes', manage.excludes) else sent_or_none(manage, 'excludes', _ordered_names(manage.excludes))
     detail = manage.detail
     if detail is None:
         # `manage_cost_includes` 처럼 웹(`!manageCost.amount`)의 금액으로 본다
@@ -299,9 +329,9 @@ def manage_cost_includes(manage: ZigbangItemsDetailV1ManageCostModel) -> list[st
     (일반(공용) 관리비, 사용료, 기타 관리비). 확인 불가(`UnknownManageCost`)는 부르는 쪽(`detail_to_listing`)이 거른다.
     응답 `include` 에서 빈 항목(null)을 뺐고 그 목록으로 낼 때는 빠진 항목을 알 수 없어 None 이다 (`manage_cost_excludes` 도 같다).
     """
-    # 포함 항목 목록에서 빈 항목(null)을 뺐으면 빠진 항목을 알 수 없어 목록을 내지 않는다 (모름). 정액 관리비를 항목별 내역으로 만들 때는
+    # 포함 항목 목록에서 빈 항목(null)을 뺐거나 이름이 빈 항목이 있으면 빠진 항목을 알 수 없어 목록을 내지 않는다 (모름). 정액 관리비를 항목별 내역으로 만들 때는
     # 이 목록을 쓰지 않아 영향이 없다
-    listed = None if manage.null_items('includes') else sent_or_none(manage, 'includes', _ordered_names(manage.includes))
+    listed = None if _unreadable_entries(manage, 'includes', manage.includes) else sent_or_none(manage, 'includes', _ordered_names(manage.includes))
     detail = manage.detail
     if detail is None:
         # 웹(`!manageCost.amount`)처럼 `amount` 로 본다. `amount` 가 비고(0·null) `fee` 만 있는 매물은 `detail_to_listing` 이 먼저 모름으로 뺀다
@@ -367,7 +397,8 @@ def detail_to_listing(
     # 내역이 있으면 웹(`renderManageCostData`, 2026-11-15 번들)처럼 정액 `totalAmount`·실비 `avgManageCost`(원)다. 웹은 `fee` 를
     # 읽지 않고, 내역이 없으면 `amount` × 10000 원을 그린다. `amount`(만원)는 직방이 0.1만원 아래를 버린 값이라(실측 51105591:
     # amount 37.5, fee 375700) 그때는 목록 카드처럼 원 단위 `fee` 를 쓴다 (개발 가이드 "웹과 다른 점"). 원 단위 금액이 없을 때만
-    # `amount` 다. 내역이 없고 금액도 없으면(0·null) 웹은 '관리비 없음' 이라 0 이다 (포함 항목도 빈 목록, `manage_cost_includes`)
+    # `amount` 다. 내역이 없을 때 `fee` 가 0 이면 원 단위 금액이 없는 것으로 보고 `amount` 를 쓴다 (amount 37.5·fee 0 이면 37.5).
+    # 내역이 없고 금액도 없으면(0·null) 웹은 '관리비 없음' 이라 0 이다 (포함 항목도 빈 목록, `manage_cost_includes`)
     manage_cost: float | None = None
     if manage is not None:
         manage_detail = manage.detail
@@ -376,7 +407,7 @@ def detail_to_listing(
             won = manage_detail.total_amount if manage_detail.type == FIXED_MANAGE_COST_TYPE else manage_detail.avg_manage_cost
         if won is not None:
             manage_cost = won_to_manwon(won)
-        elif manage.fee is not None:
+        elif manage.fee is not None and (manage.fee > 0 or manage_detail is not None):
             manage_cost = won_to_manwon(manage.fee)
         else:
             manage_cost = (manage.amount or 0) if manage_detail is None else manage.amount
@@ -397,8 +428,9 @@ def detail_to_listing(
     if parking is None and legacy is not None and legacy.parking_available_text is not None:
         # 기존 상세는 '주차 가능'·'주차 불가능' 문장으로 준다 (2026-10-15 실측 6건). 다른 문장이면 그대로 둔다
         text = legacy.parking_available_text
-        parking = parking_label(LEGACY_PARKING_AVAILABLE.get(text)) or text
+        parking = parking_label(LEGACY_PARKING_AVAILABLE.get(text)) or text_or_none(text)
 
+    direction = text_or_none(residence.direction)
     includes = manage_cost_includes(manage) if manage else None
     excludes = manage_cost_excludes(manage) if manage else None
     # 관리비 포함·미포함 항목 목록에서 빈 항목(null)을 빼서 그 칸을 모름(null)으로 둔 안내. 그런 칸이 없으면 빈 목록이다.
@@ -407,50 +439,58 @@ def detail_to_listing(
     cost_notes: list[str] = []
     if manage is not None:
         dropped = {
-            'manage_cost_includes': manage.null_items('includes') if includes is None else 0,
-            'manage_cost_excludes': manage.null_items('excludes') if excludes is None else 0,
+            'manage_cost_includes': _unreadable_entries(manage, 'includes', manage.includes) if includes is None else 0,
+            'manage_cost_excludes': _unreadable_entries(manage, 'excludes', manage.excludes) if excludes is None else 0,
         }
         unknown = tuple(name for name, count in dropped.items() if count)
         if unknown:
             cost_notes = [null_items_note('직방 관리비 항목', sum(dropped.values()), unknown)]
+    station_note = unnamed_stations_note(subway.name for subway in response.subways)
+    if station_note:
+        cost_notes.append(station_note)
+    # 이름을 주지 않은 옵션(빈 글자·공백뿐 포함)은 빼고 알린다 (단기임대 상세 옵션과 같다)
+    unnamed_options = sum(1 for option in item.options if text_or_none(option.name) is None)
+    if unnamed_options:
+        cost_notes.append(note('제외', f'직방이 이름을 주지 않은 옵션 {unnamed_options}건은 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
     detail = ZigbangListingDetail(
         source='zigbang',
         id=str(item.id),
         url=item_url(item.service_type, item.id),
         trade_type='단기임대' if short_term and item.sales_type == '월세' else item.sales_type,
         property_type=item.service_type,
-        room_type=residence.room_type,
-        title=item.title,
+        # 리뷰 오탐 (2026-12-16): 상세 residence.roomType 은 서버가 글자('오픈형원룸')로 줘 목록의 코드표(ROOM_TYPE_BY_CODE)를 거친 값과 같다 (51198675 실측, roomGubunCode 가 코드로 따로 온다)
+        room_type=text_or_none(residence.room_type),
+        title=text_or_none(item.title),
         price_manwon=price.sales if price and item.sales_type == '매매' else None,
         deposit_manwon=price.deposit if price and item.sales_type != '매매' else None,
         rent_manwon=price.rent if price and item.sales_type == '월세' else None,
         manage_cost_manwon=manage_cost,
         area_m2=residence.area_m2,
         area_pyeong=m2_to_pyeong(residence.area_m2),
-        floor=residence.floor,
-        building_floor=residence.building_floor,
-        address=address,
+        floor=text_or_none(residence.floor),
+        building_floor=text_or_none(residence.building_floor),
+        address=normalize_address(address),
         lat=item.location.lat if item.location else None,
         lng=item.location.lng if item.location else None,
         registered_date=read_date(registered_at, '등록일'),
         bathroom_count=to_int(residence.bathroom_count),
-        direction=DIRECTION_LABELS.get(residence.direction or '', residence.direction),
+        direction=DIRECTION_LABELS.get(direction, direction) if direction else None,
         move_in=move_in,
         approved_date=read_date(residence.approved_at, '사용승인일'),
         parking=parking,
         has_elevator=residence.elevator,
-        options=sent_or_none(item, 'options', [option.name for option in item.options if option.name]),
+        options=sent_or_none(item, 'options', [name for option in item.options if (name := text_or_none(option.name)) is not None]),
         manage_cost_includes=includes,
         nearby_stations=sent_or_none(response, 'subways', [
-            f'{subway.name} ({subway.description})' if subway.description else subway.name
-            for subway in response.subways
+            label for subway in response.subways
+            if (label := station_label(subway.name, subway.description)) is not None
         ]),
         # 표시 문구를 정규화하지 않는다. 코드는 원룸·빌라가 대부분 '그외'라 문구가 더 정확하다 (2026-10-10 실측).
         # 원본 문구 끝에 공백이 붙어 오기도 해('주택   ') 앞뒤 공백만 뗀다
         residence_type=(residence.residence_description or residence.residence_type or '').strip() or None,
         parking_count=residence.total_parking_count,
         household_count=residence.household_count,
-        direction_criterion=residence.direction_criterion,
+        direction_criterion=text_or_none(residence.direction_criterion),
         confirmed_date=read_date(meta.status_checked_at, '매물 확인일') if meta else None,
         actual_listing_checked=badge_flag(badges, VERIFICATION_BADGE),
         non_compliant_building=residence.non_compliant_building,
@@ -465,7 +505,7 @@ def detail_to_listing(
     if item.service_type == '오피스텔':
         return detail.model_copy(update={
             'complex_id': officetel_complex_id(item.building_id) if item.building_id else None,
-            'complex_name': response.danji.name if response.danji else None,
+            'complex_name': text_or_none(response.danji.name) if response.danji else None,
         })
     return detail
 
@@ -527,19 +567,31 @@ def get_listing(client: ZigbangClient, item_id: int) -> ZigbangListingDetail | N
     # 상세에는 등록일과 단기임대 여부가 없어 목록과 같은 값(reg_date, contract)을 요약 API 에서 받아 온다.
     # 요약의 status(노출 여부)는 다시 보지 않는다. 2026-10-10 실측 180건: 요약 true ↔ 상세 open,
     # false ↔ close·cancel, 요약 없음 ↔ 404 로 늘 같았다
-    summaries = client.run_request_items_list_v1(
-        ZigbangItemsListV1RequestPayloadModel(item_ids=[item_id])
-    )
-    summary = next((summary for summary in summaries.items if summary.item_id == item_id), None)
+    lookup_notes: list[str] = []
+    summary: ZigbangItemSummaryModel | None = None
+    # 요약은 덤이라 못 받아도 상세는 돌려준다 (registered_date 와 단기임대 여부를 모름). 월세가 아니면 단기임대 여부는 묻지 않는다
+    is_monthly = structured.item.sales_type == '월세'
+    unknown_text = 'registered_date 를 모르고, 월세로 낸 매물이 단기임대인지 확인하지 못했습니다' if is_monthly else 'registered_date 를 모릅니다'
+    try:
+        summaries = client.run_request_items_list_v1(
+            ZigbangItemsListV1RequestPayloadModel(item_ids=[item_id])
+        )
+    except OPTIONAL_LOOKUP_ERRORS as exc:
+        lookup_notes.append(lookup_failure_note(exc, '직방', '매물 요약', f'{unknown_text} (url 의 직방 페이지에서 확인)'))
+    else:
+        summary = next((summary for summary in summaries.items if summary.item_id == item_id), None)
+        if summary is None:
+            lookup_notes.append(note('참고', f'직방 매물 요약에 이 매물이 없어 {unknown_text}. {UNEXPECTED_FORMAT_TEXT}'))
     schools = None
     building_trades = None
-    lookup_notes: list[str] = []
     pnu = structured.item.address.pnu
     if pnu:
         try:
             schools = building_schools(client.run_request_bls_school_zones_v1(
                 ZigbangBlsSchoolZonesV1RequestParameterModel(pnu=pnu)
             ))
+            if schools is None:
+                lookup_notes.append(note('참고', f'직방이 건물 학군의 학교 목록을 주지 않았거나 빈 항목을 섞어 줘 schools 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
         except OPTIONAL_LOOKUP_ERRORS as exc:
             # 학군을 못 받아도 매물 상세는 돌려준다 (모름)
             lookup_notes.append(lookup_failure_note(
@@ -550,6 +602,9 @@ def get_listing(client: ZigbangClient, item_id: int) -> ZigbangListingDetail | N
             building_trades = building_real_trades(client.run_request_bls_rts_v2(
                 ZigbangBlsRtsV2RequestParameterModel(pnu=pnu)
             ))
+            # 거래가 없는 건물도 빈 목록으로 와서, 목록 칸이 없으면 응답 형식이 달라진 것이다 (건물 학군과 같다)
+            if building_trades is None:
+                lookup_notes.append(note('참고', f'직방이 건물 실거래 목록을 주지 않아 building_trades 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
         except OPTIONAL_LOOKUP_ERRORS as exc:
             # 건물 실거래도 덤이라 못 받으면(404 포함) 모름이다
             lookup_notes.append(lookup_failure_note(
@@ -559,6 +614,8 @@ def get_listing(client: ZigbangClient, item_id: int) -> ZigbangListingDetail | N
         structured,
         legacy=legacy.item if legacy else None,
         registered_at=summary.reg_date if summary else None,
+        # 리뷰 오탐 (2026-12-17): 요약이 없으면 trade_type 은 상세가 준 sales_type(월세) 그대로다. 필수 칸이라 null 로 둘 수 없고,
+        # 단기임대인지 확인하지 못했다는 것은 위 요약 조회의 [실패]·[참고] 가 알린다
         short_term=summary is not None and trade_type_of(summary) == '단기임대',
     )
     return detail.model_copy(update={'schools': schools, 'building_trades': building_trades, 'notes': detail.notes + lookup_notes})

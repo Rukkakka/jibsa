@@ -17,6 +17,7 @@ from jibsa.cli.common.options import (
 )
 from jibsa.cli.common.output import emit, handle_errors
 from jibsa.cli.zigbang.common import SOURCE, require_complex_id
+from jibsa.cli.zigbang.hints import COMPLEX_HINTS
 from jibsa.cli.zigbang.search.listings.common import listings_app, room_conditions
 from jibsa.core.notes import note
 from jibsa.providers.zigbang.api.client import ZigbangClient
@@ -126,6 +127,7 @@ def complex_listings_command(
             bathroom=bathroom,
             option=option,
             condition=condition,
+            hints=COMPLEX_HINTS,
         )
     has_building_filters = bool(conditions.room_types) or any(
         value is not None and value != [] for value in room_filter_of(conditions).values()

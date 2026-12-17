@@ -23,9 +23,9 @@ class ZigbangSearchV2ResponseModel(ZigbangBaseResponseModel):
     """지역/역/단지 검색 응답."""
 
     success: Annotated[
-        bool,
-        Field(description='요청 성공 여부')
-    ]
+        bool | None,
+        Field(description='요청 성공 여부 (jibsa 는 읽지 않는다)')
+    ] = None
     items: Annotated[
         list[ZigbangSearchItemModel],
         Field(description='검색 결과. 관련도 순')

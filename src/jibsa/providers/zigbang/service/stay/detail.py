@@ -6,13 +6,16 @@ from datetime import (
     timedelta,
 )
 
+from jibsa.core.address import normalize_address
 from jibsa.core.dates import (
     KST,
     read_date,
 )
 from jibsa.core.errors import ListingUnavailableError
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     lookup_failure_note,
+    note,
     null_items_note,
 )
 from jibsa.core.numbers import (
@@ -35,9 +38,12 @@ from jibsa.providers.zigbang.api.models.response.stay.detail import (
 )
 from jibsa.providers.zigbang.service.common.constants import (
     OPTIONAL_LOOKUP_ERRORS,
+    UNEXPECTED_FORMAT_TEXT,
 )
+from jibsa.providers.zigbang.service.common.notes import unnamed_stations_note
 from jibsa.providers.zigbang.service.common.text import (
     sent_or_none,
+    station_label,
     text_or_none,
 )
 from jibsa.providers.zigbang.service.common.unavailable import (
@@ -154,7 +160,7 @@ def stay_detail_to_listing(
         area_m2=detail.size_m2,
         area_pyeong=m2_to_pyeong(detail.size_m2),
         floor=detail.floor,
-        address=detail.address,
+        address=normalize_address(text_or_none(detail.address)),
         lat=detail.lat,
         lng=detail.lng,
         registered_date=read_date(registered_at, '등록일'),
@@ -165,17 +171,19 @@ def stay_detail_to_listing(
         options=sent_or_none(
             detail, 'item_options',
             [
-                STAY_OPTION_LABELS.get(option.option_name, option.option_name)
-                for option in detail.item_options if option.category != 'PET_FRIENDLY'
+                STAY_OPTION_LABELS.get(name, name)
+                for option in detail.item_options
+                if option.category != 'PET_FRIENDLY' and (name := text_or_none(option.option_name)) is not None
             ],
         ),
-        manage_cost_includes=None if includes is None else [
+        # 포함 여부가 null 인 항목이 있으면 어느 항목이 포함인지 알 수 없어 목록 전체를 모름으로 둔다
+        manage_cost_includes=None if includes is None or None in includes.values() else [
             {'gas': '가스', 'water': '수도', 'electricity': '전기'}.get(key, key)
             for key, included in includes.items() if included
         ],
         nearby_stations=sent_or_none(detail, 'nearby_stations', [
-            f'{station.name} ({station.description})' if station.description else station.name
-            for station in detail.nearby_stations
+            label for station in detail.nearby_stations
+            if (label := station_label(station.name, station.description)) is not None
         ]),
         weekly_rent_manwon=won_to_manwon(detail.weekly_rent),
         weekly_manage_cost_manwon=manage_cost,
@@ -220,19 +228,29 @@ def get_stay_listing(
 
     Raises:
         ValidationError: 없는 날짜이거나 지난 입주일이거나 마지막 날이 입주일보다 뒤가 아닐 때 (요청 전에, CLI 는 INVALID_ARGUMENT).
-        ListingUnavailableError: 없는 매물(404)이거나 노출 중이 아니거나 검수가 끝나지 않았을 때.
+        ListingUnavailableError: 없는 매물(404)이거나 노출 중이 아니거나 검수가 끝나지 않았을 때 (매물 상태·검수 상태 중 모르는 칸이 있어도 다른 칸이 막을 까닭이 아니면 막지 않고 `[참고]` 와 함께 낸다).
     """
     period = None if check_in is None or check_out is None else ZigbangStayPeriod(check_in=check_in, check_out=check_out)
     listing_id = f'stay-{item_id}'
     with unavailable_on_404(listing_id):
         detail = client.run_request_guest_items(ZigbangGuestItemsRequestParameterModel(item_id=item_id))
-    if detail.status is not True or detail.check_status != 'COMPLETE':
+    notes: list[str] = []
+    if detail.status is False or (detail.check_status is not None and detail.check_status != 'COMPLETE'):
+        # 노출 중이 아니거나 검수가 끝나지 않은 것이 분명하면 다른 칸을 몰라도 막는다
         raise ListingUnavailableError(
             'zigbang',
             listing_id,
             status=None if detail.status is None else str(detail.status).lower(),
             reason=detail.check_status,
         )
+    if detail.status is None or detail.check_status is None:
+        # 매물 상태나 검수 상태를 모르면 내려간 매물이라고 단정하지 않고 [참고] 와 함께 상세를 낸다
+        missing = (
+            '매물 상태와 검수 상태' if detail.status is None and detail.check_status is None
+            else '매물 상태' if detail.status is None
+            else '검수 상태'
+        )
+        notes.append(note('참고', f'직방이 {missing}를 주지 않아 거래 가능한지 확인하지 못했습니다. {UNEXPECTED_FORMAT_TEXT}'))
     # 상세에는 노출 시작일(reviewedAt)이 없어 목록과 같은 값을 요약에서 받는다
     summaries = client.run_request_guest_items_by_ids(
         ZigbangGuestItemsByIdsRequestParameterModel(item_ids=[item_id])
@@ -253,6 +271,10 @@ def get_stay_listing(
     else:
         review_summary = review_response.summary
         review_count = review_summary.review_count if review_summary else None
+        if review_summary is None:
+            review_notes = [note(
+                '참고', f'직방이 후기 요약을 주지 않아 review_count·review_rating 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+            )]
         # 후기가 없으면(0) 평점 키는 not_applicable_fields 가 뺀다. 값은 직방 원값 그대로 둔다
         reviews = dict(
             review_count=review_count, review_rating=review_summary.average_rating if review_summary and review_count else None,
@@ -281,17 +303,29 @@ def get_stay_listing(
         else:
             host_items = host_response.items
             host_count = host_response.total_count
-            # 직방이 수를 주지 않아도 다른 방이 하나도 없으면 0 이다 (목록 자체를 모르면 수도 모른다)
-            if host_count is None and host_items is not None and not host_items:
-                if dropped := host_response.null_items('items'):
-                    # 목록에서 빈 항목(null)을 빼서 비었을 뿐 다른 방이 없는 것인지 알 수 없다. 없음([])·0 이 아니라 둘 다 모름이다.
-                    # 직방이 준 수(total_count)가 있으면 그 값이 맞아 이 분기에 오지 않는다
-                    host_notes.append(null_items_note(
-                        '직방 임대인의 다른 방', dropped, ('host_other_listings', 'host_other_listing_count'),
-                    ))
-                    host_items = None
-                else:
+            if host_items is None:
+                # 목록을 주지 않았으면 직방이 수를 줬어도 목록과 짝이 맞지 않아 둘 다 모름이다
+                host_count = None
+                host_notes.append(note(
+                    '참고', f'직방이 임대인의 다른 방 목록을 주지 않아 host_other_listings 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+                ))
+            if host_items is not None and not host_items and (dropped := host_response.null_items('items')):
+                # 목록에서 빈 항목(null)을 빼서 비었을 뿐 다른 방이 없는 것인지 알 수 없어 목록은 없음([])이 아니라 모름이다.
+                # 직방이 준 수(total_count)가 있으면 그 수는 그대로 두고, 없으면 수도 0 이 아니라 모름이다
+                host_notes.append(null_items_note(
+                    '직방 임대인의 다른 방', dropped,
+                    ('host_other_listings',) if host_count is not None else ('host_other_listings', 'host_other_listing_count'),
+                ))
+                host_items = None
+            elif host_count is None and host_items is not None:
+                if not host_items:
+                    # 직방이 수를 주지 않아도 다른 방이 하나도 없으면 0 이다
                     host_count = 0
+                else:
+                    # 목록은 왔는데 수를 주지 않았으면 목록이 한 쪽(STAY_HOST_OTHER_LIMIT)까지라 전체 수를 모른다
+                    host_notes.append(note(
+                        '참고', f'직방이 임대인의 다른 방 수를 주지 않아 host_other_listing_count 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+                    ))
             host_others = dict(
                 host_other_listings=None if host_items is None else [stay_summary_to_listing(summary) for summary in host_items[:STAY_HOST_OTHER_LIMIT]],
                 host_other_listing_count=host_count,
@@ -308,7 +342,18 @@ def get_stay_listing(
             '직방 단기임대 옵션', dropped,
             ('pet_allowed', 'pet_cleaning_fee_manwon') if listing.pet_cleaning_fee_manwon is None else ('pet_allowed',),
         ))
-    notes = review_notes + host_notes + null_notes
+    # 읽을 수 없어 뺀 칸 (이름을 주지 않은 옵션·역, 포함 여부를 주지 않은 관리비 항목)
+    unnamed_options = sum(1 for option in detail.item_options if text_or_none(option.option_name) is None and option.category != 'PET_FRIENDLY')
+    if unnamed_options:
+        null_notes.append(note('제외', f'직방이 이름을 주지 않은 단기임대 옵션 {unnamed_options}건은 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
+    station_note = unnamed_stations_note(station.name for station in detail.nearby_stations)
+    if station_note:
+        null_notes.append(station_note)
+    if detail.manage_cost_includes is not None and None in detail.manage_cost_includes.values():
+        null_notes.append(note(
+            '참고', f'직방이 관리비 포함 여부를 주지 않은 항목이 있어 manage_cost_includes 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+        ))
+    notes = notes + review_notes + host_notes + null_notes
     listing = listing.model_copy(update={**reviews, **host_others, 'notes': notes})
     if period is None:
         return listing
