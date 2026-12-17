@@ -78,10 +78,56 @@ APT_HINTS: UsageHints = UsageHints(
 )
 
 
+# 그룹 `search listings` 의 --complex 단지 매물 모드 표. room 표에서 이 모드에 없는 것을 권하는 줄만 바꾼다. 이 모드에는 -t·지역 이름·
+# --radius·--sort·--details 가 없고 결과에 distance_km 도 없다 (옵션은 --complex --trade --pyeong-id --limit --deposit-* --rent-* --price-*
+# --room --manage-cost-* --no-manage-cost --area-* --area-pyeong-* --floor --bathroom --option --condition)
+# 단지 매물 모드는 apt- 단지에서 방·층·옵션·시설·관리비·면적 조건을 막아(`complex.py`) 그 조건을 권하는 안내에 officetel 건물 전용임을 붙인다
+_OFFICETEL_ONLY = ' (officetel-… 건물 ID 에만)'
+
+
+class _ComplexUsageHints(UsageHints):
+    """단지 매물 모드 표. 여러 값을 한 옵션 줄로 이을 때(`UsageHints.hint`) 값마다 붙은 officetel 전용 꼬리말을 줄 끝에 한 번만 둔다.
+
+    값마다 붙이면 옵션 사이에 글자가 끼어 그 줄을 그대로 붙여 쓸 수 없다. ' / ' 로 이은 안내는 문장마다 따로 읽혀 그대로 둔다.
+    """
+
+    def hint(self, option: str, value: str | None) -> str | None:
+        text = super().hint(option, value)
+        if text is None or ' / ' in text or text.count(_OFFICETEL_ONLY) < 2:
+            return text
+        return text.replace(_OFFICETEL_ONLY, '') + _OFFICETEL_ONLY
+
+
+COMPLEX_HINTS: UsageHints = _ComplexUsageHints(
+    by_value={
+        value: usage + _OFFICETEL_ONLY for value, usage in ROOM_HINTS.by_value.items() if not usage.startswith('-t ')
+    },
+    by_option_value={
+        '--bathroom': {value: usage + _OFFICETEL_ONLY for value, usage in ROOM_HINTS.by_option_value['--bathroom'].items()},
+        # 'jibsa …' 명령 안내는 건물 ID 와 상관없어 그대로 둔다
+        '--type': {
+            value: usage + _OFFICETEL_ONLY if usage.startswith('-') else usage
+            for value, usage in ROOM_HINTS.by_option_value['--type'].items()
+        },
+    },
+    by_option={
+        **ROOM_HINTS.by_option,
+        **{
+            option: ROOM_HINTS.by_option[option] + _OFFICETEL_ONLY
+            for option in ('--facility', '--structure', '--move-in', '--move-in-now', '--direction')
+        },
+        '--rent-includes-manage-cost': '직방은 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max (관리비 조건은 officetel-… 건물 ID 에만)',
+        '--sort': '직방 단지 매물은 직방 목록 순서로만 줍니다 (정렬 옵션이 없습니다)',
+        '--city': '단지 매물은 --complex <단지 ID> 한 곳의 매물입니다. 지역으로 찾으려면 jibsa zigbang search listings room',
+        '--expand': '단지 매물(--complex)에는 반경이 없습니다. 주변까지 보려면 jibsa zigbang search listings room --radius',
+    },
+)
+
+
 # 사용법 오류가 난 명령(command_path)으로 힌트 표를 찾는다 (jibsa.cli.app.run)
 USAGE_HINTS: dict[str, UsageHints] = {
     'jibsa zigbang search listings room': ROOM_HINTS,
-    'jibsa zigbang search listings': ROOM_HINTS,
+    'jibsa zigbang search listings': COMPLEX_HINTS,
     'jibsa zigbang search listings apt': APT_HINTS,
 }
 

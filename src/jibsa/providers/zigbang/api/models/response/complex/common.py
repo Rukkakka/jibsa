@@ -80,9 +80,9 @@ class ZigbangDanjiRoomTypeModel(ZigbangBaseResponseModel):
     """
 
     id: Annotated[
-        int,
-        Field(description='평형 ID (danjiRoomTypeIds 조건 값)')
-    ]
+        int | None,
+        Field(description='평형 ID (danjiRoomTypeIds 조건 값). null 이면 쓰는 쪽이 그 평형을 뺀다')
+    ] = None
     room_type_title: Annotated[
         ZigbangRoomTypeTitleModel | None,
         Field(description='평형 이름', alias='roomTypeTitle')
@@ -170,9 +170,9 @@ class ZigbangOfficetelBuildingModel(ZigbangBaseResponseModel):
     """오피스텔 건물 정보."""
 
     id: Annotated[
-        int,
-        Field(description='건물 ID')
-    ]
+        int | None,
+        Field(description='건물 ID (읽지 않는다)')
+    ] = None
     name: Annotated[
         str,
         Field(description='건물 이름')
@@ -231,13 +231,13 @@ class ZigbangDanjisItemCatalogsResponseModel(ZigbangBaseResponseModel):
     """단지 하나의 아파트 매물 카탈로그 응답. 카탈로그 모양은 지역 목록과 같다."""
 
     total_count: Annotated[
-        int,
-        Field(description='조건에 맞는 카탈로그 수 (페이지 무관)', alias='totalCount')
-    ] = 0
+        int | None,
+        Field(description='조건에 맞는 카탈로그 수 (페이지 무관). 키가 없거나 null 이면 None (모름)', alias='totalCount')
+    ] = None
     count_by_tran_type: Annotated[
-        dict[str, int],
-        Field(description='거래 유형(trade·charter·rental)별 카탈로그 수. 거래 유형 조건을 반영한다', alias='itemCountPerTranType')
-    ] = {}
+        dict[str, int | None] | None,
+        Field(description='거래 유형(trade·charter·rental)별 카탈로그 수. 거래 유형 조건을 반영한다. 키가 없거나 null 이면 None (모름)', alias='itemCountPerTranType')
+    ] = None
     room_types: Annotated[
         list[ZigbangDanjiRoomTypeModel] | None,
         Field(

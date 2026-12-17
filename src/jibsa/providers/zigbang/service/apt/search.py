@@ -27,39 +27,41 @@ from jibsa.providers.zigbang.service.apt.models.search import (
     ZigbangAptSearchResult,
 )
 from jibsa.providers.zigbang.service.common.apt import (
-    apt_pagination_notes,
-    catalog_null_notes,
-    catalog_to_listing,
+    CatalogPage,
+    catalog_scan_notes,
+    scan_catalogs,
 )
 from jibsa.providers.zigbang.service.common.constants import APT_TRAN_TYPE_BY_TRADE
-from jibsa.providers.zigbang.service.common.models import (
-    ZigbangAptListing,
-    ZigbangAptRegion,
-)
+from jibsa.providers.zigbang.service.common.models import ZigbangAptRegion
+from jibsa.providers.zigbang.service.common.text import text_or_none
 from jibsa.providers.zigbang.service.region import local_code_of
 
 from typing import Any
 
 
-def apt_dong_at(client: ZigbangClient, lat: float, lng: float) -> ZigbangAptRegion:
+def apt_dong_at(client: ZigbangClient, lat: float, lng: float, *, query: str | None = None) -> ZigbangAptRegion:
     """좌표가 속한 동을 찾는다 (요청 1회). 역 이름·좌표로 아파트를 찾을 때 그 동의 지역 목록을 보게 한다.
 
     웹 아파트 지도의 '○○동 주변 매물보기' 처럼 `GET /apt/locals/polygon` 이 준 동이다 (2026-11-15 캡처). 검색 중심은
     받은 좌표 그대로다.
 
+    Args:
+        query: 역·학교 이름으로 찾은 좌표면 그 검색어. 에러 메시지에 좌표 대신 이 이름을 싣는다 (좌표로 찾았으면 None).
+
     Raises:
-        RegionNotFoundError: 직방이 그 위치의 동(8자리 지역 코드)을 주지 않을 때.
+        RegionNotFoundError: 직방이 그 위치의 동 코드(8자리)나 동 이름을 주지 않을 때. 이름이 없으면 코드로 대신하지 않는다.
     """
     response = client.run_request_locals_polygon(
         ZigbangLocalsPolygonRequestParameterModel(geohash=encode_geohash(lat, lng, APT_DONG_GEOHASH_PRECISION))
     )
     code = response.code
-    if code is None or not re.fullmatch(r'\d{8}', code):
+    name = text_or_none(response.name)
+    if code is None or name is None or not re.fullmatch(r'\d{8}', code):
         raise RegionNotFoundError(
-            f'{lat}, {lng}',
+            query or f'{lat}, {lng}',
             hint="아파트는 동·구 단위로 조회합니다. 동 이름(예: '역삼동')이나 구 이름(예: '강남구')으로 검색하세요",
         )
-    return ZigbangAptRegion(name=response.name or code, lat=lat, lng=lng, legal_division_code=full_legal_division_code(code))
+    return ZigbangAptRegion(name=name, lat=lat, lng=lng, legal_division_code=full_legal_division_code(code))
 
 
 def search_apt_listings(
@@ -83,7 +85,9 @@ def search_apt_listings(
 
     `start` 는 이어 받기(`--next`) 위치다. 앞서 받은 수(`offset`)부터 직방 offset 으로 받는다. 지역 목록은 같은 이름이면
     같은 순서로 나온다 (resolve_apt_region). 응답 목록에 빈 항목(null)이 섞여 오면 빼고 읽되, 직방 offset 은 그 자리도 세므로 받은
-    수(`offset`·`inspected`)에 더해 센다 (`catalog_null_notes` 가 알린다).
+    수(`offset`·`inspected`)에 더해 센다 (`catalog_null_notes` 가 알린다). 쪽 넘김과 멈추는 규칙·안내는 단지 매물과 함께
+    `scan_catalogs`·`catalog_scan_notes` 가 맡는다. 직방이 전체 수(`count`)를 주지 않으면 `--limit` 에서 멈췄을 때 `total`·`has_more` 는 null 이고,
+    첫 쪽부터 끝까지 받았고 빈 항목을 빼지 않았으면 `total` 은 받은 수다.
 
     Raises:
         JibsaError: 공급면적이 0 미만이거나 상한이 하한보다 작을 때, 이어 받기 표의 지역 코드(`code`)가 다시 찾은 지역과
@@ -112,10 +116,7 @@ def search_apt_listings(
     if conditions.trade_types and not tran_types:
         # 아파트에는 단기임대가 없다 (CLI 가 먼저 막는다). 조건을 비워 보내면 전체가 오므로 조회하지 않는다
         return ZigbangAptSearchResult(region=region, total=0, total_approximate=False, limit=limit, has_more=False, items=[])
-    listings: list[ZigbangAptListing] = []
-    total = 0
     offset = 0
-    done = False
     if start is not None:
         # 다른 동의 offset 으로 받거나, 처음부터 다시 줘도 알 수 없다. 여러 동을 합치던 예전 표(codes)도 여기서 막는다
         if start.get('code') != local_code:
@@ -126,12 +127,9 @@ def search_apt_listings(
                 hint='--next 없이 같은 지역·조건으로 다시 검색하세요',
             )
         offset = int(start['offset'])
-    inspected = 0
-    # 목록에서 뺀 빈 항목 수와, 카탈로그의 묶인 매물 ID 목록에서 뺀 빈 항목 수 (`catalog_null_notes`)
-    dropped_catalogs = 0
-    dropped_id_lists = 0
     filter_area = conditions.area_min_m2 is not None or conditions.area_max_m2 is not None
-    while inspected < limit and not done:
+
+    def fetch(page_offset: int, page_size: int) -> CatalogPage:
         response = client.run_request_locals_item_catalogs(
             ZigbangLocalsItemCatalogsRequestParameterModel(
                 local_code=local_code,
@@ -146,39 +144,40 @@ def search_apt_listings(
                 supply_area_max_m2=conditions.supply_area_max_m2,
                 # 웹 기본 화면(분양 포함)과 같게 거짓이면 값을 보내지 않는다. 끄면 모든 쪽에 보낸다 (첫 쪽만 보내면 분양 카드 수만큼 겹친다)
                 include_offer_item=False if conditions.exclude_new_sale else None,
-                offset=offset,
-                limit=min(LOCAL_CATALOG_PAGE_SIZE, limit - inspected),
+                offset=page_offset,
+                limit=page_size,
             )
         )
-        total = response.count
-        # 직방 offset 은 빈 항목(null)도 한 자리로 센다. 빈 항목을 빼고 읽었어도 받은 자리 수에 더해야 같은 매물을 다시 받거나 일찍 멈추지 않는다
-        received = len(response.catalogs) + response.null_items('catalogs')
-        dropped_catalogs += response.null_items('catalogs')
-        dropped_id_lists += sum(catalog.null_items('item_id_list') for catalog in response.catalogs)
-        inspected += received
-        for catalog in response.catalogs:
-            listing = catalog_to_listing(catalog, response.local1)
-            # 전용면적 조건이 있는데 면적을 모르면 맞지 않는다고 본다
-            if listing is not None and in_range(listing.area_m2, conditions.area_min_m2, conditions.area_max_m2):
-                listings.append(listing)
-        offset += received
-        done = not received or offset >= response.count
-    has_more = not done
-    notes = apt_pagination_notes(
-        len(listings), limit, inspected, has_more=has_more, resumable=has_more, resumed=start is not None, dropped=dropped_catalogs,
-        narrow='조건·지역',
-    ) + catalog_null_notes('직방 지역 아파트', dropped_catalogs, dropped_id_lists)
+        return CatalogPage(response.catalogs, response.null_items('catalogs'), response.count, response.local1)
+
+    scan = scan_catalogs(
+        fetch,
+        # 전용면적 조건이 있는데 면적을 모르면 맞지 않는다고 본다
+        lambda listing: in_range(listing.area_m2, conditions.area_min_m2, conditions.area_max_m2),
+        limit=limit,
+        page_size=LOCAL_CATALOG_PAGE_SIZE,
+        start_offset=offset,
+    )
+    listings = scan.listings
+    total = scan.total
+    has_more = scan.has_more
+    notes = catalog_scan_notes(
+        # 전체 수를 몰라 더 있는지 모를 때(None)도 --limit 에서 멈췄으니 이어 받을 수 있게 한다
+        scan, list_name='지역 아파트', limit=limit, resumable=has_more is not False, resumed=start is not None,
+        filtered_reason='전용면적 조건 불일치' if filter_area else None, narrow='조건·지역',
+    )
     if filter_area:
         # 받은 원본(limit 건) 안에서만 거르므로 맞는 매물이 더 있어도 적게 나온다 (2026-10-09 실측: 대치동
         # 전용 150㎡ 이상이 20건 중 2건, 공급 190㎡ 이상 서버 조건으로는 20건 중 19건)
         notes.append(
-            f'전용면적 조건은 직방이 받지 않아 받아 온 {inspected}건에서만 거릅니다. total({total}건)은 전용면적으로 거르기 전 수입니다'
+            f'전용면적 조건은 직방이 받지 않아 받아 온 {scan.inspected}건에서만 거릅니다'
+            + (f'. total({total}건)은 전용면적으로 거르기 전 수입니다' if total is not None else '')
             + (
                 '. 조건에 맞는 매물이 더 있을 수 있으니, 빠짐없이 찾으려면 직방이 서버에서 거르는 공급면적 조건'
                 '(--supply-area-min/--supply-area-max)으로 다시 찾으세요. 아파트 공급면적은 대개 전용면적의 1.1~1.5배'
                 '(중간 1.3배 안팎)이니 넉넉히 잡고 결과의 area_m2 로 전용면적을 확인하세요'
                 # 동 목록을 끝까지 받았으면 거른 뒤 남은 것이 전부다
-                if len(listings) < limit and has_more else ''
+                if len(listings) < limit and has_more is not False else ''
             )
         )
     if is_dong_code(region.legal_division_code):
@@ -186,11 +185,9 @@ def search_apt_listings(
         # 처음부터 이웃 동이다 (2026-10-10 실측: 문래동1가 목록 40건이 모두 대림동·영등포동. 2026-11-11 실측: 대치동 전세
         # total 391 에 1쪽 대치동 50건, 2쪽 개포동 41·도곡동 7·대치동 2, 3쪽부터 이웃 동만). 서버가 준 결과라 빼지 않고 알린다.
         # 이웃 동이 대부분인 쪽부터는 이어 받아도 그 동 매물이 거의 없다고 알린다. 안 알리니 에이전트가 이웃 동만 나오는 쪽을
-        # 7번 더 받았다 (2026-11-11 LLM 사용 시험). 목록의 local3 는 늘 와서(실측 22개 동 364건) 주소 마지막 단어가 곧 단지의 동이다
-        others = [
-            dong for listing in listings
-            if (dong := (listing.address or '').rsplit(' ', 1)[-1]) and dong != region.name
-        ]
+        # 7번 더 받았다 (2026-11-11 LLM 사용 시험). 줄의 동은 카탈로그의 동 이름(local3)으로 가른다. 동 이름이 없거나 빈 글자인 줄은
+        # 어느 동인지 몰라 다른 동으로 세지 않는다
+        others = [dong for dong in scan.local3s if dong and dong != region.name]
         if others:
             names = list(dict.fromkeys(others))
             shown = '·'.join(names[:5]) + (f' 등 {len(names)}곳' if len(names) > 5 else '')
@@ -207,7 +204,7 @@ def search_apt_listings(
         total_approximate=False,
         limit=limit,
         has_more=has_more,
-        next_position={'code': local_code, 'offset': offset} if has_more else None,
+        next_position={'code': local_code, 'offset': scan.offset} if has_more is not False else None,
         items=listings,
         notes=notes,
     )

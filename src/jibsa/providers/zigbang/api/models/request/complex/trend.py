@@ -75,7 +75,7 @@ class ZigbangDanjisRoomTypesPriceChartRequestParameterModel(RequestModel):
     ]
     room_type_id: Annotated[
         int,
-        Field(gt=0, exclude=True, description='평형 ID (complex 의 pyeongs[].id). 경로에 들어간다')
+        Field(gt=0, exclude=True, description='평형 ID (complex 의 pyeongs[].pyeong_id). 경로에 들어간다')
     ]
     deal_type: Annotated[
         ZigbangPriceChartDealType,

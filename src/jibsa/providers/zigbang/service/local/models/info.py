@@ -140,7 +140,7 @@ class ZigbangPopulationMonth(BaseModel):
 
     month: Annotated[
         str | None,
-        Field(description='월 (YYYY-MM)')
+        Field(description='월 (YYYY-MM). 읽지 못하면 null ([참고] 안내)')
     ]
     population: Annotated[
         int | None,
@@ -185,7 +185,7 @@ class ZigbangHouseholdMonth(BaseModel):
 
     month: Annotated[
         str | None,
-        Field(description='월 (YYYY-MM)')
+        Field(description='월 (YYYY-MM). 읽지 못하면 null ([참고] 안내)')
     ]
     household_count: Annotated[
         int | None,
@@ -278,7 +278,7 @@ class ZigbangRegionInfoResult(ZigbangLocalModel, Result):
     ]
     price_movement: Annotated[
         ZigbangPriceMovement | None,
-        Field(description='시세 흐름 (평당가 추이 응답). 직방이 주 수와 흐름을 모두 주지 않았거나(웹도 그리지 않는다) 평당가 추이 조회를 받지 못했거나 직방이 평당가 추이를 주지 않았으면 null ([실패])')
+        Field(description='시세 흐름 (평당가 추이 응답). 직방이 주 수와 흐름 중 하나라도 주지 않았거나 주 수가 0 이면(웹도 그리지 않는다) 평당가 추이 조회를 받지 못했거나 직방이 평당가 추이를 주지 않았으면 null ([실패])')
     ]
     population: Annotated[
         ZigbangRegionPopulation | None,

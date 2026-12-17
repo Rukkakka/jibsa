@@ -21,7 +21,7 @@
 ## 출력 읽는 법
 
 - 목록은 `result.items` 이고 그 앞에 페이지 칸이 온다: `total`(같은 조건의 전체 수), `total_approximate`(`true` 면 `total` 은 대략의 수), `returned`(`items` 수), `limit`(`--limit` 값, 옵션이 없으면 `null`), `has_more`, `next`. 안쪽 목록(통근의 역마다 매물, `search locations` 의 칸마다, 네이버 `school --assigned-complexes` 의 `assigned_complexes`)도 같은 작은 틀이다. `null` 은 모름이다.
-- `has_more: false` 여도 사이트에 더 있을 수 있다 (당근 대학 100곳·역 50곳, 다방 종류마다 50곳처럼 사이트가 그 이상 주지 않는 목록은 `total` 이 받은 수이고 `[참고]` 가 알린다). `total` 이 `returned` 보다 큰데 `has_more: false` 이면 jibsa 가 받은 뒤 뺀 항목(`[제외]`)이나 네이버가 센 수보다 적게 준 것(`[참고]`)이다. `has_more: null` 은 사이트가 더 주는지 모른다는 뜻이다.
+- `has_more: false` 여도 사이트에 더 있을 수 있다 (당근 대학 100곳·역 50곳, 다방 종류마다 50곳처럼 사이트가 그 이상 주지 않는 목록은 `total` 이 받은 수이고 `[참고]` 가 알린다). `total` 이 `returned` 보다 큰데 `has_more: false` 이면 jibsa 가 받은 뒤 뺀 항목(`[제외]`)이나 네이버·직방이 센 수보다 적게 준 것(`[참고]`)이다. `has_more: null` 은 사이트가 더 주는지 모른다는 뜻이다.
 - 거래별로 묶은 값은 영어 거래 키 객체다 (`{"sale": …, "jeonse": …, "wolse": …, "short_term": …, "yeonse": …}`, 직방 평형 `price-trend` 의 탭 묶음만 `jeonse_wolse`). `sale`=매매, `jeonse`=전세, `wolse`=월세, `short_term`=단기임대, `yeonse`=연세, `jeonse_wolse`=전월세 이고 매물 `trade_type`·`--trade` 는 한국어라 이 대응으로 잇는다 (`trade_type: "전세"` 의 묶음 값은 `jeonse`). 사이트 종류 이름을 키로 쓰는 칸(다방 `region-info` 시설·학교, 네이버 `bus_routes`)은 사이트 이름표 그대로 한국어 키다. 금액 묶음에 거래 키가 없으면 그 거래에 해당 없음(매물이 없음 등)이고 모두 없으면 `{}` 이다. `null` 은 모름이다. 한 거래의 값을 모두 모르면 안쪽만 `null` 인 객체가 아니라 거래 값이 `null` 이고(`{"jeonse": null}`), 일부 칸만 모르면 그 칸만 `null` 이다.
 - 범위는 `<무엇>_range: {"lowest": …, "highest": …}` 이고 거래마다 다르면 `<무엇>_ranges: {거래: {lowest, highest}}` 다. 금액 범위의 두 끝 안은 매물과 같은 금액 칸(`price_manwon`·`deposit_manwon`·`rent_manwon`)이다.
 - 날짜 칸은 `_date`(`YYYY-MM-DD`)·`_month`(`YYYY-MM`)·`_year`(숫자)이고 시각이 든 값만 `_at` 이다. `_date`·`_month` 칸과 입주일은 소스가 준 날짜를 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 칸과 원래 글자를 알린다 (없는 날짜와 다르다. `_year` 는 들지 않고, `--fields` 로 고르지 않은 날짜 칸은 안내가 없다). `_percent` 는 0~100 이다 (`jeonse_ratio_percent` 31 = 31%).
@@ -55,11 +55,11 @@
 
 ## 위치 입력
 
-- 동 이름은 그 동 안을 찾는다. 역·장소 이름, `--lat`·`--lng`(함께, 한국 안), `--radius` 는 반경 검색이고 기본 1km다 (매물 검색 최대: 네이버 3km, 다방·직방 5km). 다만 역 이름은 다방이 정한 역 반경(강남역 750m)으로 찾아 범위가 다르다. 직방 `region-info`·`region-real-price`·`region-ranking` 은 동·구 이름만 받는다 (시·도는 `INVALID_ARGUMENT`, 역·학교·단지 이름은 `REGION_NOT_FOUND`, 리는 상위 읍·면으로 찾는다). 직방 `apt` 는 반경이 없다: 역·좌표를 주면 그 위치가 속한 동 하나의 목록(이웃 동은 빠지고 거리 없음)이라, 역 근처 단지는 `zigbang search complexes <역>` 으로 본다.
+- 동 이름은 그 동 안을 찾는다. 역·장소 이름, `--lat`·`--lng`(함께, 한국 안), `--radius` 는 반경 검색이고 기본 1km다 (매물 검색 최대: 네이버 3km, 다방·직방 5km). 다만 역 이름은 다방이 정한 역 반경(강남역 750m)으로 찾아 범위가 다르다. 직방 `region-info`·`region-real-price`·`region-ranking` 은 동·구 이름만 받는다 (시·도는 `INVALID_ARGUMENT`, 역·학교·단지 이름은 `REGION_NOT_FOUND`, 리는 상위 읍·면으로 찾는다). 직방 `apt` 는 반경이 없다: 역·좌표를 주면 그 위치가 속한 동의 목록(직방 지역 목록이라 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있고 거리 없음)이라, 역 근처 단지는 `zigbang search complexes <역>` 으로 본다.
 - 당근은 반경이 없고 당근 웹 화면별로 받는다: 동·구 이름, 역 `--station`, 대학 `--university`, 도로명 주소 `--address`, 좌표 `--lat/--lng`. 역·대학은 당근 주변 목록(역은 도보 `walk_minutes`), 구·좌표·주소는 웹 지도 화면 범위(기본 줌: 구 12 약 12.8×13.6km, 좌표·주소 15 약 1.6×1.7km, `--zoom` 으로 바꿈)를 최근 순으로 준다. 주소는 도로명 주소(`'테헤란로 152'`)만 되고 후보가 여럿이면 `REGION_AMBIGUOUS` 의 `candidates` 그대로 다시 준다. 건물·리 이름은 받지 않는다. 후보는 `daangn search locations <이름>` 이 칸별로 준다.
 - 동 이름은 법정동(`역삼동`)으로 준다. 행정동(`역삼1동`)은 직방·당근·다방이 `REGION_NOT_FOUND` 힌트로 법정동을 알려 주고, 네이버는 행정동 중심 반경으로 찾는다.
 - 같은 이름의 동·구가 여러 곳이면 `REGION_AMBIGUOUS` 와 `candidates` 가 온다. 구 이름을 앞에 붙인다 (`강남구 신사동`. 구 이름까지 겹치면 `hint` 의 예처럼 시·도도 붙인다: `서울 중구 태평로2가`. 직방은 시·도까지 붙인 전체 주소는 못 찾는다. 당근 `광주시` 는 경기도, 옛 광주광역시는 `전남광주`나 구 이름). 같은 이름의 역은 당근만 첫 역으로 찾고 `notes` 로 알린다 (당근은 노선을 붙여 고른다: `--station '서울5호선 양평역'`. 직방은 역·학교도 `REGION_AMBIGUOUS` 라 `hint` 대로 `'영등포구 양평역'` 처럼 구·동 이름을 붙인다. 다방·네이버는 `REGION_AMBIGUOUS` 의 `candidates`·`hint` 대로 좌표로 찾는다). `candidate_count` 가 `null` 이면 사이트가 후보를 다 주지 않았거나 빈 항목이 섞여 같은 이름이 더 있는지 모르는 'N곳 이상' 이다. 당근은 지역(동·구) 이름이면 하나뿐이어도 시·도·구를 붙여 다시 찾고 (동을 받지 않는 `trending-complexes` 는 `hint` 의 구 이름을 준다), `school` 이면 `hint` 대로 고른 학교의 `school_code` 로 다시 부른다.
-- 직방 `room`·`store` 는 `성수동` 처럼 `○가` 로 나뉜 동을 1가·2가 합쳐 찾는다 (첫 동만 찾았으면 `notes` 로 알리니 나머지 `○가` 동을 따로 찾는다). 직방 `apt`·`stay`·네이버·당근·다방은 합치지 않고 `REGION_AMBIGUOUS` 로 `성수동1가`·`성수동2가` 를 고르게 한다 (직방 `apt`·`stay` 는 성남시처럼 구가 있는 시도 `성남시 분당구` 처럼 구를 고르게 한다). 다방은 이름이 똑같은 후보가 하나뿐일 때만 고른다. '역' 없이 준 역 이름(`강남`)이나 앞부분만 맞는 이름(`연세대`·`수원`)은 `REGION_AMBIGUOUS` 로 후보(`강남역`, 캠퍼스)를 주니 후보 이름 그대로(`'강남역'`, `'연세대학교(원주캠퍼스)'`) 다시 부른다. 시·도 이름(`부산`·`서울`)은 위치로 받지 않는다 (`REGION_NOT_SUPPORTED`). 네이버 단지 이름도 여러 단지에 맞으면 `REGION_AMBIGUOUS` 라 `candidates` 의 단지 번호로 다시 부른다 (위치로 준 단지 이름이면 `hint` 대로 단지 둘레는 후보의 동 이름으로). 네이버는 이름이 맞는 역·동이 없고 후보가 여럿일 때도 `REGION_AMBIGUOUS` 라 후보의 역·동 이름 그대로 다시 부른다.
+- 직방 `room`·`store` 는 `성수동` 처럼 `○가` 로 나뉜 동을 1가·2가 합쳐 찾는다 (첫 동만 찾았으면 `notes` 로 알리니 나머지 `○가` 동을 따로 찾는다). 직방 `apt`·`stay`·네이버·당근·다방은 합치지 않고 `REGION_AMBIGUOUS` 로 `성수동1가`·`성수동2가` 를 고르게 한다 (직방 `apt`·`stay` 는 성남시처럼 구가 있는 시도 `성남시 분당구` 처럼 구를 고르게 한다). 다방은 이름이 똑같은 후보가 하나뿐일 때만 고른다. '역' 없이 준 역 이름(`강남`)이나 앞부분만 맞는 이름(`연세대`·`수원`)은 `REGION_AMBIGUOUS` 로 후보(`강남역`, 캠퍼스)를 주니 후보 이름 그대로(`'강남역'`, `'연세대학교(원주캠퍼스)'`) 다시 부른다. 시·도 이름(`부산`·`서울`)은 다방이 `REGION_NOT_SUPPORTED`, 당근이 `REGION_AMBIGUOUS` 이고, 직방 `room`·`store`·`stay`·네이버는 그 중심에서 반경만 찾고 `[범위]` 로 알린다 (직방 `apt` 는 `REGION_NOT_FOUND`). 네이버 단지 이름도 여러 단지에 맞으면 `REGION_AMBIGUOUS` 라 `candidates` 의 단지 번호로 다시 부른다 (위치로 준 단지 이름이면 `hint` 대로 단지 둘레는 후보의 동 이름으로). 네이버는 이름이 맞는 역·동이 없고 후보가 여럿일 때도 `REGION_AMBIGUOUS` 라 후보의 역·동 이름 그대로 다시 부른다.
 
 ## 소스마다 다른 점
 
@@ -81,7 +81,7 @@
 
 ### '원룸' 의 뜻
 
-- 직방: 방 하나짜리라 원룸형 오피스텔도 나온다 (`property_type: "오피스텔"`). 빌라는 투룸 이상만 있다. 방 1개짜리 아파트는 `search listings apt --supply-area-max 50` 으로 찾는다.
+- 직방: 방 하나짜리라 원룸형 오피스텔도 나온다 (`property_type: "오피스텔"`). 빌라는 투룸 이상만 있다. 고른 종류가 모두 조회되지 않는 조합(`-t 원룸 --trade 매매`, `-t 빌라 --room 오픈형원룸`, `-t 원룸 --room 투룸` 등)은 요청 없이 `INVALID_ARGUMENT` 이니 `hint` 의 명령으로 찾는다. 방 1개짜리 아파트는 `search listings apt --supply-area-max 50` 으로 찾는다.
 - 네이버: `-t 원룸` 은 건물 분류라 방이 여럿인 매물도 섞인다. 방 하나만이면 `--room 원룸` 을 함께 준다. 목록의 `room_type` 은 `null` 이다 (토지·사무실·상가·건물처럼 방 칸이 없는 유형은 키가 없다).
 - 당근: 작성자가 고른 분류라 방 1개 오피스텔·아파트·주택은 빠지고 방 2개 매물이 섞일 수 있다 (오피스텔도 보려면 `-t 원룸,오피스텔`). `-t 투룸` 은 투룸 **이상**이다. 목록의 `room_type` 은 원룸에만 붙고 방 2개 매물에도 붙을 수 있다.
 - 다방: `room` 은 다방 '원룸·투룸' 목록이라 방 1~2개짜리 오피스텔·아파트도 나온다 (`property_type`). `villa` 는 방 하나짜리 빌라도 나오고 `property_type` 이 늘 `빌라` 다.
@@ -167,7 +167,7 @@
 | code | 할 일 |
 | --- | --- |
 | `INVALID_ARGUMENT` | `hint` 의 옵션대로 고친다. 없으면 `message` 와 `--help` 를 본다. `한 번만 받는 옵션이 두 번 왔습니다` 면 그 옵션을 한 번만 주고 다시 부른다 |
-| `REGION_NOT_FOUND` · `REGION_AMBIGUOUS` | `hint` 대로 다시 찾는다. 같은 이름이 여러 곳이면 이름 앞에 구·시·도를 붙이고(`'강남구 신사동'`·`'서울 중구'`), `REGION_AMBIGUOUS` 는 `candidates` 에서 고른다. 좌표(`--lat`·`--lng`)는 그 명령이 받을 때만 쓴다 |
+| `REGION_NOT_FOUND` · `REGION_AMBIGUOUS` | `hint` 대로 다시 찾는다. 같은 이름이 여러 곳이면 이름 앞에 구·시·도를 붙이고(`'강남구 신사동'`·`'서울 중구'`), `REGION_AMBIGUOUS` 는 `candidates` 에서 고른다. `candidate_count` 가 `null` 이면 후보를 다 확인하지 못한 'N곳 이상' 이라 `hint` 대로 한다. 좌표(`--lat`·`--lng`)는 그 명령이 받을 때만 쓴다 |
 | `REGION_NOT_SUPPORTED` · `UPSTREAM_ERROR` · `PARSE_ERROR` | 다른 소스를 쓴다. 뒤의 둘은 사용자에게 `uv tool upgrade jibsa` 를 권한다. 단 `hint` 가 사이트 장애(서버 오류)를 가리키면 업데이트를 권하지 않고 잠시 뒤 한 번만 다시 부르고 (`retry_after_seconds` 가 있으면 그 초 뒤에), `blocked: true`(사이트가 접속을 막음)면 업데이트를 권하지 않고 다른 소스만 쓴다 |
 | `NOT_FOUND` | 단지·학교·평형·재개발 구역 ID 나 이름을 같은 소스의 결과에서 그대로 옮겼는지 본다 |
 | `LISTING_UNAVAILABLE` | 매물 ID 를 같은 소스의 결과에서 옮겼는지 본다. 맞으면 내려간 매물이라 후보에서 뺀다 |

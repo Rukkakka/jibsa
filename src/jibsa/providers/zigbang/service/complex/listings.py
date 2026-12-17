@@ -13,9 +13,9 @@ from jibsa.providers.zigbang.api.models.request.complex.common import (
     ZigbangItemsOfficetelsBuildingV1RequestParameterModel,
 )
 from jibsa.providers.zigbang.service.common.apt import (
-    apt_pagination_notes,
-    catalog_null_notes,
-    catalog_to_listing,
+    CatalogPage,
+    catalog_scan_notes,
+    scan_catalogs,
 )
 from jibsa.providers.zigbang.service.common.constants import (
     APT_TRAN_TYPE_BY_TRADE,
@@ -24,7 +24,10 @@ from jibsa.providers.zigbang.service.common.constants import (
     SALES_TYPE_BY_TRADE,
     UNEXPECTED_FORMAT_TEXT,
 )
-from jibsa.providers.zigbang.service.common.danji import fetch_danji
+from jibsa.providers.zigbang.service.common.danji import (
+    fetch_danji,
+    pyeong_info_missing_error,
+)
 from jibsa.providers.zigbang.service.common.ids import parse_complex_id
 from jibsa.providers.zigbang.service.common.models import ZigbangRoomConditions
 from jibsa.providers.zigbang.service.common.room import (
@@ -59,12 +62,13 @@ def list_complex_listings(
     건물 API 에 그대로 보내 서버에서 거른다.
 
     응답 목록에 빈 항목(null)이 섞여 오면 빼고 읽되 아파트는 직방 offset 이 그 자리도 세므로 받은 수(`offset`·`inspected`)에 더해 센다.
-    오피스텔 건물은 핀·섹션의 빈 항목을 `[제외]` 로만 알린다 (`catalog_null_notes`·`pin_null_notes`).
+    오피스텔 건물은 핀·섹션의 빈 항목을 `[제외]` 로만 알린다 (`catalog_null_notes`·`pin_null_notes`). 아파트의 쪽 넘김과 멈추는 규칙·안내는
+    지역 아파트 목록과 함께 `scan_catalogs`·`catalog_scan_notes` 가 맡는다. 직방이 전체 수(`totalCount`)를 주지 않으면 `--limit` 에서 멈췄을 때
+    `total`·`has_more` 는 null 이고, 첫 쪽부터 끝까지 받았고 빈 항목을 빼지 않았으면 `total` 은 받은 수다.
 
     Raises:
-        JibsaError: 단지 ID 형식이 맞지 않거나, 오피스텔에 평형 조건을 줬거나,
-            아파트에 오피스텔 전용 조건을 줬거나, 단지에 없는 평형 ID 를 줬을 때 (INVALID_ARGUMENT).
-            없는 단지일 때 (NOT_FOUND).
+        JibsaError: 단지 ID 형식이 맞지 않거나, 오피스텔에 평형 조건을 줬거나, 단지에 없는 평형 ID 를 주거나 평형 정보가 없는 단지에
+            평형 ID 를 줬을 때 (INVALID_ARGUMENT). 없는 단지일 때 (NOT_FOUND). 오피스텔 전용 조건을 아파트에 준 것은 CLI 가 먼저 막는다.
     """
     conditions = conditions or ZigbangRoomConditions()
     kind, number = parse_complex_id(complex_id)
@@ -74,12 +78,6 @@ def list_complex_listings(
         'room_types': [ROOM_TYPE_FILTER_BY_LABEL[room] for room in conditions.room_types],
         **room_filter_of(conditions),
     }
-    if kind == 'apt' and any(value is not None and value != [] for value in building_filters.values()):
-        raise JibsaError(
-            code='INVALID_ARGUMENT',
-            message='관리비·방 구조·면적·층·욕실·옵션·시설 조건은 오피스텔 건물에서만 사용할 수 있습니다',
-            hint='해당 조건을 빼거나 officetel-... 건물 ID 를 사용하세요',
-        )
     trade_types = conditions.trade_types
     if kind == 'officetel':
         if pyeong_ids:
@@ -99,20 +97,14 @@ def list_complex_listings(
         # 아파트에는 단기임대가 없다 (CLI 가 먼저 막는다). 조건을 비워 보내면 전체가 오므로 조회하지 않는다.
         # 없는 단지가 0건 성공으로 보이지 않도록 단지를 확인한 뒤에 돌려준다
         return ZigbangComplexListingsResult(complex_id=complex_id, total=0, total_approximate=False, limit=limit, has_more=False, items=[])
-    listings: list[Listing] = []
-    total = 0
-    offset = 0
-    inspected = 0
-    # 목록에서 뺀 빈 항목 수와, 카탈로그의 묶인 매물 ID 목록에서 뺀 빈 항목 수 (`catalog_null_notes`)
-    dropped_catalogs = 0
-    dropped_id_lists = 0
     # 평형 목록(`danjiRoomTypes`)에서 뺀 빈 항목 수. 평형 ID 를 확인할 수 없을 때만 안내한다
     dropped_room_types = 0
     # 직방이 평형 목록을 주지 않아(모름) 평형 ID 를 확인하지 못했는지
     room_types_unknown = False
     seen: set[str] = set()
-    while inspected < limit:
-        page_size = min(DANJI_CATALOG_PAGE_SIZE, limit - inspected)
+
+    def fetch(offset: int, page_size: int) -> CatalogPage:
+        nonlocal dropped_room_types, room_types_unknown
         response = client.run_request_danjis_item_catalogs(
             ZigbangDanjisItemCatalogsRequestParameterModel(
                 danji_id=number,
@@ -132,45 +124,57 @@ def list_complex_listings(
             if response.room_types is None:
                 # 평형 목록이 없으면(모름) 평형이 없는 단지(빈 목록)와 달라, 확인하지 않고 그 평형으로 찾은 뒤 알린다
                 room_types_unknown = bool(pyeong_ids)
-            elif response.null_items('room_types'):
-                # 평형 목록에서 빈 항목을 뺐으면 준 평형 ID 가 그 항목이었을 수 있어 단지에 있는지 확인하지 않는다
-                dropped_room_types = response.null_items('room_types') if pyeong_ids else 0
-            else:
+            elif blank := response.null_items('room_types') + sum(1 for room_type in response.room_types if room_type.id is None):
+                # 평형 목록에서 빈 항목을 뺐거나 평형 ID 가 없는 평형이 있으면 준 평형 ID 가 그 항목이었을 수 있어 단지에 있는지 확인하지 않는다
+                # 리뷰 오탐 (2026-12-16): 확인을 건너뛰어도 item-catalogs 는 경로의 단지 안에서만 찾아 다른 단지 평형 ID 는 0건이다
+                # (실측: apt-68579 에 다른 단지 평형 26012 → totalCount 0). 평형 경로 API 인 real_price 는 다른 단지 거래가 섞일 수 있어 막는다
+                dropped_room_types = blank if pyeong_ids else 0
+            elif pyeong_ids:
                 # 단지에 없는 평형이면 0건 대신 에러로 알린다. 단지 매물 목록은 없는 평형에도 빈 성공을 준다.
                 # 평형 조건을 줘도 응답의 평형 목록(danjiRoomTypes)은 단지 전체라 첫 페이지로 확인한다 (2026-10-12 실측:
-                # apt-68579 에 평형 999 를 주면 0건과 평형 30개, 조건 없이도 같은 30개). 평형 목록이 비어 오면(평형이 아직 없는
-                # 단지) 확인하지 않는다
+                # apt-68579 에 평형 999 를 주면 0건과 평형 30개, 조건 없이도 같은 30개)
+                if not response.room_types:
+                    # 평형 목록이 비어 오면(평형 정보가 없는 단지) 준 평형 ID 가 이 단지의 것인지 알 수 없어 막는다
+                    raise pyeong_info_missing_error(complex_id, pyeong_ids)
                 known = {room_type.id for room_type in response.room_types}
-                unknown = [pyeong_id for pyeong_id in pyeong_ids or [] if pyeong_id not in known]
-                if known and unknown:
+                unknown = [pyeong_id for pyeong_id in pyeong_ids if pyeong_id not in known]
+                if unknown:
                     raise JibsaError(
                         code='INVALID_ARGUMENT',
                         message=f"{complex_id} 단지에 없는 평형 ID 입니다: {', '.join(map(str, unknown))}",
                         hint=f'jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 를 --pyeong-id 에 주세요',
                     )
-        total = response.total_count
-        # 직방 offset 은 빈 항목(null)도 한 자리로 센다. 빈 항목을 빼고 읽었어도 받은 자리 수에 더해야 같은 매물을 다시 받거나 일찍 멈추지 않는다
-        received = len(response.catalogs) + response.null_items('catalogs')
-        dropped_catalogs += response.null_items('catalogs')
-        dropped_id_lists += sum(catalog.null_items('item_id_list') for catalog in response.catalogs)
-        inspected += received
-        for catalog in response.catalogs:
-            listing = catalog_to_listing(catalog, local1)
-            if listing is not None and listing.id not in seen:
-                seen.add(listing.id)
-                listings.append(listing)
-        offset += received
-        if not received or offset >= total:
-            break
-    listings = listings[:limit]
-    notes = apt_pagination_notes(
+        return CatalogPage(response.catalogs, response.null_items('catalogs'), response.total_count, local1)
+
+    def accept(listing: Listing) -> bool:
+        """같은 `id` 가 다른 쪽에 또 오면 한 번만 낸다."""
+        if listing.id in seen:
+            return False
+        seen.add(listing.id)
+        return True
+
+    scan = scan_catalogs(fetch, accept, limit=limit, page_size=DANJI_CATALOG_PAGE_SIZE)
+    # 리뷰 오탐 (2026-12-16): 직방이 totalCount 를 주면 겹쳐 와 뺀 줄도 total 에 센다 (출력 규약 total 칸 "받은 뒤 거른 항목은
+    # total 에 센다"). 뺀 줄은 [제외] '같은 매물 중복' 이 알린다
+    if scan.total_missing and scan.filtered and scan.total is not None:
+        # 직방이 전체 수를 주지 않아 받은 자리 수를 total 로 두었는데, 같은 매물이 겹쳐 온 줄이 있으면 그 수는 매물 수가 아니라 모른다 (contract-22)
+        scan = scan._replace(total=None)
+    listings: list[Listing] = list(scan.listings)
+    has_more = scan.has_more
+    notes = catalog_scan_notes(
         # 단지 하나라 지역 대신 단지 매물의 조건만 좁히라고 한다 (오피스텔 건물·다방 단지 매물과 같다)
-        len(listings), limit, inspected, has_more=offset < total, dropped=dropped_catalogs,
+        scan, list_name='단지', limit=limit, resumable=False, resumed=False, filtered_reason='같은 매물 중복',
         narrow='거래 유형·평형·가격 조건',
-    ) + catalog_null_notes('직방 단지', dropped_catalogs, dropped_id_lists)
+    )
     if dropped_room_types:
         # 평형 ID 가 단지에 있는지 볼 수 없어 확인하지 않고 그 평형으로 찾았다
         notes.append(null_items_note('직방 단지 평형', dropped_room_types))
+        # 매물이 나왔어도 확인하지 않은 것은 같아 늘 알린다. 다른 단지 평형 ID 면 0건이라 '매물 없음' 으로 읽히지 않게 그 가능성도 적는다
+        notes.append(note(
+            '참고',
+            '위 [제외] 때문에 --pyeong-id 평형 ID 가 이 단지의 것인지 확인하지 못했습니다. 단지에 없는 평형 ID 면 0건입니다 '
+            f'(jibsa zigbang complex {complex_id} 결과의 pyeongs[].pyeong_id 로 확인하세요)',
+        ))
     if room_types_unknown:
         notes.append(note(
             '참고',
@@ -178,10 +182,10 @@ def list_complex_listings(
         ))
     return ZigbangComplexListingsResult(
         complex_id=complex_id,
-        total=total,
+        total=scan.total,
         total_approximate=False,
         limit=limit,
-        has_more=offset < total,
+        has_more=has_more,
         items=listings,
         notes=notes,
     )

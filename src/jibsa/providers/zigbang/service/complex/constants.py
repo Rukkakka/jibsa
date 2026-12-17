@@ -80,8 +80,8 @@ SEARCH_TYPE_BY_PLACE_TYPE: dict[ZigbangComplexPlaceType, ZigbangDanjiPlaceType] 
 }
 # 주변 단지 정보(`subways`·`schools`)가 있고 거리를 주는 곳. 동·구는 없다
 AROUND_PLACE_TYPES: tuple[ZigbangComplexPlaceType, ...] = ('역', '학교')
-# 주변 단지 정보(역 `subways`·학교 상세 `schools` 의 배정단지)에서 오는 값. 학교 쪽에는 주소가 없어 주소는 단지 카드에서 받는다
-AROUND_FIELDS_BY_PLACE_TYPE: dict[ZigbangComplexPlaceType, str] = {'역': '이름·주소·세대수·거리', '학교': '이름·세대수·거리'}
+# 주변 단지 정보(역 `subways`·학교 상세 `schools` 의 배정단지)에만 있는 값. 이름·주소·세대수는 단지 카드에도 있어 주변 단지 정보가 없는 단지는 카드에서 받는다
+AROUND_FIELDS_BY_PLACE_TYPE: dict[ZigbangComplexPlaceType, str] = {'역': '거리', '학교': '거리'}
 # 단지 카드(`danjis/details`)에서 오는 값. 동·구는 주변 단지 정보가 없어 이름·주소·세대수도 카드에서 받는다
 CARD_FIELDS_BY_PLACE_TYPE: dict[ZigbangComplexPlaceType, str] = {
     '역': 'highlight',

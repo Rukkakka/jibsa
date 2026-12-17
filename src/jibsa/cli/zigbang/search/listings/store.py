@@ -26,11 +26,16 @@ from jibsa.core.geo import DEFAULT_RADIUS_KM
 from jibsa.core.korean import is_dong_code
 from jibsa.core.notes import note
 from jibsa.providers.zigbang.api.client import ZigbangClient
+from jibsa.providers.zigbang.service.common.constants import UNEXPECTED_FORMAT_TEXT
 from jibsa.providers.zigbang.service.common.models import ZigbangRegion
 from jibsa.providers.zigbang.service.region import (
+    boundary_missing_note,
+    lacks_dong_code,
     merged_dong_region,
     region_from_search_item,
     resolve_region_scope,
+    search_item_has_dong_code,
+    search_item_name,
     wide_area_note,
 )
 from jibsa.providers.zigbang.service.store.constants import (
@@ -56,7 +61,7 @@ def _store_scope(
     """상가 검색 중심과 범위를 정한다. 동 이름에 --radius·좌표가 없으면 반경 대신 그 동(직방 서버의 법정동 코드 조회)을 찾는다.
 
     '○가' 로만 나뉜 동(성수동 → 성수동1가·2가)은 그 동들을 함께 넘긴다 (서버가 코드 여럿을 한 번에 받는다). 리·구·시·역·학교
-    이름은 중심 반경으로 찾는다.
+    이름은 중심 반경으로 찾는다. 형제 동 중 직방이 법정동 코드를 주지 않은 동(고른 동 포함)은 빼고 받은 동만 찾고 `[범위]` 로 알린다.
 
     Returns:
         (검색 중심, 안내, 찾을 동들 또는 None, 반경 km).
@@ -68,17 +73,32 @@ def _store_scope(
     region, split_note, split_items = resolve_region_scope(client, query or '')
     notes = []
     dongs: list[ZigbangRegion] | None = None
-    if radius is None and is_dong_code(region.legal_division_code):
-        # '○가' 동의 좌표는 동 안을 찾을 때만 쓴다 (반경 검색은 쓰지 않아 좌표가 없어도 막히지 않게 여기서 바꾼다)
-        split = [region_from_search_item(item) for item in split_items]
-        dongs = split or [region]
-        if split:
-            region = merged_dong_region(region, split)
+    # '○가' 동의 좌표는 법정동 코드를 받은 동 안을 찾을 때만 쓴다. 코드가 없는 동은 이름만 안내에 써서, 반경 검색이나
+    # 받은 동만 찾을 때 쓰지 않는 좌표가 없다고 막히지 않게 코드를 받은 동만 바꾼다
+    split = split_items if radius is None else []
+    received = [region_from_search_item(item) for item in split if search_item_has_dong_code(item)]
+    # 고른 동에 법정동 코드가 없어도 코드를 받은 형제 '○가' 동이 있으면 그 동들 안을 찾는다 (room 의 `scope` 도 형제 동 전체를 본다)
+    if radius is None and (received or is_dong_code(region.legal_division_code)):
+        missing = [search_item_name(item) for item in split if not search_item_has_dong_code(item)]
+        dongs = received or [region]
+        if received:
+            region = merged_dong_region(region, received)
             split_note = None
         notes.append(note('범위', f'{region.name} 안을 찾았습니다 (반경으로 찾으려면 --radius)'))
+        if missing:
+            notes.append(note(
+                '범위',
+                f"직방이 {'·'.join(missing)} 법정동 코드를 주지 않아 "
+                f"{'·'.join(dong.name for dong in received)} 안만 찾았습니다. {UNEXPECTED_FORMAT_TEXT}",
+            ))
+    elif radius is None and lacks_dong_code(region):
+        # 동 이름인데 직방이 법정동 코드를 주지 않아 동 안을 찾을 수 없다. 말없이 반경으로 바꾸지 않고 알린다
+        # '○가' 동이면 형제 동도 모두 코드를 받지 못한 것이다 (하나라도 받았으면 위 갈래)
+        notes.append(boundary_missing_note(region, radius_km, missing='법정동 코드를', dongs=split))
     elif wide_note := wide_area_note(query or '', region, radius_km):
         notes.append(wide_note)
-    if split_note:
+    # --radius 로 찾으면 반경 안의 '○가' 동 매물이 이미 결과에 들어 있어 '빠졌다' 는 안내는 맞지 않다
+    if split_note and radius is None:
         notes.append(split_note)
     return region, notes, dongs, radius_km
 

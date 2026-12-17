@@ -1,4 +1,4 @@
-"""직방 글자 다듬기: 빈 글자 → 모름, 학교 이름표, 응답에 온 키 확인, 글자 → 정수."""
+"""직방 글자 다듬기: 빈 글자 → 모름, 학교 이름표, 인근 역 문구, 응답에 온 키 확인, 글자 → 정수."""
 
 from pydantic import BaseModel
 
@@ -16,6 +16,18 @@ def school_label(name: str | None, *details: str | None) -> str | None:
         return None
     shown = [detail for detail in details if detail]
     return f"{name} ({', '.join(shown)})" if shown else name
+
+
+def station_label(name: str | None, description: str | None) -> str | None:
+    """인근 역 문구. 이름이 없거나 빈 글자면 None (뺀다), 설명은 값이 있을 때만 괄호로 붙인다.
+
+    원룸·빌라·오피스텔·상가·단기임대 상세의 `nearby_stations` 가 함께 쓴다.
+    """
+    station = text_or_none(name)
+    if station is None:
+        return None
+    line = text_or_none(description)
+    return f'{station} ({line})' if line else station
 
 
 def sent_or_none(model: BaseModel, field: str, values: list[str]) -> list[str] | None:

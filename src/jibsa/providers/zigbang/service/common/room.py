@@ -5,7 +5,10 @@ from collections.abc import (
     Iterable,
 )
 
-from jibsa.core.address import join_address
+from jibsa.core.address import (
+    join_address,
+    normalize_address,
+)
 from jibsa.core.dates import read_date
 from jibsa.core.notes import (
     note,
@@ -15,7 +18,6 @@ from jibsa.core.numbers import (
     m2_to_pyeong,
     won_to_manwon,
 )
-from jibsa.core.schema import ResponseModel
 from jibsa.providers.zigbang.api.client import ZIGBANG_WEB_URL, ZigbangClient
 from jibsa.providers.zigbang.api.models.request.common import (
     ZigbangItemsListV1RequestPayloadModel,
@@ -40,6 +42,7 @@ from jibsa.providers.zigbang.service.common.models import (
     ZigbangListing,
     ZigbangRoomConditions,
 )
+from jibsa.providers.zigbang.service.common.text import text_or_none
 
 from typing import (
     NamedTuple,
@@ -55,6 +58,8 @@ class SectionedPins(Protocol):
 
     @property
     def sections(self) -> list[ZigbangItemSectionModel]: ...
+
+    def null_items(self, *names: str) -> int: ...
 
 
 class TradeableSummaries(NamedTuple):
@@ -112,13 +117,16 @@ def summary_to_listing(
     if area_m2 is None and summary.service_type != '오피스텔':
         area_m2 = summary.size_m2
 
+    # 표에 없는 방 구조 코드는 버리지 않고 원본 그대로 낸다. 코드가 없거나 빈 글자면 모름
+    room_code = text_or_none(summary.room_type)
+
     return ZigbangListing(
         source='zigbang',
         id=str(summary.item_id),
         url=item_url(summary.service_type, summary.item_id),
         trade_type=trade_type_of(summary),
         property_type=summary.service_type,
-        room_type=ROOM_TYPE_BY_CODE.get(summary.room_type or ''),
+        room_type=ROOM_TYPE_BY_CODE.get(room_code, room_code) if room_code else None,
         title=summary.title,
         price_manwon=summary.deposit if is_sale else None,
         deposit_manwon=None if is_sale else summary.deposit,
@@ -130,10 +138,10 @@ def summary_to_listing(
         area_pyeong=m2_to_pyeong(area_m2),
         floor=summary.floor,
         building_floor=summary.building_floor,
-        address=join_address(
+        address=normalize_address(join_address(
             summary.address1,
             summary.address_origin.address2 if summary.address_origin else None,
-        ),
+        )),
         lat=summary.location.lat if summary.location else None,
         lng=summary.location.lng if summary.location else None,
         distance_km=None if distance_km is None else round(distance_km, 2),
@@ -181,18 +189,18 @@ def section_ordered_ids(
         pins = {pin.id: pin for pin in response.items}
         sectioned: set[int] = set()
         for section in response.sections:
-            sectioned.update(section.ids)
-            by_section.setdefault(section.type, []).extend(
-                item_id for item_id in section.ids if keep(pins.get(item_id))
-            )
+            # 직방이 빈 칸(null)으로 준 매물 ID 는 건너뛴다 (`pin_null_notes` 가 센다)
+            ids = [item_id for item_id in section.ids if item_id is not None]
+            sectioned.update(ids)
+            by_section.setdefault(section.type, []).extend(item_id for item_id in ids if keep(pins.get(item_id)))
         unsectioned += [pin.id for pin in response.items if pin.id not in sectioned and keep(pin)]
     order = [kind for kind in SECTION_ORDER if kind in by_section]
     order += [kind for kind in by_section if kind not in SECTION_ORDER]
     return list(dict.fromkeys([*(item_id for kind in order for item_id in by_section[kind]), *unsectioned]))
 
 
-def pin_null_notes(what: str, responses: Iterable[ResponseModel], *, total_unknown: bool) -> list[str]:
-    """핀(`items`)·섹션(`sections`) 목록에서 빈 항목(null)을 빼고 읽었으면 그 안내, 없으면 빈 목록. `section_ordered_ids` 로 세운 목록을 쓰는 곳이 부른다.
+def pin_null_notes(what: str, responses: Iterable[SectionedPins], *, total_unknown: bool) -> list[str]:
+    """핀(`items`)·섹션(`sections`) 목록과 섹션의 매물 ID 목록(`ids`)에서 빈 항목(null)을 빼고 읽었으면 그 안내, 없으면 빈 목록. `section_ordered_ids` 로 세운 목록을 쓰는 곳이 부른다.
 
     빈 항목은 어느 섹션·어느 매물인지 알 수 없어 그 매물이 목록에서 빠졌을 수 있다. 정확히 센 `total`(오피스텔 건물)은 셀 수 없어
     null 로 두므로 안내에도 그렇게 밝힌다 (이 목록으로 `total` 을 세는 곳은 안내가 있으면 `None` 으로 둔다).
@@ -204,7 +212,11 @@ def pin_null_notes(what: str, responses: Iterable[ResponseModel], *, total_unkno
         responses: 핀과 섹션을 준 응답들 (지도 칸 여럿이면 칸마다).
         total_unknown: 이 안내가 있으면 `total` 을 null 로 두는 곳이면 True (오피스텔 건물), 숫자로 두는 곳이면 False (원룸).
     """
-    dropped = sum(response.null_items('items', 'sections') for response in responses)
+    dropped = sum(
+        response.null_items('items', 'sections')
+        + sum(1 for section in response.sections for item_id in section.ids if item_id is None)
+        for response in responses
+    )
     return [null_items_note(what, dropped, ('total',) if total_unknown else ())] if dropped else []
 
 

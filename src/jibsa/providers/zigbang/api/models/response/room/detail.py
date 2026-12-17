@@ -117,17 +117,17 @@ class ZigbangItemDetailModel(ZigbangBaseResponseModel):
     """매물 상세 본문."""
 
     item_id: Annotated[
-        int,
-        Field(description='매물 ID', alias='itemId')
-    ]
+        int | None,
+        Field(description='매물 ID. jibsa 는 읽지 않아 키가 없거나 null 이어도 받는다', alias='itemId')
+    ] = None
     sales_type: Annotated[
-        str,
-        Field(description='거래 유형 (전세, 월세, 매매)', alias='salesType')
-    ]
+        str | None,
+        Field(description='거래 유형 (전세, 월세, 매매). jibsa 는 읽지 않아 키가 없거나 null 이어도 받는다', alias='salesType')
+    ] = None
     service_type: Annotated[
-        str,
-        Field(description='매물 유형 (원룸, 오피스텔, 빌라)', alias='serviceType')
-    ]
+        str | None,
+        Field(description='매물 유형 (원룸, 오피스텔, 빌라). jibsa 는 읽지 않아 키가 없거나 null 이어도 받는다', alias='serviceType')
+    ] = None
     title: Annotated[
         str | None,
         Field(description='매물 제목')
@@ -267,8 +267,8 @@ class ZigbangBlSchoolModel(ZigbangBaseResponseModel):
         Field(description='학교 이름')
     ] = None
     distance: Annotated[
-        int | None,
-        Field(description='건물에서 거리 (m)')
+        int | float | None,
+        Field(description='건물에서 거리 (m). 소수로 와도 받는다')
     ] = None
 
 
@@ -290,7 +290,7 @@ class ZigbangBlSchoolLevelModel(ZigbangBaseResponseModel):
     ] = None
     schools: Annotated[
         list[ZigbangBlSchoolModel] | None,
-        Field(description='통학구역·학교군 안의 학교. 키가 없거나 null 이면 None (학교 없음으로 본다)')
+        Field(description='통학구역·학교군 안의 학교. 키가 없거나 null 이면 None (모름. 학교 없음은 빈 목록이다)')
     ] = None
 
 

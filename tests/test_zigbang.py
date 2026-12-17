@@ -1280,7 +1280,7 @@ def test_divided_dongs_are_decided_from_search_results_even_without_coordinates(
 
     with make_client(handler) as client:
         items = search_regions(client, '성수동')
-    best, split_items = region_scope_items('성수동', items)
+    best, split_items = region_scope_items('성수동', items, dropped=0)
     assert (best.name, [item.name for item in split_items]) == ('성수동1가', ['성수동1가', '성수동2가'])
     error = divided_region_error('성수동', split_items)
     assert error.details['candidates'] == ['서울특별시 성동구 성수동1가', '서울특별시 성동구 성수동2가']
@@ -1295,7 +1295,7 @@ def test_duplicate_result_of_the_same_place_picks_the_one_with_coordinates() -> 
 
     with make_client(handler) as client:
         items = search_regions(client, '가상동')
-    chosen = settled_item('가상동', items, items[0])
+    chosen = settled_item('가상동', items, items[0], dropped=0)
     assert (chosen.id, chosen.lat) == (2, items[1].lat) and chosen.lat is not None
 
 
@@ -1333,8 +1333,9 @@ def test_station_complexes_keep_view_count_order_and_add_distance_and_card() -> 
         'serviceType[0]': 'apt', 'serviceType[1]': 'offer', 'serviceType[2]': 'preOffer',
     }
     assert (result.place, result.place_type, result.place_address) == ('가상역', '역', '서울특별시 가상구 가상동')
+    # 주변 단지 정보의 세대수를 읽지 못하면('세대수 모름') 단지 카드의 세대수다
     assert [(c.complex_id, c.name, c.household_count, c.distance_km, c.highlight) for c in result.items] == [
-        ('apt-1003', '[가상] 먼단지', None, 0.3, '가상동 2위 · 가상구 2위'),
+        ('apt-1003', '[가상] 먼단지', 500, 0.3, '가상동 2위 · 가상구 2위'),
         ('apt-1001', '[가상] 가까운단지', 1000, 0.1, '가상동 1위 · 가상구 1위'),
         ('apt-1009', None, None, None, None),
     ]
@@ -1519,9 +1520,11 @@ def test_null_values_in_room_detail_responses_are_unknown_not_errors() -> None:
     # exists 가 null 이면 시설이 없는 것으로 보고 그 시설만 뺀다
     detail = detail_to_listing(_room_detail(neighborhoods={'nearbyPois': [{'exists': None, 'poiType': '카페'}]}))
     assert detail.nearby_facilities == []
-    # rts 가 null 이면 키가 없을 때처럼 모름이고, 학교 목록이 null 이면 그 학교급은 학교가 없다
+    # rts 가 null 이면 키가 없을 때처럼 모름이다. 학교 목록은 세 학교급을 모두 받아야 내고, 하나라도 없으면 모름이다
     assert building_real_trades(ZigbangBlsRtsV2ResponseModel.model_validate({'rts': None})) is None
-    assert building_schools(ZigbangBlsSchoolZonesV1ResponseModel.model_validate({'elementary': {'schools': None}})) == []
+    assert building_schools(ZigbangBlsSchoolZonesV1ResponseModel.model_validate({'elementary': {'schools': None}})) is None
+    level = {'schools': []}
+    assert building_schools(ZigbangBlsSchoolZonesV1ResponseModel.model_validate({'elementary': level, 'middle': level, 'high': level})) == []
 
 
 def test_building_trades_drop_price_keys_by_trade_type() -> None:
@@ -1587,7 +1590,8 @@ def test_stay_host_others_without_items_is_unknown() -> None:
         return {key: listing.get(key) for key in ('host_other_listings', 'host_other_listing_count')}
 
     assert run({}) == {'host_other_listings': None, 'host_other_listing_count': None}
-    assert run({'items': None, 'totalCount': 3}) == {'host_other_listings': None, 'host_other_listing_count': 3}
+    # 목록을 못 받았으면 totalCount 가 와도 목록과 맞춰 볼 수 없어 수도 모름이다
+    assert run({'items': None, 'totalCount': 3}) == {'host_other_listings': None, 'host_other_listing_count': None}
     assert run({'items': []}) == {'host_other_listings': [], 'host_other_listing_count': 0}
 
 

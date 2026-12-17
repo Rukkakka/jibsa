@@ -30,15 +30,18 @@ from jibsa.providers.zigbang.api.client import ZigbangClient
 from jibsa.providers.zigbang.api.models.request.stay.search import (
     ZigbangGuestItemsFiltersRequestParameterModel,
 )
-from jibsa.providers.zigbang.api.models.response.common import ZigbangSearchItemModel
 from jibsa.providers.zigbang.service.region import (
     MAX_RADIUS_KM,
+    FoundItems,
+    boundary_expected,
+    boundary_missing_note,
     city_gu_search_items,
     divided_region_error,
     dong_boundary,
+    lacks_dong_code,
     region_scope_items,
     resolve_region_scope,
-    search_regions,
+    search_items,
     wide_area_note,
     wide_boundary_note,
 )
@@ -150,27 +153,29 @@ def stay_command(
     with handle_errors(SOURCE), ZigbangClient() as client:
         radius_km = radius or DEFAULT_RADIUS_KM
         split_note: str | None = None
-        items: list[ZigbangSearchItemModel] | None = None
+        found: FoundItems | None = None
         # 이름으로 찾고 --radius 를 주지 않았으면 직방 단기임대 검색(역·학교·동·구)의 결과를 그대로 받는다
         by_name = lat is None and radius is None
         whole_address = False
         if lat is not None and lng is not None:
             region, notes = resolve_search_center(client, query, lat, lng, radius_km)
         else:
-            items = search_regions(client, query or '')
+            found = search_items(client, query or '')
+            items, dropped = found
             if by_name:
                 # 어느 동·구인지 묻는 것은 좌표를 쓰지 않는다. 지역으로 바꾸기 전의 검색 결과로 먼저 판단해, 좌표 없는 동이 섞여도
                 # 묻는 에러가 좌표 에러(UPSTREAM_ERROR)로 바뀌지 않게 한다
-                best, split_items = region_scope_items(query or '', items)
+                best, split_items = region_scope_items(query or '', items, dropped=dropped)
                 whole_address = best.type == 'address' and bool(best.source and best.source.local1)
                 if whole_address and (divided := split_items or city_gu_search_items(query or '', items)):
                     # '○가' 로 나뉜 동(성수동 → 성수동1가·2가)과 구가 있는 시(성남시)는 직방 검색창이 동·구를 따로 준다. 지역 검색
                     # 여럿을 합친 순서·수는 웹에 없어 합치지 않고 어느 곳인지 묻는다 (2026-11-15 실측: 성수동2가 검색에 성수동1가
                     # 매물도 온다)
                     raise divided_region_error(query or '', divided)
-            region, split_note, _ = resolve_region_scope(client, query or '', items=items)
+            region, split_note, _ = resolve_region_scope(client, query or '', found=found)
             notes = []
-        if split_note:
+        # --radius 로 찾으면 반경 안의 '○가' 동 매물이 이미 결과에 들어 있어 '빠졌다' 는 안내는 맞지 않다
+        if split_note and radius is None:
             notes.append(split_note)
         if whole_address and is_ri_code(region.legal_division_code) and region.local3:
             # 직방 지역 결과에는 리가 없고 local3 이 그 위 읍·면이라 검색 API 가 읍·면 전체를 준다 (2026-10-11 실측: 양근리 →
@@ -181,6 +186,9 @@ def stay_command(
                 '리 주변만 보려면 --radius 를 주세요',
             ))
         boundary = dong_boundary(client, region) if by_name and not whole_address else None
+        if by_name and not whole_address and boundary is None and boundary_expected(region):
+            # 동인데 직방이 경계나 법정동 코드를 주지 않았다 (코드가 없으면 경계를 묻지도 못한다). 말없이 반경으로 바꾸지 않고 알린다
+            notes.append(boundary_missing_note(region, radius_km, missing='법정동 코드를' if lacks_dong_code(region) else '경계를'))
         if boundary is not None and (wide_note := wide_boundary_note(region, boundary, STAY_GEOHASH_PRECISION, radius_km)):
             notes.append(wide_note)
             boundary = None
@@ -222,7 +230,7 @@ def stay_command(
             # 단기임대 지역 검색이 동을 찾지 못하면(2026-10 의 세종의 동, _search_stay_by_search_api) room·store 처럼 동 경계(넓거나
             # 없으면 반경) 안 지도 칸으로 다시 찾는다
             missing = exc.query
-            region, notes, boundary, radius_km = scope(client, query, lat, lng, radius, STAY_GEOHASH_PRECISION, items=items)
+            region, notes, boundary, radius_km = scope(client, query, lat, lng, radius, STAY_GEOHASH_PRECISION, found=found)
             # 대체 경로로 찾았으니 [실패] 다 (docs/common.md 의 태그 정의). 지금은 매물이 없는 곳까지
             # 지역 검색이 찾아 이 경로를 타면 직방이 바뀐 것이라 업데이트 문구를 붙인다. 매일 API 감시는 업데이트 문구 없는 [실패]
             # 를 잠깐 실패한 덤 조회로 보아, 대체 경로도 0건이면 고장 대신 확인 못 함으로 넘겼다 (2026-11-10 리뷰·실측: 세종

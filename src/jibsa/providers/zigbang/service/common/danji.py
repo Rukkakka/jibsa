@@ -1,5 +1,7 @@
 """직방 단지 조회: 단지 정보를 받고, 없으면 NOT_FOUND 에러로 바꾼다."""
 
+from collections.abc import Sequence
+
 from httpx import HTTPStatusError
 
 from jibsa.core.errors import JibsaError
@@ -18,6 +20,19 @@ def complex_not_found(complex_id: str) -> JibsaError:
         message=f"직방에서 단지를 찾을 수 없습니다: '{complex_id}'",
         hint='jibsa zigbang search locations <단지 이름> 으로 단지를 다시 찾아 결과의 complexes.items[].complex_id 를 그대로 주세요',
         details={'complex_id': complex_id},
+    )
+
+
+def pyeong_info_missing_error(complex_id: str, pyeong_ids: Sequence[int]) -> JibsaError:
+    """평형 정보가 비어 있는 단지에 --pyeong-id 를 줬을 때의 에러 (`search listings --complex`·`real-price`).
+
+    평형 목록이 비어 있으면 준 평형 ID 가 이 단지의 것인지 알 수 없어 막는다. 숫자 뒤 조사는 받침을 고를 수 없어
+    준 평형 ID 를 괄호로 뒤에 붙인다 (`jibsa.core.korean.particle`).
+    """
+    return JibsaError(
+        code='INVALID_ARGUMENT',
+        message=f"{complex_id} 단지에는 직방 평형 정보가 없어 --pyeong-id 로 평형을 고를 수 없습니다 (준 평형 ID: {', '.join(map(str, pyeong_ids))})",
+        hint=f'--pyeong-id 없이 부르세요 (jibsa zigbang complex {complex_id} 의 pyeongs 로 평형을 확인)',
     )
 
 

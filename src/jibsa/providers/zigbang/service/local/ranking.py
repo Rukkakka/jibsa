@@ -4,6 +4,7 @@ from datetime import datetime
 
 from jibsa.core.dates import (
     KST,
+    add_unread_date,
     read_date,
 )
 from jibsa.core.errors import JibsaError
@@ -124,7 +125,8 @@ def _collect_pages(
     """랭킹을 1쪽부터 `RANKING_PAGE_SIZE` 건씩 받는다 (웹 랭킹 화면과 같은 쪽 크기·변수).
 
     받은 자리 수(빈 항목 포함)가 `limit` 이상이거나 웹이 볼 수 있는 수(`count` 와 100위 가운데 작은 쪽) 이상이거나 한 쪽이 쪽 크기보다 적으면
-    멈춘다 (웹 `onEndReached` 의 `count === list.length`·`list.length >= 100`). 2쪽 이후 요청이 실패하거나 직방이 목록(list)을 주지 않으면 받은 쪽까지 주고 실패를 함께 준다.
+    멈춘다 (웹 `onEndReached` 의 `count === list.length`·`list.length >= 100`). 받은 자리 수가 `count` 보다 많아지면 그 수를
+    믿을 수 없어 순위 수를 모를 때처럼 100위까지 본다 (웹도 `count === list.length` 가 맞지 않아 멈추지 않는다). 2쪽 이후 요청이 실패하거나 직방이 목록(list)을 주지 않으면 받은 쪽까지 주고 실패를 함께 준다.
 
     Raises:
         JibsaError: 1쪽에서 직방이 목록(`list`)을 주지 않았을 때 (UPSTREAM_ERROR). 1쪽 요청의 실패는 그대로 올린다.
@@ -166,6 +168,8 @@ def _collect_pages(
         page_received = len(response.rankings) + page_dropped
         dropped += page_dropped
         received += page_received
+        if first.count is not None and received > first.count:
+            cap = RANKING_MAX_RANKS
         if page_received < RANKING_PAGE_SIZE:
             return _RankingPages(first, rows, received, dropped, True, None)
         if received >= limit or received >= cap:
@@ -197,12 +201,31 @@ def get_region_ranking(
     pages = _collect_pages(client, area.code, VIEW_PERIOD_BY_LABEL[period], sort_type, TRAN_TYPE_BY_TRADE[trade], limit)
     notes = list(area.notes)
     total = pages.first.count
+    # 순위 수가 받은 자리 수(빈 항목 포함)보다 작으면 어긋난 값이라 모름이다 (`search complexes` 의 단지 수와 같다)
+    if total is not None and pages.received > total:
+        notes.append(note(
+            '참고',
+            f'직방이 단지 랭킹 순위 수를 {total}곳이라면서 목록은 {pages.received}곳을 줘 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}',
+        ))
+        total = None
     rankings = [_rank_of(item, sort_type, trade, area.level) for item in pages.rows[:limit]]
     cut = len(pages.rows) > limit
-    # 웹이 볼 수 있는 수. 서버가 순위 수를 주지 않으면 100위다
-    cap = RANKING_MAX_RANKS if total is None else min(total, RANKING_MAX_RANKS)
-    # 서버가 더 줄 쪽이 없으면(쪽이 모자람) 순위 수가 더 커도 더 받을 수 없다
-    has_more = cut or (not pages.exhausted and pages.received < cap)
+    # 웹이 볼 수 있는 수. 서버가 순위 수를 주지 않으면 알 수 없다 (쪽 넘기기는 100위에서 멈춘다)
+    cap = None if total is None else min(total, RANKING_MAX_RANKS)
+    # 순위 수를 알면 받은 수와 견준다. 모르면 잘랐을 때만 더 있다고 알고, 서버가 쪽을 짧게 줘 끝났으면 없고,
+    # 100위까지 다 받았으면 웹도 더 보여 주지 않아 없고, 그 밖에는 모른다
+    has_more: bool | None
+    if cap is not None:
+        # 서버가 더 줄 쪽이 없으면(쪽이 모자람) 순위 수가 더 커도 더 받을 수 없다
+        has_more = cut or (not pages.exhausted and pages.received < cap)
+    elif cut:
+        has_more = True
+    elif pages.exhausted or pages.received >= RANKING_MAX_RANKS:
+        has_more = False
+    else:
+        has_more = None
+    if pages.first.count is None:
+        notes.append(note('참고', f'직방이 단지 랭킹 전체 수를 주지 않아 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
     if pages.dropped:
         notes.append(null_items_note('직방 단지 랭킹', pages.dropped))
     if pages.failure is not None:
@@ -217,24 +240,25 @@ def get_region_ranking(
             notes.append(lookup_failure_note(exc, '직방', f'단지 랭킹 {failed_page}쪽', f'앞 {len(rankings)}곳까지만 냅니다'))
     if total is not None and total > RANKING_MAX_RANKS:
         notes.append(note('참고', f"직방 웹처럼 {RANKING_MAX_RANKS}위까지만 봅니다 (웹 '단지 랭킹은 100위까지만 제공됩니다')"))
-    if not cut and total is not None and pages.exhausted and pages.received < cap:
+    if not cut and total is not None and cap is not None and pages.exhausted and pages.received < cap:
         notes.append(note('참고', f'직방이 순위 수를 {total}곳이라 주었지만 목록은 {pages.received}곳에서 끝나 더 받을 수 없습니다'))
     if total == 0 and not rankings:
         notes.append(note('참고', "직방이 이 조건의 단지 랭킹을 주지 않았습니다 (직방 웹은 '선택한 기간 동안 등록된 실거래가 없습니다' 로 알립니다)"))
     if has_more:
         head = (
-            f'랭킹 단지 {cap}곳 중 앞 {len(rankings)}곳입니다' if total is not None
-            else f'앞 {len(rankings)}곳입니다. 직방이 전체 순위 수를 주지 않아 더 있을 수 있습니다'
+            f'랭킹 단지 {cap}곳 중 앞 {len(rankings)}곳입니다' if cap is not None
+            else f'앞 {len(rankings)}곳입니다 (직방이 전체 순위 수를 주지 않아 몇 곳이 더 있는지는 모릅니다)'
         )
         # 쪽을 받지 못한 때는 --limit 을 늘려도 같은 곳에서 멈출 수 있어 더 보는 법 대신 실패 안내를 따른다
         notes.append(note('일부', head if pages.failure is not None else f'{head}. {more_hint(limit, RANKING_MAX_RANKS, None)}'))
-    # 서버의 UTC 일시('2026-11-22T00:00:00.367Z')를 한국 시간 'YYYY-MM-DD HH:MM' 으로. 읽지 못하면 None
+    # 서버의 UTC 일시('2026-11-22T00:00:00.367Z')를 한국 시간 'YYYY-MM-DD HH:MM' 으로. 읽지 못하면 None 과 [참고]
     updated_at: str | None = None
-    if pages.first.updated_date is not None:
+    if text_or_none(pages.first.updated_date) is not None:
+        raw_updated = pages.first.updated_date or ''
         try:
-            moment = datetime.fromisoformat(pages.first.updated_date.strip().replace('Z', '+00:00'))
+            moment = datetime.fromisoformat(raw_updated.strip().replace('Z', '+00:00'))
         except ValueError:
-            pass
+            add_unread_date('랭킹 갱신 일시', raw_updated.strip())
         else:
             if moment.tzinfo is None:
                 # 시간대가 없으면 한국 시간으로 본다 (`normalize_date` 와 같다)

@@ -129,7 +129,7 @@ class ZigbangRegionTradesResult(ZigbangLocalModel, Page[ZigbangRegionTrade]):
     """동·구의 최근 실거래 (직방 웹 지역 화면 '실거래', 등록일 기준). 기간이 오늘이 아니면 `updated_today` 키가 없다.
 
     `total` 은 기간 안 등록된 실거래 전체 건수다 (limit 적용 전). 직방이 주지 않으면 null 이다.
-    `has_more` 는 --limit 을 늘리면 더 받을 수 있는 실거래가 남았는지다 (직방이 --limit 보다 적게 줘 더 받을 수 없으면 false. 이어 받기는 없다).
+    `has_more` 는 --limit 을 늘리면 더 받을 수 있는 실거래가 남았는지다 (직방이 --limit 보다 적게 줘 더 받을 수 없으면 false. 직방이 전체 건수를 주지 않아 `total` 이 null 이고 받은 수가 --limit 에 닿았으면 모르므로 null. 이어 받기는 없다).
 
     `notes`: 일부만 받았다는 안내·실거래가 없다는 안내·아직 반영 전이라는 안내·빈 항목을 빼고 읽었다는 안내. CLI 가 결과 위에 붙인다
     """

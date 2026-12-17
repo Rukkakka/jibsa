@@ -13,9 +13,11 @@ from jibsa.core.korean import (
     quoted,
 )
 from jibsa.core.notes import (
+    UPDATE_MAYBE_NEEDED,
     lookup_failure_note,
     more_hint,
     note,
+    null_items_note,
 )
 from jibsa.core.numbers import won_to_manwon
 from jibsa.providers.zigbang.api.client import ZigbangClient
@@ -36,6 +38,7 @@ from jibsa.providers.zigbang.service.common.constants import (
     APT_DANJI_URL,
     MAX_LIST_LIMIT,
     OPTIONAL_LOOKUP_ERRORS,
+    UNEXPECTED_FORMAT_TEXT,
     UPSTREAM_RETRY_HINT,
 )
 from jibsa.providers.zigbang.service.common.ids import (
@@ -71,9 +74,12 @@ from jibsa.providers.zigbang.service.complex.models.search import (
 )
 from jibsa.providers.zigbang.service.region import (
     dong_name,
+    empty_search_error,
     resolve_apt_area,
-    search_regions,
+    search_items,
     settled_item,
+    unknown_candidate_count,
+    unknown_candidates_error,
 )
 
 from typing import NamedTuple
@@ -253,14 +259,21 @@ def resolve_station(client: ZigbangClient, query: str) -> ZigbangSearchItemModel
 
     Raises:
         RegionNotFoundError: 결과가 하나도 없을 때 (`STATION_QUERY_HINT`. 이 명령에는 좌표 옵션이 없다).
-        RegionAmbiguousError: 같은 이름의 역이 여러 곳일 때 (`settled_item`).
+        RegionAmbiguousError: 같은 이름의 역이 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`), 같은 이름의 역이 없는데 모르는 후보가 있을 때.
+        JibsaError: 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`).
     """
-    items = search_regions(client, query)
+    items, dropped = search_items(client, query)
     if not items:
-        raise RegionNotFoundError(query, hint=STATION_QUERY_HINT)
+        raise empty_search_error(query, dropped, STATION_QUERY_HINT)
     name = dong_name(query)
     station = next((item for item in items if item.type == 'subway' and item.name == name), None)
-    return settled_item(query, items, station) if station else None
+    if station is None:
+        # 찾던 역이 빈 항목이었을 수 있어 모르는 후보가 있으면 '역이 아님' 으로 단정하지 않는다
+        unknown = unknown_candidate_count(items, 'subway', dropped)
+        if unknown:
+            raise unknown_candidates_error(query, [query], unknown, matched=False)
+        return None
+    return settled_item(query, items, station, dropped=dropped)
 
 
 def resolve_school(client: ZigbangClient, query: str) -> ZigbangSearchItemModel:
@@ -270,19 +283,27 @@ def resolve_school(client: ZigbangClient, query: str) -> ZigbangSearchItemModel:
     같은 이름 학교가 여러 곳이면 다른 검색처럼 멈춘다 (`settled_item`, 검색어 앞 낱말로 한 곳이 가려지면 그 학교).
     결과의 `id` 는 학교 목록 번호이고 학교 코드와 다르다. 직방이 이 번호를 다시 매기는 일이 있어 배정단지 목록에는 쓰지 않고,
     부르는 쪽이 학교 코드로 학교 정보를 받아 그 `detail.id` 를 쓴다 (웹 학교 화면과 같다). 아파트 서비스 검색에는 대학교가 나오지
-    않아(`search_regions_and_complexes`) 대학교 이름은 찾지 못한다. 좌표 없는 같은 이름 학교도 후보로 센다 (`search_regions` 는
+    않아(`search_regions_and_complexes`) 대학교 이름은 찾지 못한다. 좌표 없는 같은 이름 학교도 후보로 센다 (`search_items` 는
     좌표를 거르지 않는다). 학교 코드만 쓰고 지역(`ZigbangRegion`)으로 바꾸지 않아 좌표 없는 학교도 고를 수 있다.
 
     Raises:
         RegionNotFoundError: 그 이름의 초·중·고등학교가 없을 때.
-        RegionAmbiguousError: 같은 이름의 학교가 여러 곳일 때 (`settled_item`).
+        RegionAmbiguousError: 같은 이름의 학교가 여러 곳일 때, 모르는 후보가 있을 때 (`settled_item`), 같은 이름의 학교가 없는데 모르는 후보가 있을 때.
+        JibsaError: 결과가 모두 빈 항목일 때 (`UPSTREAM_ERROR`).
     """
-    items = search_regions(client, query, service_type='아파트')
+    items, dropped = search_items(client, query, service_type='아파트')
+    hint = "초등학교·중학교·고등학교 이름 전체를 주세요 (예: '해누리중학교'). 대학교는 받지 않습니다"
+    if not items:
+        raise empty_search_error(query, dropped, hint)
     name = dong_name(query)
     school = next((item for item in items if item.type == 'school' and item.name == name), None)
     if school is None:
-        raise RegionNotFoundError(query, hint="초등학교·중학교·고등학교 이름 전체를 주세요 (예: '해누리중학교'). 대학교는 받지 않습니다")
-    return settled_item(query, items, school)
+        # 찾던 학교가 빈 항목이었을 수 있어 모르는 후보가 있으면 '없음' 으로 단정하지 않는다
+        unknown = unknown_candidate_count(items, 'school', dropped)
+        if unknown:
+            raise unknown_candidates_error(query, [query], unknown, matched=False)
+        raise RegionNotFoundError(query, hint=hint)
+    return settled_item(query, items, school, dropped=dropped)
 
 
 def _station_place(client: ZigbangClient, query: str) -> _ComplexPlace:
@@ -294,8 +315,10 @@ def _station_place(client: ZigbangClient, query: str) -> _ComplexPlace:
             message=f"{quoted(query, '은/는')} 직방 지역 검색에서 역으로 찾지 못했습니다",
             hint=STATION_QUERY_HINT,
         )
+    # 역은 이름이 검색어 끝 낱말과 같은 결과만 고르므로 이름이 있다 (`resolve_station`)
+    name = station.name or dong_name(query)
     return _ComplexPlace(
-        place_type='역', name=station.name, list_name=station.name, address=normalize_address(station.description),
+        place_type='역', name=name, list_name=name, address=normalize_address(station.description),
         place_id=station.id, subway_id=station.id, notes=[],
     )
 
@@ -326,22 +349,25 @@ def _school_place(client: ZigbangClient, query: str) -> tuple[_ComplexPlace, Zig
         RegionAmbiguousError: 같은 이름의 학교가 여러 곳일 때.
     """
     school = resolve_school(client, query)
+    # 학교는 이름이 검색어 끝 낱말과 같은 결과만 고르므로 이름이 있다 (`resolve_school`)
+    school_name = school.name or dong_name(query)
     if not school_has_assigned_complexes(school) or school.source is None or not school.source.school_code:
         raise JibsaError(
             code='INVALID_ARGUMENT',
-            message=f"{quoted(school.name, '은/는')} 직방 웹이 배정단지 목록을 보여 주지 않는 학교입니다",
+            message=f"{quoted(school_name, '은/는')} 직방 웹이 배정단지 목록을 보여 주지 않는 학교입니다",
             hint='다른 학교 이름이나 역·동 이름으로 찾으세요 (예: jibsa zigbang search complexes 강남역)',
         )
     response = client.run_request_schools(ZigbangSchoolsRequestParameterModel(school_code=school.source.school_code))
-    if response.detail is None or response.detail.id <= 0:
+    school_id = response.detail.id if response.detail is not None else None
+    if school_id is None or school_id <= 0:
         raise JibsaError(
             code='UPSTREAM_ERROR',
-            message=f"직방이 '{school.name}' 의 학교 정보(학교 ID)를 주지 않아 배정단지를 찾을 수 없습니다",
+            message=f"직방이 '{school_name}' 의 학교 정보(학교 ID)를 주지 않아 배정단지를 찾을 수 없습니다",
             hint=UPSTREAM_RETRY_HINT,
         )
     place = _ComplexPlace(
-        place_type='학교', name=school.name, list_name=school.name, address=normalize_address(school.description),
-        place_id=response.detail.id, subway_id=None, notes=[],
+        place_type='학교', name=school_name, list_name=school_name, address=normalize_address(school.description),
+        place_id=school_id, subway_id=None, notes=[],
     )
     return place, response
 
@@ -372,12 +398,14 @@ def _danji_cards(
     ids: list[int],
     place: _ComplexPlace,
     order: ZigbangDanjiOrder,
-) -> tuple[dict[int, ZigbangDanjiCardModel], Exception | None]:
+) -> tuple[dict[int, ZigbangDanjiCardModel], Exception | None, int]:
     """단지 카드(이름·구동·세대수·탭별 둘째 줄)를 15곳씩 받는다 (웹 더보기 화면과 같은 크기·같은 type·id·order).
 
-    중간에 실패(요청 제한 포함)하면 받은 카드까지 주고 그 예외를 함께 준다.
+    중간에 실패(요청 제한 포함)하면 받은 카드까지 주고 그 예외를 함께 준다. 단지 ID 가 없는 카드는 어느 단지의 것인지 몰라 그 카드만
+    빼고(뒤 묶음은 계속 받는다) 뺀 수를 셋째로 준다.
     """
     cards: dict[int, ZigbangDanjiCardModel] = {}
+    no_id = 0
     try:
         for start in range(0, len(ids), DANJI_CARD_BATCH_SIZE):
             response = client.run_request_danjis_details(ZigbangDanjisDetailsRequestParameterModel(
@@ -386,10 +414,14 @@ def _danji_cards(
                 place_id=place.place_id,
                 order=order,
             ))
-            cards.update({card.id: card for card in response.apts or []})
+            for card in response.apts or []:
+                if card.id is None:
+                    no_id += 1
+                else:
+                    cards[card.id] = card
     except OPTIONAL_LOOKUP_ERRORS as exc:
-        return cards, exc
-    return cards, None
+        return cards, exc, no_id
+    return cards, None, no_id
 
 
 def place_complex_of(
@@ -401,7 +433,8 @@ def place_complex_of(
     """단지 ID 와 주변 단지 정보·단지 카드로 결과 한 줄을 만든다. 받지 못한 값은 모름(null)이다.
 
     이름·주소·세대수·거리는 역이 주변 단지 정보에서, 학교가 주소만 카드에서, 동·구는 주변 단지 정보가 없어 이름·주소·세대수를
-    카드에서 받는다 (동·구 줄에는 거리가 없다). 둘째 줄(highlight)은 늘 카드다.
+    카드에서 받는다 (동·구 줄에는 거리가 없다). 주변 단지 정보가 이름·주소·세대수를 비워 주면 그 칸은 카드 값이다. 둘째 줄(highlight)은 늘 카드다. 역·학교인데 그 단지가 주변 단지 정보에 없으면
+    (조회 실패·ID 없음) 이름·주소·세대수를 카드에서 받는다 (웹 더보기 목록이 같은 카드를 보여 준다). 거리만 모름이다.
     """
     # 단지 카드 첫째 줄('송파구 가락동 · 179세대')을 (주소, 세대수) 로 나눈다. 읽지 못한 쪽은 None
     card_text = ((card.desc1 if card else None) or '').strip()
@@ -411,15 +444,17 @@ def place_complex_of(
     elif household_count(card_text) is not None:
         card_address, card_households = None, household_count(card_text)
     else:
-        card_address, card_households = text_or_none(normalize_address(card_text)), None
-    if place_type in AROUND_PLACE_TYPES:
-        name = around.name if around else None
-        # 학교 주변 단지 정보에는 주소가 없어 학교만 카드의 주소다. 역은 주변 단지 정보에 없으면 모름이다
-        address = (around.address if around else None) if place_type == '역' else card_address
-        households = around.households if around else None
-        distance_m = around.distance_m if around else None
+        # 구분자 뒤가 세대수 꼴이 아니면(예: '송파구 가락동 · 분양예정') 주소는 첫 조각만이고 세대수는 모름이다. 구분자가 없으면 그 줄 전체가 주소다
+        card_address, card_households = text_or_none(normalize_address(card_text.partition(' · ')[0])), None
+    if place_type in AROUND_PLACE_TYPES and around is not None:
+        # 주변 단지 정보가 비워 준 이름·주소·세대수는 카드 값으로 채운다 (카드에도 없으면 모름. 거리는 주변 단지 정보에만 있다)
+        name = text_or_none(around.name) or (text_or_none(card.name) if card else None)
+        # 학교 주변 단지 정보에는 주소가 없어 학교는 늘 카드의 주소다
+        address = (text_or_none(around.address) or card_address) if place_type == '역' else card_address
+        households = around.households if around.households is not None else card_households
+        distance_m = around.distance_m
     else:
-        name, address, households, distance_m = (card.name if card else None), card_address, card_households, None
+        name, address, households, distance_m = (text_or_none(card.name) if card else None), card_address, card_households, None
     return ZigbangPlaceComplex(
         complex_id=apt_complex_id(danji_id),
         name=name,
@@ -449,17 +484,21 @@ def search_place_complexes(
     학교는 웹처럼 학교 상세(`schools`)를 먼저 받아 그 `detail.id` 로 단지 ID 를 부른다 (지역 검색 항목의 `id` 는 쓰지 않는다,
     `_school_place`). 학교 상세는 본 조회라 실패하면 그대로 에러이고, 배정단지 이름·세대수·거리와 `school` 정보는 그 응답에서 꺼낸다.
 
-    목록과 수는 `/apt/danjis/ids`(웹 패널·더보기 화면과 같은 변수: type·id·order·limit) 그대로이고 다시 세우지 않는다. 최근입주·
+    목록과 수는 `/apt/danjis/ids`(웹 패널·더보기 화면과 같은 변수: type·id·order·limit) 그대로이고 다시 세우지 않는다. 직방이 단지 수
+    (`count`)를 주지 않거나 받은 목록보다 작게 주면 `total` 은 모름(null)이고 `[참고]` 로 알린다. 목록에 단지 ID 가 빈 원소가 섞였으면
+    빼고 `[제외]` 로 알리며, 단지 수가 목록 수(빈 원소 포함)보다 크면 `total` 은 그 수이고(꽉 찼으면 `has_more` 는 true), 같으면 모름(null)이되
+    직방이 센 단지를 목록 자리로 모두 받은 것이라 `has_more` 는 false 다. 그 밖에 `total` 을 모르면 `has_more` 는 짐작하지 않는다: 받은 수가 `--limit` 보다 적으면 false, 많으면 true, 꽉 찼으면 null 이다. 최근입주·
     시세급변동은 순서가 아니라 그 조건에 든 단지만 담은 목록이라 `total` 도 그 수다 (`SUBSET_ORDERS`). 역·학교는
     단지 이름·주소·세대수·거리를 웹이 곳을 고를 때 함께 부르는 주변 단지 정보에서 붙이고 (출력 보강, 2026-11-15 실측: 강남역
     112곳이 두 응답에 똑같이 있다), 학교 쪽에 없는 주소와 모든 곳의 둘째 줄(highlight)은 웹 더보기 화면과 같은 단지 카드에서
     붙인다. 학교 상세의 학교 정보는 결과의 `school` 로 낸다 (웹 학교 화면 값). 동·구는 주변 단지 정보가 없어 이름·주소·세대수도 카드에서
-    오고 거리가 없다. 두 응답이 어긋나 주변 단지 정보나 카드에 없는 단지는 빼지 않고 그 값을 모름(null)으로 두고 알린다. 역 주변
+    오고 거리가 없다. 두 응답이 어긋나 주변 단지 정보나 카드에 없는 단지는 빼지 않고 그 값을 모름(null)으로 두고 알린다. 역·학교인데 주변
+    단지 정보에 없는 단지(조회 실패·ID 없음)는 이름·주소·세대수를 카드에서 받아 거리만 모름이다. 역 주변
     단지 정보와 단지 카드는 본 조회(단지 ID) 뒤에 부르는 덤이라, 실패(요청 제한 포함)하면 단지 ID 목록만 `[실패]` 안내와 함께 낸다.
 
     Raises:
         JibsaError: 역 이름으로 역을 찾지 못했거나, 직방 웹이 배정단지를 보여 주지 않는 학교거나, 시·도일 때, 동·구에 최근입주가
-            아닌 `order` 를 줬을 때 (INVALID_ARGUMENT). 직방이 학교 상세에 학교 ID 를 주지 않았거나, 단지 수만 주고 단지 목록(`ids`)을
+            아닌 `order` 를 줬을 때 (INVALID_ARGUMENT). 직방이 학교 상세에 학교 ID 를 주지 않았거나, 단지 목록(`ids`)을
             주지 않았을 때 (UPSTREAM_ERROR).
         RegionNotFoundError: 이름을 찾지 못했을 때.
         RegionAmbiguousError: 같은 이름의 역·학교·동·구가 여러 곳이거나, 구가 있는 시·○가 동일 때.
@@ -481,14 +520,18 @@ def search_place_complexes(
         order=danji_order,
         limit=limit,
     ))
-    if response.ids is None and (response.count or 0) > 0:
-        # 단지 수만 있고 목록이 없으면 '앞 0곳입니다. --limit 을 늘리세요' 처럼 따라 해도 소용없는 안내가 나가므로 결과를 만들지 않는다
+    if response.ids is None:
+        # 단지 목록이 없으면 빈 결과(단지 0곳)와 가를 수 없고 '앞 0곳입니다. --limit 을 늘리세요' 처럼 따라 해도 소용없는 안내가 나가므로 결과를 만들지 않는다
         raise JibsaError(
             code='UPSTREAM_ERROR',
-            message=f'직방이 단지 수({response.count}곳)만 주고 단지 목록을 주지 않았습니다',
+            message=(
+                '직방이 단지 목록을 주지 않았습니다' if response.count is None
+                else f'직방이 단지 수({response.count}곳)만 주고 단지 목록을 주지 않았습니다'
+            ),
             hint=UPSTREAM_RETRY_HINT,
         )
-    all_ids = response.ids or []
+    all_ids = [danji_id for danji_id in response.ids if danji_id is not None]
+    no_id_count = len(response.ids) - len(all_ids)
     ids = all_ids[:limit]
     notes = list(place.notes)
     place_name = place.name
@@ -503,23 +546,30 @@ def search_place_complexes(
             apt.apartment_id: _AroundComplex(
                 name=apt.name, address=None, households=household_count(apt.household), distance_m=distance_m_of(apt.distance),
             )
-            for apt in school_response.apt_list or []
+            for apt in school_response.apt_list or [] if apt.apartment_id is not None
         }
+        no_id_apts = sum(1 for apt in school_response.apt_list or [] if apt.apartment_id is None)
+        if no_id_apts:
+            notes.append(note('제외', f'직방 학교 배정 단지 목록에 단지 ID 가 없는 줄 {no_id_apts}개는 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
         school = school_info_of(school_response.detail)
         around_loaded = True
     elif ids and place.subway_id is not None:
         # 역은 단지가 있을 때만 주변 단지 정보를 받는다 (덤)
         try:
             station = client.run_request_subways(ZigbangSubwaysRequestParameterModel(subway_id=place.subway_id))
-            around_name, around = station.name, {
+            around_name = station.name
+            around = {
                 apt.id: _AroundComplex(
                     name=apt.name,
                     address=normalize_address(apt.old_address),
                     households=household_count(apt.household),
                     distance_m=apt.distance_num,
                 )
-                for apt in station.apt_list or []
+                for apt in station.apt_list or [] if apt.id is not None
             }
+            no_id_apts = sum(1 for apt in station.apt_list or [] if apt.id is None)
+            if no_id_apts:
+                notes.append(note('제외', f'직방 역 주변 단지 정보에 단지 ID 가 없는 단지 {no_id_apts}개는 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
         except OPTIONAL_LOOKUP_ERRORS as exc:
             notes.append(lookup_failure_note(
                 exc, '직방', '역 주변 단지 정보',
@@ -529,14 +579,16 @@ def search_place_complexes(
             around_loaded = True
     if around_loaded:
         place_name = around_name or place.name
-        unknown = sum(1 for danji_id in ids if danji_id not in around)
-        if unknown:
+    cards, card_error, no_id_cards = _danji_cards(client, ids, place, danji_order)
+    if around_loaded:
+        # 주변 단지 정보에 없지만 카드에는 있는 단지. 카드에도 없는 단지는 아래 neither 안내가 알린다
+        from_card = sum(1 for danji_id in ids if danji_id not in around and danji_id in cards)
+        if from_card:
             around_fields = AROUND_FIELDS_BY_PLACE_TYPE[place.place_type]
             notes.append(note(
                 '참고',
-                f'{unknown}곳은 직방 {place.place_type} 주변 단지 정보에 없어 {around_fields}를 모릅니다 (url 의 단지 페이지에서 확인)',
+                f'{from_card}곳은 직방 {place.place_type} 주변 단지 정보에 없어 {around_fields}를 모릅니다 (이름·주소·세대수는 단지 카드에서 받았습니다. url 의 단지 페이지에서 확인)',
             ))
-    cards, card_error = _danji_cards(client, ids, place, danji_order)
     card_fields = CARD_FIELDS_BY_PLACE_TYPE[place.place_type]
     missing = sum(1 for danji_id in ids if danji_id not in cards)
     if card_error is not None:
@@ -545,13 +597,46 @@ def search_place_complexes(
         ))
     elif missing:
         notes.append(note('참고', f'{missing}곳은 직방 단지 카드에 없어 {card_fields} 값을 모릅니다 (url 의 단지 페이지에서 확인)'))
+    if no_id_cards:
+        notes.append(note('제외', f'직방 단지 카드에 단지 ID 가 없는 카드 {no_id_cards}개는 뺐습니다. {UPDATE_MAYBE_NEEDED}'))
+    if place.place_type in AROUND_PLACE_TYPES:
+        # 주변 단지 정보에도 카드에도 없는 단지는 카드가 대신하던 이름·주소·세대수도 모른다
+        # 리뷰 오탐 (2026-12-17): 역에서 주변 단지 정보·카드가 모두 실패해도 [실패] 둘은 거리·highlight 만 알리고
+        # (`AROUND_FIELDS_BY_PLACE_TYPE`·`CARD_FIELDS_BY_PLACE_TYPE`), 이름·주소·세대수를 모른다는 말은 이 [참고] 에만 있어 겹치지 않는다
+        neither = sum(1 for danji_id in ids if danji_id not in around and danji_id not in cards)
+        if neither:
+            notes.append(note('참고', f'{neither}곳은 직방 {place.place_type} 주변 단지 정보와 단지 카드 어느 쪽에서도 받지 못해 {AROUND_FIELDS_BY_PLACE_TYPE[place.place_type]}와 이름·주소·세대수를 모릅니다 (url 의 단지 페이지에서 확인)'))
     complexes = [
         place_complex_of(danji_id, place.place_type, around.get(danji_id), cards.get(danji_id)) for danji_id in ids
     ]
+    received = len(response.ids)
+    # 단지 수는 직방이 준 `count` 이고, 줄 수 없는 값(없음·받은 목록보다 작음·목록 수와 같은데 빈 단지 ID 가 섞임)이면 모름이다 (D1: 짐작하지 않는다)
     total = response.count
+    if total is not None and total < received:
+        notes.append(note('참고', f'직방이 단지 수를 {total}곳이라면서 목록은 {received}곳을 줘 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
+        total = None
+    elif total is None:
+        notes.append(note('참고', f'직방이 단지 수를 주지 않아 total 을 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
+    # 단지 수가 목록 수(빈 원소 포함)와 같으면 직방이 센 단지를 목록 자리로 모두 받아 더 받을 단지가 없다
+    all_received = total == received
+    if no_id_count:
+        # 단지 수가 목록 수(빈 원소 포함)보다 크면 그 수가 전체이고 더 있다 (빈 원소의 단지도 든 수다. 단기임대 이름 검색과 같다).
+        # 같으면 빈 원소 자리의 단지는 받을 수 없어 그 수를 total 로 내면 꽉 찬 목록에서 has_more 가 거짓으로 true 가 되므로 모름이다
+        # (has_more 는 지우기 전 수로 정해 false 다)
+        if all_received:
+            total = None
+        notes.append(null_items_note('직방 주변 단지 ID', no_id_count, ('total',) if total is None else ()))
     # --limit 개를 직방에 그대로 요청하므로, 그보다 적게 왔으면 직방이 줄 것을 다 준 것이라 단지 수가 더 커도 더 받을 수 없다.
-    # 직방이 단지 수를 주지 않으면 더 있는지 모른다. 꽉 찬 쪽이면 더 있을 수 있다고 본다
-    has_more = len(all_ids) > limit or (len(all_ids) >= limit and (total is None or total > len(complexes)))
+    # 단지 수를 모르면 limit 보다 많이 왔을 때만 더 있다고 알고(true), 적게 왔으면 없다(false), 꽉 찼으면 모른다(null)
+    has_more: bool | None
+    if received > limit:
+        has_more = True
+    elif all_received:
+        has_more = False
+    elif total is None:
+        has_more = False if received < limit else None
+    else:
+        has_more = received >= limit and total > len(complexes)
     # 동·구는 직방 웹 목록 이름이다 (리는 읍·면). 역·학교는 주변 단지 정보가 준 이름이 있으면 그 이름이다
     list_name = place_name if place.place_type in AROUND_PLACE_TYPES else place.list_name
     notes.append(_order_note(place.place_type, list_name, order))
@@ -561,13 +646,10 @@ def search_place_complexes(
     scope = SCOPE_NAME_BY_PLACE_TYPE[place.place_type]
     if order in SUBSET_ORDERS:
         scope = f'{order} {scope}'
-    if total is not None and total > len(all_ids) and len(all_ids) < limit:
-        notes.append(note('참고', f'직방이 {scope} 수를 {total}곳이라 주었지만 목록은 {len(all_ids)}곳만 와서 더 받을 수 없습니다'))
+    if total is not None and total > len(all_ids) and received < limit:
+        notes.append(note('참고', f'직방이 {scope} 수를 {total}곳이라 주었지만 목록은 {received}곳만 와서 더 받을 수 없습니다'))
     if has_more:
-        head = (
-            f'{scope} {total}곳 중 앞 {len(complexes)}곳입니다' if total is not None
-            else f'앞 {len(complexes)}곳입니다. 직방이 {scope} 수를 주지 않아 더 있을 수 있습니다'
-        )
+        head = f'{scope} {total}곳 중 앞 {len(complexes)}곳입니다' if total is not None else f'앞 {len(complexes)}곳입니다'
         notes.append(note('일부', f'{head}. {more_hint(limit, MAX_LIST_LIMIT, None)}'))
     return ZigbangPlaceComplexesResult(
         place=place_name,

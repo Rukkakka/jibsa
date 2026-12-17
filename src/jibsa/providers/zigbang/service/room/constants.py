@@ -6,6 +6,8 @@ from typing import (
 
 
 ZigbangPropertyType = Literal['원룸', '오피스텔', '빌라']
+# 고른 종류를 조회하지 않는 까닭: 원룸에 매매만 / 빌라에 원룸형 구조만 / 원룸에 투룸 이상 구조만 (`skipped_types`)
+ZigbangSkipReason = Literal['trade', 'villa_one_room', 'one_room_multi']
 
 # 기존 상세(/v3/items)의 주차 문장과 가능 여부
 LEGACY_PARKING_AVAILABLE: dict[str, bool] = {'주차 가능': True, '주차 불가능': False, '주차 불가': False}

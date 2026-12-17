@@ -2,7 +2,10 @@
 
 from httpx import HTTPStatusError
 
-from jibsa.core.address import join_address
+from jibsa.core.address import (
+    join_address,
+    normalize_address,
+)
 from jibsa.core.dates import read_date
 from jibsa.core.errors import (
     JibsaError,
@@ -59,6 +62,7 @@ from jibsa.providers.zigbang.service.common.constants import (
     MAX_LIST_LIMIT,
     OPTIONAL_LOOKUP_ERRORS,
     TRADE_BY_APT_TRAN_TYPE,
+    UNEXPECTED_FORMAT_TEXT,
 )
 from jibsa.providers.zigbang.service.common.ids import apt_complex_id
 from jibsa.providers.zigbang.service.common.models import ZigbangListingDetail
@@ -133,7 +137,7 @@ def apt_item_to_listing(
         area_pyeong=m2_to_pyeong(apt.size_m2),
         floor=text_or_none(apt.floor),
         building_floor=str(apt.building_floor) if apt.building_floor is not None else None,
-        address=text_or_none(apt.old_address),
+        address=normalize_address(text_or_none(apt.old_address)),
         room_count=apt.room_count,
         bathroom_count=apt.bathroom_count,
         direction=DIRECTION_LABELS.get(direction.upper(), direction) if direction else None,
@@ -184,9 +188,12 @@ def catalog_public_prices(price_info: ZigbangHoPriceInfoModel | None) -> list[Zi
     """호의 공시가격을 응답 순서(최근 해부터) 그대로 낸다. 공시가격(원)은 만원으로 환산한다.
 
     호 정보나 그 안의 `publicPrices` 가 없거나 null 이면 빈 목록이 아니라 모름(None)이다. 공시가격이 없는 호는 빈 목록이다.
+    목록에서 빈 항목(null)을 빼서 비었으면 공시가격이 없는 것인지 알 수 없어 모름(None)이다 (안내는 `get_catalog`).
     금액이 0 원인 해는 항목을 빼지 않고 금액만 모름(None)으로 낸다 (공시가격 0원은 실제 값이 아니다).
     """
     if price_info is None or price_info.public_prices is None:
+        return None
+    if not price_info.public_prices and price_info.null_items('public_prices'):
         return None
     return [
         ZigbangPublicPrice(
@@ -213,7 +220,8 @@ def get_catalog(client: ZigbangClient, catalog_id: str) -> ZigbangCatalogResult:
     404·빈 쪽이 오면 끝으로 본다. `(최대 N건)` 안내는 상한에 닿아 멈췄을 때만이다.
 
     매물을 다 받은 뒤 호 정보(`/apt/item-catalogs/{areaHoId}/ho-info`) 1회를 더 받아 웹 묶음 화면 '시세 정보' 탭의 직방시세·공시가격·
-    분양가를 붙인다. 덤 조회라 실패하면(`OPTIONAL_LOOKUP_ERRORS`) 그 값들만 모름(null)으로 두고 `[실패]` 로 알린다. 요청은 매물
+    분양가를 붙인다. 덤 조회라 실패하면(`OPTIONAL_LOOKUP_ERRORS`) 그 값들만 모름(null)으로 두고 `[실패]` 로 알린다. 응답은 왔는데 가격
+    정보(`priceInfo`)가 없거나 null 이면 `[참고]` 로 알린다. 요청은 매물
     `CATALOG_PAGE_SIZE` 건에 1회씩과 호 정보 1회다.
 
     Raises:
@@ -307,6 +315,13 @@ def get_catalog(client: ZigbangClient, catalog_id: str) -> ZigbangCatalogResult:
         notes.append(lookup_failure_note(
             exc, '직방', '호 정보', '직방시세·공시가격·분양가를 모릅니다 (url 의 직방 묶음 화면에서 확인)',
         ))
+    else:
+        # 응답은 받았는데 가격 정보 객체가 없으면 세 값이 모두 모름이 된다. 그 안의 칸 하나만 빠진 것은 정상일 수 있어 알리지 않는다
+        if price_info is None:
+            notes.append(note('참고', f'직방이 호 가격 정보를 주지 않아 직방시세·공시가격·분양가를 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
+        elif not price_info.public_prices and (dropped_prices := price_info.null_items('public_prices')):
+            # 빈 항목만 빼서 빈 목록이면 공시가격이 없는 것인지 몰라 null 이다 (`catalog_public_prices`)
+            notes.append(null_items_note('직방 호 공시가격', dropped_prices, ('public_prices',)))
     zigbang_price = price_info.zigbang_price if price_info else None
     sale = zigbang_price.trade if zigbang_price else None
     jeonse = zigbang_price.charter if zigbang_price else None

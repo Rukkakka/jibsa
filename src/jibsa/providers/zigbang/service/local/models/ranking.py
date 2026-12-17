@@ -102,7 +102,7 @@ class ZigbangRegionRankingResult(ZigbangLocalModel, Page[ZigbangDanjiRank]):
 
     `total` 은 직방이 준 순위 수(count)다. 직방이 200 에서 잘라 주므로 200 이상이면 대략의 수(`total_approximate`)이고 실제 단지가 더 많을 수 있으며,
     웹은 100위까지만 보여 준다. 직방이 주지 않으면 null 이다.
-    `has_more` 는 웹이 보여 주는 100위 안에 --limit 을 늘리면 더 받을 수 있는 단지가 남았는지다 (직방이 목록을 순위 수보다 일찍 끝내면 false. 이어 받기는 없다).
+    `has_more` 는 웹이 보여 주는 100위 안에 --limit 을 늘리면 더 받을 수 있는 단지가 남았는지다 (직방이 목록을 순위 수보다 일찍 끝내면 false. 직방이 순위 수를 주지 않아 `total` 이 null 이고 받은 수가 --limit 에 닿았으면 모르므로 null. 이어 받기는 없다).
 
     `notes`: 일부만 받았다는 안내·100위까지만 본다는 안내·쪽을 받지 못했다는 안내. CLI 가 결과 위에 붙인다
     """

@@ -18,15 +18,15 @@ class ZigbangStoreLocationModel(ZigbangBaseResponseModel):
     """상가 위치 핀."""
 
     item_id: Annotated[
-        int,
-        Field(description='상가 매물 ID')
+        int | None,
+        Field(description='상가 매물 ID. null 이면 그 핀은 뺀다')
     ]
     lat: Annotated[
-        float,
-        Field(description='위도')
+        float | None,
+        Field(description='위도. null 이면 범위 안인지 알 수 없어 그 핀은 뺀다')
     ]
     lng: Annotated[
-        float,
+        float | None,
         Field(description='경도')
     ]
 
@@ -39,7 +39,7 @@ class ZigbangStoreSectionModel(ZigbangBaseResponseModel):
     """
 
     title: Annotated[
-        str,
+        str | None,
         Field(description="묶음 이름 ('이 지역 상가', '이 지역 비어있는 상가')")
     ]
     item_locations: Annotated[
@@ -73,8 +73,8 @@ class ZigbangStoreSummaryModel(ZigbangBaseResponseModel):
         Field(description='서비스 (상가)')
     ] = None
     sales_type: Annotated[
-        str,
-        Field(description='거래 유형 (임대, 매매)')
+        str | None,
+        Field(description='거래 유형 (임대, 매매). `sales_title` 을 모를 때만 예비 규칙에 쓴다')
     ]
     sales_title: Annotated[
         str | None,
@@ -190,7 +190,7 @@ class ZigbangStoreDetailModel(ZigbangStoreSummaryModel):
         Field(description='중개사가 쓴 상세 설명')
     ] = None
     images: Annotated[
-        list[str],
+        list[str | None] | None,
         Field(description='사진 URL')
     ] = []
     phone: Annotated[

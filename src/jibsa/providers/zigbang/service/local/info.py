@@ -73,6 +73,8 @@ def _description_counts(description: str | None) -> tuple[int | None, int | None
 
 def _sale_price_bounds(prices: list[ZigbangLocalPriceModel] | None) -> tuple[int | float | None, int | float | None]:
     """전체 평형('total')의 (최저, 최고) 매매가. 웹이 쓰는 값이고 0 은 웹이 그리지 않아 null 이다."""
+    # 리뷰 오탐 (2026-12-17): 가격·거래량·추이 점의 null 원소는 목록을 보여 주기만 하고 줄을 이름(area)으로 골라 emit 공통 [제외] 로
+    # 충분하다 (price-trend 는 줄 종류를 위치로 정해 따로 센다)
     total = next((price for price in prices or [] if price.area == 'total'), None)
     if total is None:
         return None, None
@@ -96,16 +98,6 @@ def _estimated_prices(prices: list[ZigbangLocalPriceModel] | None) -> list[Zigba
         )
         for price in kept
     ]
-
-
-def _year_month(value: int | None) -> str | None:
-    """YYYYMM 정수를 'YYYY-MM' 으로. 읽지 못하면 None."""
-    if value is None:
-        return None
-    year, month = divmod(value, 100)
-    if not (1000 <= year <= 9999 and 1 <= month <= 12):
-        return None
-    return f'{year:04d}-{month:02d}'
 
 
 def _lookup_failure(what: str, exc: Exception, unknown: str) -> str:
@@ -191,7 +183,7 @@ def get_region_info(
             ) from None
         raise
     notes = list(area.notes)
-    region = local_region_of(area, local.name)
+    region = local_region_of(area, local.name, local.address)
 
     monthly_volumes: list[ZigbangRegionMonthlyVolume] | None = None
     try:
@@ -255,7 +247,7 @@ def get_region_info(
         else:
             people = [
                 ZigbangPopulationMonth(
-                    month=_year_month(item.yearmonth),
+                    month=read_month(None if item.yearmonth is None else str(item.yearmonth), '인구 기준월'),
                     population=item.age_all,
                     age_0_9=item.age_0_9,
                     age_10_19=item.age_10_19,
@@ -276,7 +268,7 @@ def get_region_info(
         else:
             households = [
                 ZigbangHouseholdMonth(
-                    month=_year_month(item.yearmonth),
+                    month=read_month(None if item.yearmonth is None else str(item.yearmonth), '세대 기준월'),
                     household_count=item.people_all,
                     one=item.people_1,
                     two=item.people_2,

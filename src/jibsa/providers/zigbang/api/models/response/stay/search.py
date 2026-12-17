@@ -19,11 +19,11 @@ class ZigbangStayMarkerModel(ZigbangBaseResponseModel):
         Field(description='단기임대 매물 ID')
     ]
     lat: Annotated[
-        float,
-        Field(description='위도 (요약 by-ids 의 좌표와 같다. 2026-11-15 실측 71건)')
+        float | None,
+        Field(description='위도. null 이면 범위 안인지 알 수 없어 그 핀은 뺀다 (요약 by-ids 의 좌표와 같다. 2026-11-15 실측 71건)')
     ]
     lng: Annotated[
-        float,
+        float | None,
         Field(description='경도')
     ]
     weekly_price: Annotated[
@@ -61,14 +61,14 @@ class ZigbangGuestItemsSearchResponseModel(ZigbangBaseResponseModel):
     """지역·역·학교 조건에 맞는 단기임대 ID 목록. 요청한 정렬(`sort`) 순서이고, 웹 검색 결과 목록이 이 순서 그대로다."""
 
     item_ids: Annotated[
-        list[int],
-        Field(description='조건에 맞는 단기임대 매물 ID', alias='itemIds')
+        list[int | None],
+        Field(description='조건에 맞는 단기임대 매물 ID. null 원소는 서비스가 빼고 센다 (`_search_stay_by_search_api`)', alias='itemIds')
     ]
     total_count: Annotated[
-        int,
+        int | None,
         Field(
-            description='서버 검색 결과 수. itemIds 를 자르지 않아 늘 itemIds 수와 같다 '
-            '(페이지 인자 없음. 2026-10-11 실측: 서울시 1,491·경기도 568건)',
+            description='서버 검색 결과 수. itemIds 를 자르지 않아 보통 itemIds 수와 같다 '
+            '(페이지 인자 없음. 2026-10-11 실측: 서울시 1,491·경기도 568건). 더 크면 itemIds 가 모자란 것이고, 더 작으면 어느 쪽이 맞는지 모른다',
             alias='totalCount'
         )
     ]

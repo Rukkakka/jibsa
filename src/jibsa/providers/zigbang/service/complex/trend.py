@@ -322,6 +322,9 @@ def get_price_trend(
         dropped_points = sum(line.null_items('data') for line in chart.lines)
         if dropped_points:
             notes.append(null_items_note('직방 시세 추이 월', dropped_points))
+        # 줄의 월 목록이 없으면 그 줄의 시세를 모른다 (월이 없는 줄 `[]` 과 다르다)
+        if any(line.data is None for line in chart.lines):
+            notes.append(note('참고', f'직방이 시세 추이 줄의 월 목록을 주지 않아 그 줄의 months 를 모릅니다. {UNEXPECTED_FORMAT_TEXT}'))
         # 직방시세가 없는 단지는 조회 단지 줄 없이 구 줄만 온다. 줄 종류를 판정하지 못한 경우(모두 null)에는 알리지 않는다
         kind_set = {kind.kind for kind in kinds}
         if '구' in kind_set and '단지' not in kind_set:
@@ -352,7 +355,7 @@ def get_price_trend(
 def _check_pyeong(complex_id: str, pyeong_id: int, room_info: ZigbangDanjisRoomTypesResponseModel) -> list[str]:
     """평형이 그 단지의 것인지 본다. 직방은 평형 ID 를 검사하지 않아 없는 ID 는 빈 응답을, 다른 단지의 평형 ID 는 그 평형의 값을 준다 (2026-11-22 실측).
 
-    웹은 그 단지의 평형 탭에서만 고르게 해서 단지의 평형 목록(`room_types`)에 있는 ID 만 받는다. 평형 목록에서 빈 항목을 뺐고 ID 가 목록에
+    웹은 그 단지의 평형 탭에서만 고르게 해서 단지의 평형 목록(`room_types`)에 있는 ID 만 받는다. 평형 목록에서 빈 항목(평형 ID 가 없는 항목 포함)을 뺐고 ID 가 목록에
     없으면 빠진 항목이 그 평형이었는지 알 수 없어 확인하지 않고 알린다 (`complex` 의 평형 확인과 같다). 평형이 없는 단지(분양예정)는 빈
     목록이고, 목록이 없거나 null 이면(모름) 평형이 없다고 하지 않고 응답 형식이 바뀐 것으로 알린다.
 
@@ -369,10 +372,11 @@ def _check_pyeong(complex_id: str, pyeong_id: int, room_info: ZigbangDanjisRoomT
             message=f'직방이 {complex_id} 단지의 평형 목록을 주지 않아 평형을 확인할 수 없습니다',
             hint=UPSTREAM_RETRY_HINT,
         )
-    known = {room_type.id for room_type in room_info.room_types}
+    known = {room_type.id for room_type in room_info.room_types if room_type.id is not None}
     if pyeong_id in known:
         return []
-    dropped = room_info.null_items('room_types')
+    # 평형 ID 가 없는 평형도 빈 항목처럼 본다 (그 평형이었는지 알 수 없다)
+    dropped = room_info.null_items('room_types') + sum(1 for room_type in room_info.room_types if room_type.id is None)
     if dropped:
         return [null_items_note('직방 단지 평형', dropped)]
     if not known:
@@ -402,16 +406,15 @@ def _converted_price_range(lowest_manwon: float | None, highest_manwon: float | 
 
 
 def _jeonse_wolse_of(item: ZigbangRoomTypePriceMonthModel) -> ZigbangPyeongJeonseWolse:
-    """한 달 전월세 기록. 0 처리는 매매(`_merge_months`)와 같고, 거래 건수는 전세와 월세를 합쳐 0건인지 본다 (둘 다 모르면 0건이라 하지 않는다)."""
+    """한 달 전월세 기록. 0 처리는 매매(`_merge_months`)와 같고, 거래 범위는 거래가 있었다고 아는 달(전세·월세 건수 중 아는 것의 합이 양수)에만 낸다."""
     no_price = item.average_price == 0
-    # 리뷰 오탐 (2026-11-22): 월세 건수만 모를 때 전세 0건이면 최저·최고가를 null(모름)로 둔다. 건수를 모르는 달의 값은 직방이 거래 없는 달을 채운
-    # 값일 수 있어 그대로 내지 않는다 (docs/zigbang.md 평형 추이 '아는 것의 합이 0')
+    # 건수를 모르는 달의 최저·최고가는 직방이 거래 없는 달을 채운 값일 수 있어 그대로 내지 않는다. 아는 건수가 하나도 없거나 합이 0 이면 거래 범위는 모름이다
     counts = [count for count in (item.volume, item.rent_volume) if count is not None]
-    no_trades = bool(counts) and sum(counts) == 0
+    has_trades = sum(counts) > 0
     return ZigbangPyeongJeonseWolse(
         estimated_deposit_manwon=None if no_price else item.average_price,
         # 두 끝이 환산가 하나뿐이라 보증금(deposit_manwon)이 아니라 converted_price_manwon 이다
-        trade_range=None if no_price or no_trades else _converted_price_range(item.min_price, item.max_price),
+        trade_range=None if no_price or not has_trades else _converted_price_range(item.min_price, item.max_price),
         trade_counts={'jeonse': item.volume, 'wolse': item.rent_volume},
         estimated_deposit_change_manwon=None if no_price else _gap_price(item),
     )
@@ -427,14 +430,14 @@ def _merge_months(
     by_month: dict[str, ZigbangPyeongPriceMonth] = {}
     for item in sales:
         month = _month_of(item.date)
-        # 한 달 매매 기록. 직방시세(average_price)가 0 인 달은 웹이 그리지 않는 '값 없음' 이라 값 칸이 모두 모름이고, 거래가 0건인 달은 최저·최고가만 모름이다.
-        # 입주 전 달은 average·min·max·monthly_gap.price 가 모두 0 이고 건수만 양수다 (2026-11-22 표본). 거래가 0건인 달은 직방이 min·max 에
-        # 시세 값을 채워 주는데 그 달에 거래가 있었던 것처럼 읽히지 않게 거래 범위를 비운다. 건수는 0 도 진짜 값이다.
+        # 한 달 매매 기록. 직방시세(average_price)가 0 인 달은 웹이 그리지 않는 '값 없음' 이라 값 칸이 모두 모름이고, 거래 범위는 거래가 있었다고 아는 달
+        # (건수가 양수)에만 낸다. 입주 전 달은 average·min·max·monthly_gap.price 가 모두 0 이고 건수만 양수다 (2026-11-22 표본).
+        # 건수가 0 이거나 모르는 달은 직방이 min·max 에 시세 값을 채워 줄 수 있어 거래가 있었던 것처럼 읽히지 않게 거래 범위를 비운다. 건수는 0 도 진짜 값이다.
         no_price = item.average_price == 0
-        no_trades = item.volume == 0
+        has_trades = item.volume is not None and item.volume > 0
         sale = ZigbangPyeongSale(
             estimated_price_manwon=None if no_price else item.average_price,
-            trade_range=None if no_price or no_trades else sale_price_range(item.min_price, item.max_price),
+            trade_range=None if no_price or not has_trades else sale_price_range(item.min_price, item.max_price),
             trade_count=item.volume,
             estimated_price_change_manwon=None if no_price else _gap_price(item),
         )
@@ -473,8 +476,8 @@ def get_pyeong_price_trend(
 
     직방이 평형 ID 를 검사하지 않아 단지의 평형 목록에 있는지 먼저 본다 (`_check_pyeong`). 고른 거래 탭의 목록만 읽고(전체는 매매·전월세
     모두) 월로 맞춰 낸다. 월 목록이 비었을 때:
-    - `list` 객체가 없거나 null 이면 응답 형식이 바뀐 것이라 `months` 는 null 이고 [참고] 로 알린다 (평형을 확인하지 못했으면 단지에 없는
-      평형 ID 일 수 있다고 알린다).
+    - `list` 객체가 없거나 null 이면 응답 형식이 바뀐 것이라 `months` 는 null 이고 업데이트 문구가 붙은 [참고] 로 알린다 (평형을 확인하지
+      못했으면 단지에 없는 평형 ID 일 수 있다는 말도 함께).
     - `list` 는 있는데 고른 탭의 키가 모두 없으면, 평형을 확인했을 때는 그 탭에 기록이 없는 것이라 `[]` 와 '기록이 없다' [참고] 다.
       평형을 확인하지 못했으면(빈 항목을 빼서 평형 목록에서 찾지 못함) 없는 평형 ID 와 응답이 같아 기록 없음이라 하지 않고 `months` 는 null 이다
       (2026-11-22 실측: apt-94091 평형 442794 `--trade 전월세` 와 없는 평형 ID 999999999 모두 `list` 에 탭 키가 없다).
@@ -510,14 +513,16 @@ def get_pyeong_price_trend(
         months = []
         notes.append(note('참고', _no_records_text(period, trade)))
     elif by_type is None or all(getattr(by_type, name) is None for name in names):
+        # 평형을 확인하지 못했으면 없는 평형 ID 와 응답이 같아 그 가능성을 알리고, `list` 자체가 없으면 응답 형식이 바뀐 것이라 확인했든 못 했든 업데이트 문구를 붙인다
+        reasons: list[str] = []
         if notes:
-            reason = (
+            reasons.append(
                 '위 [제외] 때문에 평형을 확인하지 못해 단지에 없는 평형 ID 일 수 있습니다 '
                 f'(jibsa zigbang complex {shown_id} 결과의 pyeongs[].pyeong_id 로 확인하세요)'
             )
-        else:
-            reason = UNEXPECTED_FORMAT_TEXT
-        notes.append(note('참고', f'직방이 이 평형의 시세 월 목록을 주지 않아 months 를 모릅니다. {reason}'))
+        if by_type is None:
+            reasons.append(UNEXPECTED_FORMAT_TEXT)
+        notes.append(note('참고', f"직방이 이 평형의 시세 월 목록을 주지 않아 months 를 모릅니다. {'. '.join(reasons)}"))
         months = None
     else:
         sales = (by_type.trade or []) if trade != '전월세' else []
