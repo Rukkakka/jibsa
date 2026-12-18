@@ -13,19 +13,21 @@
               "totalTotHsehCnt": 1200,
               "buildDate": "2005-10-01"
             },
-            "livedReviews": {
-              "edges": [
-                {
-                  "node": {
-                    "id": "review-1",
-                    "content": "가상 후기 본문입니다"
+            "livedReviewHighlights": [
+              {
+                "bucket": "RECENT_GOOD",
+                "text": "가상 후기 하이라이트입니다",
+                "review": {
+                  "id": "review-1",
+                  "livedPeriod": "ONE_TO_THREE_YEARS",
+                  "user": {
+                    "id": "user-1",
+                    "nickname": "가상이웃",
+                    "profileImageUrl": null
                   }
                 }
-              ]
-            },
-            "livedReviewSummary": {
-              "revealBody": "가상 후기 요약입니다"
-            },
+              }
+            ],
             "transactions": {
               "edges": [
                 {
@@ -76,7 +78,6 @@
               "month": 0
             },
             "subscribeV2": null,
-            "nearStation": true,
             "isChopuma": false,
             "communityFacilities": [
               "GYM"
@@ -96,10 +97,7 @@
               "totalTotHsehCnt": 300,
               "buildDate": "2019-04-01"
             },
-            "livedReviews": {
-              "edges": []
-            },
-            "livedReviewSummary": null,
+            "livedReviewHighlights": [],
             "transactions": {
               "edges": []
             },
@@ -109,7 +107,6 @@
               "month": 3
             },
             "subscribeV2": null,
-            "nearStation": false,
             "isChopuma": null,
             "communityFacilities": [],
             "parkingConnection": null,

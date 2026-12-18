@@ -18,7 +18,10 @@ from jibsa.core.listing import (
     NOT_APPLICABLE_PRICE_FIELDS,
     Listing,
 )
-from jibsa.core.schema import RequestModel
+from jibsa.core.schema import (
+    RequestModel,
+    drop_unset_fields,
+)
 from jibsa.providers.daangn.api.models.request.common import (
     DaangnAmountRangeModel,
     DaangnPropertyFilterModel,
@@ -289,6 +292,10 @@ class DaangnRegionComplex(BaseModel):
             '당근이 실거래 연결(transactions)이나 그 목록(edges)을 null 로 주면 null (모름), 거래가 없으면 []'
         ))
     ] = []
+    near_station: Annotated[
+        bool | None,
+        Field(description='역에서 가까운 단지인지 (당근 기준, 웹 단지 카드의 역세권 배지). 학교 배정 단지만이고, 지역 단지 목록은 당근이 주지 않아 키가 없다. 모르면 null')
+    ] = None
     has_reviews: Annotated[
         bool | None,
         Field(description='거주 후기가 있는지. 당근이 후기 하이라이트(livedReviewHighlights)나, 후기 요약 없이 후기 연결(livedReviews)·그 목록(edges)을 null 로 주면 null (모름). 내용은 url 의 단지 페이지에서 본다')
@@ -297,6 +304,12 @@ class DaangnRegionComplex(BaseModel):
         str,
         Field(description='당근 단지 페이지')
     ]
+
+    @model_serializer(mode='wrap')
+    def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # 단지 카드가 역 가까움을 주지 않는 쿼리(지역 단지 목록)는 해당 없음이라 키를 뺀다. `region_complex_of` 가 카드에 키가
+        # 왔을 때만 넘긴다
+        return drop_unset_fields(self, handler(self), ('near_station',))
 
 
 def region_name_parts(sido: str, sigungu: str = '', dong: str = '') -> dict[str, str]:
