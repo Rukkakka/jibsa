@@ -289,13 +289,9 @@ class DaangnRegionComplex(BaseModel):
             '당근이 실거래 연결(transactions)이나 그 목록(edges)을 null 로 주면 null (모름), 거래가 없으면 []'
         ))
     ] = []
-    near_station: Annotated[
-        bool | None,
-        Field(description='역에서 가까운 단지인지 (당근 기준). 모르면 null')
-    ] = None
     has_reviews: Annotated[
         bool | None,
-        Field(description='거주 후기가 있는지. 후기 요약이 없고 당근이 후기 연결(livedReviews)이나 그 목록(edges)을 null 로 주면 null (모름). 내용은 url 의 단지 페이지에서 본다')
+        Field(description='거주 후기가 있는지. 당근이 후기 하이라이트(livedReviewHighlights)나, 후기 요약 없이 후기 연결(livedReviews)·그 목록(edges)을 null 로 주면 null (모름). 내용은 url 의 단지 페이지에서 본다')
     ]
     url: Annotated[
         str,

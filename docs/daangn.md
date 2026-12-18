@@ -848,8 +848,7 @@ jibsa daangn real-price --help
 | `household_count`, `approved_date` | 세대수, 사용승인일 |
 | `listing_counts` | 당근에 올라온 거래 유형별 현재 매물 수 (`{"sale": 2, "jeonse": 0, "wolse": 1}`) |
 | `recent_trades` | 해제되지 않은 최근 실거래 (당근이 실거래 연결(`transactions`)이나 그 목록(`edges`)을 `null` 로 주면 `null`(모름), 거래가 없으면 `[]`). `search complexes` 는 `--trade` 거래 유형의 최대 3건, `school` 은 매매 1건이다 (`area_m2`, 매매는 `price_manwon`, 전세는 `deposit_manwon`, 월세는 `deposit_manwon`·`rent_manwon`). 계약일·층은 없어 `real-price <complex_id>` 로 본다 |
-| `near_station` | 역에서 가까운 단지인지 (당근 기준) |
-| `has_reviews` | 거주 후기가 있는지 (당근이 후기 요약을 주지 않고 후기 연결(`livedReviews`)이나 그 목록(`edges`)을 `null` 로 주면 `null`(모름)). 후기 본문과 당근 요약은 내보내지 않고, 내용은 `url` 에서 보라고 `notes` 로 알린다 |
+| `has_reviews` | 거주 후기가 있는지 (당근이 후기 하이라이트(`search complexes`)나, 후기 요약 없이 후기 연결(`livedReviews`)·그 목록(`edges`)(`school`)을 `null` 로 주면 `null`(모름)). 후기 본문·하이라이트와 당근 요약은 내보내지 않고, 내용은 `url` 에서 보라고 `notes` 로 알린다 |
 | `url` | 당근 단지 페이지 |
 
 ### 단지 상세 (`complex`)
