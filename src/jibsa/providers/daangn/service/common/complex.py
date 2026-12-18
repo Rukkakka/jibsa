@@ -256,6 +256,9 @@ def region_complex_of(
             'wolse': counts.month if counts else None,
         },
         recent_trades=_recent_trades(node, trade_type, max_trades),
+        # 역 가까움은 학교 배정 단지 카드만 준다 (웹 ComplexListItem 의 역세권 배지). 지역 단지 목록 카드는 키가 없어 넘기지
+        # 않고, 출력 모델이 해당 없음으로 키를 뺀다
+        **({'near_station': node.near_station} if 'near_station' in node.model_fields_set else {}),
         has_reviews=has_reviews,
         url=COMPLEX_URL.format(node.original_id),
     )

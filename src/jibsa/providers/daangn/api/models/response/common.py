@@ -805,6 +805,10 @@ class DaangnRegionComplexNodeModel(DaangnBaseResponseModel):
         DaangnTradeArticleCountModel | None,
         Field(description='거래 유형별 현재 매물 수', alias='liveArticleCount')
     ] = None
+    near_station: Annotated[
+        bool | None,
+        Field(description='역 가까운 단지 (당근 기준). 학교 배정 단지(SchoolDetailQuery)만 준다', alias='nearStation')
+    ] = None
     lived_reviews: Annotated[
         DaangnLivedReviewPreviewModel | None,
         Field(description='거주 후기 미리보기. 학교 배정 단지(SchoolDetailQuery)만 준다', alias='livedReviews')
