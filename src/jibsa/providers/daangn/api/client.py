@@ -320,7 +320,7 @@ class DaangnClient(BaseHTTPClient):
     lived_reviews_by_region_query_id: ClassVar[str] = '304737ba85360e2cc892063d12508accde16434cbb05f2cece753686696b46f6'
     # 지역 단지 목록 쿼리 셋(Cluster·Viewport·MapPins)은 2026-12-v207 에서 단지 카드의 nearStation·livedReviews·
     # livedReviewSummary 를 빼고 livedReviewHighlights(후기 하이라이트, 작성자 닉네임·프로필 사진이 든다)를 더했다. jibsa 는
-    # 역 가까움을 더는 내보내지 않고, Cluster·Viewport 의 하이라이트는 있는지만 본다 (`region_complex_of`). MapPins 를 쓰는
+    # 지역 단지 목록에서는 역 가까움을 더는 내보내지 않고(학교 배정 단지는 낸다), Cluster·Viewport 의 하이라이트는 있는지만 본다 (`region_complex_of`). MapPins 를 쓰는
     # nearby-complexes 는 바뀐 칸을 읽지 않는다
     # ComplexListPanel-*.js 의 ComplexListPanelClusterPaginationQuery (동·구 단지 목록, 2026-12-v207. 첫 쪽 쿼리
     # ComplexListPanelClusterQuery 3c3ed921… 와 변수가 같아 모든 쪽을 이것으로 받는다. 예전에 쓰던 지도 범위 쿼리

@@ -220,7 +220,9 @@ def region_complex_of(
     # 하이라이트 키가 왔으면(`model_fields_set`) 그것으로, 아니면 요약·후기 연결로 본다. 2026-12-17 같은 변수로 옛 해시(후기
     # 연결)와 새 해시(하이라이트)를 견주니 클러스터·좌표 목록 단지 4개와 같은 카드 칸을 주는 지도 단지 카드(MapPins) 259개에서
     # 후기가 1건 이상인지가 모두 같았다. 어느 칸이든 당근이 null 로 주면 없는 것이 아니라 모름(None)이다. 리뷰 오탐 (2026-11-19): 쿼리가 그 키를 요청하므로 키가 빠져 null 이 되는 일은 없고,
-    # 서버가 null 로 준 것이다.
+    # 서버가 null 로 준 것이다. 리뷰 오탐 (2026-12-18): 하이라이트는 후기 중 골라 낸 일부라 비어도 후기가 있을 수 있다는
+    # 지적은 맞지 않다. `region-reviews` 의 단지별 후기 수와 견주니 노원구 중계동 61곳·전주 송천동1가 39곳(후기 1건뿐인 단지
+    # 4곳 포함)에서 후기가 있는지가 모두 같았고, 웹 카드(ComplexListPanel 의 후기 줄)도 하이라이트가 비면 후기를 그리지 않는다.
     has_reviews: bool | None
     if 'lived_review_highlights' in node.model_fields_set:
         highlights = node.lived_review_highlights
@@ -256,6 +258,9 @@ def region_complex_of(
             'wolse': counts.month if counts else None,
         },
         recent_trades=_recent_trades(node, trade_type, max_trades),
+        # 역 가까움은 학교 배정 단지 카드만 준다 (웹 ComplexListItem 의 역세권 배지). 지역 단지 목록 카드는 키가 없어 넘기지
+        # 않고, 출력 모델이 해당 없음으로 키를 뺀다
+        **({'near_station': node.near_station} if 'near_station' in node.model_fields_set else {}),
         has_reviews=has_reviews,
         url=COMPLEX_URL.format(node.original_id),
     )
