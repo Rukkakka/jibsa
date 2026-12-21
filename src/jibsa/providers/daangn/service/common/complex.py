@@ -156,9 +156,10 @@ def is_year_month(value: str | None) -> bool:
 
 
 def is_rent_type(monthly_rent: int | None, trade_type: str) -> bool:
-    """전월세 거래가 고른 유형(전세·월세)인지. 당근이 전세·월세를 섞어 주므로 웹 카드가 전세·월세 표시를 가르는 월세로 가른다.
+    """전월세 거래가 고른 유형(전세·월세)인지. 당근이 전세·월세를 섞어 주므로 웹이 전세·월세 표시를 가르는 월세로 가른다.
 
-    월세가 0 보다 크면 월세, 아니면(0·없음) 전세다. 단지·매물 실거래와 지역 실거래가 같은 식을 쓴다 (서버 `type` 은 보지 않는다).
+    월세가 0 보다 크면 월세, 아니면(0·없음) 전세다. 단지·매물 실거래(웹 실거래 표 TransactionTableRows `V`)와 지역 실거래(웹 카드
+    RealsaleFeedListQuery `d`)가 같은 식을 쓴다 (서버 `type` 은 보지 않는다). 단지 카드(`_recent_trades`)는 웹 식이 달라 쓰지 않는다.
     """
     monthly = (monthly_rent or 0) > 0
     return monthly if trade_type == '월세' else not monthly
@@ -169,7 +170,8 @@ def _recent_trades(
 ) -> tuple[list[DaangnRecentTrade] | None, int]:
     """단지 카드의 최근 실거래에서 요청한 거래 유형만 골라 앞에서부터 `max_trades` 건. (최근 실거래, 빈 거래 수) 를 돌려준다.
 
-    전월세는 전세·월세가 섞여 오므로 월세가 0 이면 전세로 본다. 해제(취소)된 매매는 뺀다. 당근이 실거래 연결(`transactions`)이나
+    전월세는 전세·월세가 섞여 오므로 웹 카드(complexCardInfo `m`)처럼 월세가 0 이면 전세, 0 보다 크면 월세로 보고, 월세를 주지 않은
+    거래는 어느 쪽인지 몰라 웹처럼 건너뛴다 (2026-12-21 번들 확인). 해제(취소)된 매매는 뺀다. 당근이 실거래 연결(`transactions`)이나
     그 목록(`edges`)을 null 로 주면 거래가 없는 것이 아니라 모름이라 None 이다 (빈 목록 `[]` 은 거래가 없다).
 
     목록 안 null 원소나 `node` 가 null 인 edge(빈 거래)가 하나라도 있으면 자리와 상관없이 모름(None)이고 그 수를 돌려준다. 빈 거래
@@ -195,7 +197,8 @@ def _recent_trades(
                 price_manwon=transaction.deal_amount,
             )
         else:
-            if not is_rent_type(transaction.monthly_rent, trade_type):
+            monthly = transaction.monthly_rent
+            if monthly is None or (monthly <= 0 if trade_type == '월세' else monthly != 0):
                 continue
             trade = DaangnRecentTrade(
                 trade_type=trade_type,

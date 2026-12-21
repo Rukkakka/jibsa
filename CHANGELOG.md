@@ -122,6 +122,7 @@ jibsa 의 버전별 변경 기록. 사용자(에이전트 포함)에게 보이�
 - 당근 매물 카드의 시·도 채우기가 같은 이름 구가 여러 시·도에 있는 구(`중구` 등)에서 지역 검색에 빈 항목이나 위치 없는 지역이 섞이면 다른 시·도의 같은 이름 동을 놓치고 남은 시·도로 채우던 문제 (대구 중구 태평로2가 매물이 서울특별시로 나올 수 있었다. 이제 동 이름으로 다시 찾고, 그래도 정하지 못하면 시·도를 채우지 않는다)
 - 당근 `--station` 이 역 검색에 이름이 다른 역(예: '강남' 검색의 '강남구청')이 역 ID 없이 섞이면 거짓 `[모호] … 이름이 같은 역이 더 있을 수 있습니다` 를 붙이거나, 이름이 같은 역이 없을 때 `REGION_NOT_FOUND` 의 `hint` 가 그 역이 빠졌을 수 있다고 하던 문제. 이름이 같은데 역 ID 가 없는 다른 역은 `[모호]` 의 다른 곳 목록에 `(역 ID 없음)` 을 붙여 알린다
 - 당근 웹 새 빌드(2026-12-v207)에 맞춰 GraphQL 쿼리 해시 13개를 갱신 (`search listings`(동·구 이름·`--lat`/`--lng`·`--address`·`--station`·`--university`·`--complex`)·`search commute`·`search complexes`·`school`·`price-trend`·`nearby-complexes`·`region-popular-listings`). 당근이 옛 해시를 막으면 이 명령들이 `UPSTREAM_ERROR` 로 실패했을 것이다 (#512)
+- 당근 `search complexes --trade 전세` 의 `recent_trades` 가 당근이 월세를 주지 않은 전월세 거래를 전세로 내던 문제 (웹 단지 카드처럼 월세가 0 인 거래만 전세로 보고, 월세를 모르는 거래는 건너뛴다)
 - 다방 `complex` 학교의 `students_per_class` 소수('23.6명')가 버려지던 것을 그대로 낸다 (정수 글자는 정수)
 - 다방 `region-ranking` 이 첫 쪽이 짧게 올 때 다음 쪽 순위를 건너뛰던 것을 고치고, 건너뛴 곳은 `[일부]` 로 알린다. 순위 `rank` 가 비면(`region-ranking`·`trade-ranking`·`trending-complexes`) `PARSE_ERROR` 대신 `null` 이고 `[참고]` 다
 - 다방 `real-price`·`price-trend`·`nearby-complexes` 의 `--pyeong-id` 를 주지 않을 때 대표 평형이 있으면 평형 목록이 없어도 그 평형을 쓴다. 반경 검색에서 좌표 없는 매물은 `PARSE_ERROR` 대신 빼고 `[제외]` 로 알린다
