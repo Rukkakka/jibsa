@@ -204,6 +204,7 @@ def _compare_pyeong(column: DaangnCompareComplexModel, target_m2: float | None, 
     kb = next((edge.node for edge in info.kb_prices.edges if edge.node), None) if info.kb_prices else None
     borrows = [edge.node for edge in info.borrow_realsale.edges if edge.node] if info.borrow_realsale and info.borrow_realsale.edges else []
     sale = next((edge.node for edge in info.sale_realsale.edges if edge.node), None) if info.sale_realsale and info.sale_realsale.edges else None
+    wolse = next((node for node in borrows if (node.month_rent_fee or 0) > 0), None)
     # 실거래 칸이나 그 목록(edges)이 null 이거나 목록에 빈 항목이 있으면 최근 실거래가 있는지 모른다. 그 거래 키를 두고 null 이다
     # (빈 목록 [] 만 해당 없음). 전월세 5건은 빈 항목이 고른 거래보다 앞에 있었는지 위치를 알 수 없어(빈 원소는 위치 없이 빠진다)
     # 빈 항목이 하나라도 있으면 전세·월세 모두 모른다
@@ -246,13 +247,13 @@ def _compare_pyeong(column: DaangnCompareComplexModel, target_m2: float | None, 
             base_date=kb_base_date, sale=kb_sale, jeonse=kb_jeonse, wolse=kb_monthly,
         ) if any(value is not None for value in (kb_sale, kb_jeonse, kb_monthly, kb_base_date)) else None,
         # 웹(compare `Ue`)처럼 매매는 첫 실거래(매매가가 있으면), 전세는 전월세 5건 중 월세 없는 첫 건, 월세는 월세 있는 첫 건이되
-        # 보증금도 있어야 보여 준다 (`e?.deposit&&e.monthRentFee`. 보증금 0 인 월세는 웹이 비운다)
+        # 보증금도 있어야 보여 준다 (`e?.deposit&&e.monthRentFee`. 보증금 0 인 월세는 웹이 비우고 다음 월세로 넘어가지 않는다)
         # 최근 실거래가 없는 거래는 해당 없음이라 키를 뺀다 (호가 평균 asking_averages 의 매물 0건 거래와 같다, 2026-11-25 사용자 결정).
         # 모르면(연결·목록이 null 이거나 빈 항목이 있으면) 키를 두고 null 이다. 빈 항목 뒤의 더 오래된 거래를 최근 거래로 내지 않는다
         latest_trades={trade: None if trade in unknown else found for trade, found in (
             ('sale', _trade(sale if sale and sale.trade_price else None, '매매')),
             ('jeonse', _trade(next((node for node in borrows if node.deposit and not node.month_rent_fee), None), '전세')),
-            ('wolse', _trade(next((node for node in borrows if (node.month_rent_fee or 0) > 0 and node.deposit), None), '월세')),
+            ('wolse', _trade(wolse if wolse and wolse.deposit else None, '월세')),
         ) if found is not None or trade in unknown},
     )
 
