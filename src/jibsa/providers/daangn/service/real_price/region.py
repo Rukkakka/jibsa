@@ -74,6 +74,14 @@ def previous_high_change_percent(price: int | None, previous_high: int | None) -
     return units / scale * (1 if diff > 0 else -1)
 
 
+def _card_name(item: DaangnRealsaleFeedItemModel) -> str | None:
+    """웹 실거래 카드(MapShell `Ol`)의 건물 이름 `danjiAreaNm ?? complex.name`. JS `??` 라 `danjiAreaNm` 이 빈 글자여도 `complex.name` 으로 넘어가지 않고 그대로 쓴다."""
+    danji = item.danji
+    if danji is not None and danji.name is not None:
+        return danji.name
+    return item.complex.name if item.complex else None
+
+
 def realsale_to_real_price(item: DaangnRealsaleFeedItemModel, trade_type: str, new_high: bool) -> DaangnRegionRealPrice:
     """지역 피드 한 칸을 `DaangnRegionRealPrice` 로 바꾼다. 금액은 원래 만원이다.
 
@@ -87,13 +95,15 @@ def realsale_to_real_price(item: DaangnRealsaleFeedItemModel, trade_type: str, n
     insight = item.price_insight
     buy = trade_type == '매매'
     cancelled = realsale.cancel is True
+    name = _card_name(item)
+    assert name  # 이름 없는 거래는 `get_region_real_prices` 가 이미 뺐다
     return DaangnRegionRealPrice(
         trade_type=trade_type,
         from_new_high_feed=new_high,
         trade_date=read_date(realsale.contact_date, '계약일'),
         published_date=None if new_high else read_date(item.data_date, '공개일'),
         address=normalize_address(item.region_name),
-        building_name=(danji.name if danji else None) or (item.complex.name if item.complex else None),
+        building_name=name,
         complex_id=item.complex.original_id if item.complex else None,
         household_count=danji.households if danji else None,
         approved_date=read_date(danji.build_date, '사용승인일') if danji else None,
@@ -172,6 +182,9 @@ def get_region_real_prices(
     당근이 첫 쪽의 피드 목록(`edges`)을 null 로 주면 거래가 0건인 것이 아니라 모름이라 `items`·`has_more`·`total` 을 null 로 내고
     알린다 (단지 실거래와 같다). 첫 쪽의 피드 자체가 null 이면 `UPSTREAM_ERROR` 다 (`unwrap_graphql`). 이어 받는 쪽이 null 이면 앞 쪽에서 받은 거래를 두고 멈춘다.
 
+    웹 카드(`Ol`, 2026-12-21 번들 확인)는 건물 이름이 없거나 금액(매매가·보증금)이 null 인 거래를 그리지 않아 같이 뺀다. 뺀 자리를
+    더 받아 채우지 않고(`limit` 안에서 뺀다) `total` 에는 센다. 이유와 수는 `[제외]` 로 알린다.
+
     Raises:
         RegionNotFoundError: 지역을 찾지 못했을 때.
         JibsaError: GraphQL 에러면 UPSTREAM_ERROR.
@@ -244,8 +257,31 @@ def get_region_real_prices(
         site=site,
         remaining='추가 거래가 남아 있습니다',
     )
-    collected = found.items
     notes += found.notes
+    shown: list[DaangnRealsaleFeedItemModel] = []
+    no_name = no_price = 0
+    if not found.unknown:
+        for item in found.items:
+            realsale = item.realsale
+            assert realsale is not None
+            if not _card_name(item):
+                no_name += 1
+            elif (realsale.trade_price if buy else realsale.deposit) is None:
+                no_price += 1
+            else:
+                shown.append(item)
+    if no_name or no_price:
+        reasons = []
+        if no_name:
+            reasons.append(f'건물 이름이 없는 거래 {no_name}건')
+        if no_price:
+            reasons.append(f'{"매매가가" if buy else "보증금이"} 없는 거래 {no_price}건')
+        # 앞 [일부] 안내(`collect_pages`)는 빼기 전 수('N건만 보여 줍니다')라 그 수에서 뺐다고 이어 말한다. total 이 null 이면 셀 수가 없어 붙이지 않는다
+        counted = ' (total 에는 셉니다)' if found.total is not None else ''
+        notes.append(note(
+            '제외',
+            f'받은 거래 {len(found.items)}건 중 {", ".join(reasons)}은 당근 웹 실거래 카드처럼 뺐습니다{counted}',
+        ))
     # 요약은 덤 조회라 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이 되면 첫 화면 실패를 삼키고 본 조회가 브라우저를 다시 띄운다).
     # 마지막 요청이라 요청 제한에 걸려도 받은 거래를 돌려준다 (`realsale_summary`)
     summary = realsale_summary(client, region.region_id, notes)
@@ -272,6 +308,6 @@ def get_region_real_prices(
         total_approximate=False,
         limit=limit,
         has_more=None if found.unknown else found.has_more,
-        items=None if found.unknown else [realsale_to_real_price(item, trade_type, new_high) for item in collected],
+        items=None if found.unknown else [realsale_to_real_price(item, trade_type, new_high) for item in shown],
         notes=notes,
     )
