@@ -7,7 +7,7 @@ from collections.abc import (
 
 from jibsa.core.dates import read_date
 from jibsa.core.errors import JibsaError
-from jibsa.core.notes import note
+from jibsa.core.notes import note, null_items_note
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.compare.common import (
     DaangnComplexCompareRequestPayloadModel,
@@ -164,30 +164,38 @@ def is_rent_type(monthly_rent: int | None, trade_type: str) -> bool:
     return monthly if trade_type == '월세' else not monthly
 
 
-def _recent_trades(node: DaangnRegionComplexNodeModel, trade_type: str, max_trades: int) -> list[DaangnRecentTrade] | None:
-    """단지 카드의 최근 실거래에서 요청한 거래 유형만 골라 앞에서부터 `max_trades` 건.
+def _recent_trades(
+    node: DaangnRegionComplexNodeModel, trade_type: str, max_trades: int,
+) -> tuple[list[DaangnRecentTrade] | None, int]:
+    """단지 카드의 최근 실거래에서 요청한 거래 유형만 골라 앞에서부터 `max_trades` 건. (최근 실거래, 빈 거래 수) 를 돌려준다.
 
     전월세는 전세·월세가 섞여 오므로 월세가 0 이면 전세로 본다. 해제(취소)된 매매는 뺀다. 당근이 실거래 연결(`transactions`)이나
     그 목록(`edges`)을 null 로 주면 거래가 없는 것이 아니라 모름이라 None 이다 (빈 목록 `[]` 은 거래가 없다).
+
+    목록 안 null 원소나 `node` 가 null 인 edge(빈 거래)가 하나라도 있으면 자리와 상관없이 모름(None)이고 그 수를 돌려준다. 빈 거래
+    뒤의 더 오래된 거래를 최근 거래로 내지 않는다 (인기 급상승 단지·단지 비교와 같은 기준).
+
+    금액을 주지 않은 거래는 건너뛰지 않고 그 자리에 두고 금액만 None 이다. 웹 카드는 금액을 보지 않고 거래를 고른다 (2026-12-21 번들 확인).
     """
     if node.transactions is None or node.transactions.edges is None:
-        return None
+        return None, 0
     edges = node.transactions.edges
+    blank = node.transactions.null_items('edges') + sum(edge.node is None for edge in edges)
+    if blank > 0:
+        return None, blank
     trades: list[DaangnRecentTrade] = []
     for edge in edges:
         transaction = edge.node
         if transaction is None or transaction.deal_canceled:
             continue
         if trade_type == '매매':
-            if transaction.deal_amount is None:
-                continue
             trade = DaangnRecentTrade(
                 trade_type=trade_type,
                 area_m2=transaction.exclusive_use_area,
                 price_manwon=transaction.deal_amount,
             )
         else:
-            if transaction.deposit is None or not is_rent_type(transaction.monthly_rent, trade_type):
+            if not is_rent_type(transaction.monthly_rent, trade_type):
                 continue
             trade = DaangnRecentTrade(
                 trade_type=trade_type,
@@ -198,7 +206,7 @@ def _recent_trades(node: DaangnRegionComplexNodeModel, trade_type: str, max_trad
         trades.append(trade)
         if len(trades) >= max_trades:
             break
-    return trades
+    return trades, 0
 
 
 def region_complex_of(
@@ -246,6 +254,7 @@ def region_complex_of(
     else:
         # 후기가 있다고 온 목록의 원소가 모두 null 이면 있는지 모른다
         has_reviews = None
+    recent_trades, blank_trades = _recent_trades(node, trade_type, max_trades)
     return DaangnRegionComplex(
         complex_id=node.original_id,
         name=node.name,
@@ -257,7 +266,8 @@ def region_complex_of(
             'jeonse': counts.borrow if counts else None,
             'wolse': counts.month if counts else None,
         },
-        recent_trades=_recent_trades(node, trade_type, max_trades),
+        recent_trades=recent_trades,
+        blank_trades=blank_trades,
         # 역 가까움은 학교 배정 단지 카드만 준다 (웹 ComplexListItem 의 역세권 배지). 지역 단지 목록 카드는 키가 없어 넘기지
         # 않고, 출력 모델이 해당 없음으로 키를 뺀다
         **({'near_station': node.near_station} if 'near_station' in node.model_fields_set else {}),
@@ -267,13 +277,16 @@ def region_complex_of(
 
 
 def complex_list_notes(complexes: list[DaangnRegionComplex]) -> list[str]:
-    """단지 목록(지역 단지·학교 배정 단지) 공통 안내: 최근 실거래에 날짜가 없고, 후기는 있는지만 알린다.
+    """단지 목록(지역 단지·학교 배정 단지) 공통 안내: 최근 실거래에 날짜가 없고, 후기는 있는지만 알린다. 최근 실거래의 빈 항목 `[제외]` 안내도 붙인다.
 
     매번 같은 안내지만 원룸 종류 안내처럼 docs/llm.md 로 옮기지 않는다. 가이드는 모든 세션이 읽어 이 명령을 쓰지 않는
     세션까지 토큰을 쓰고, 여기서는 이 명령을 부를 때만 나온다 (2026-10-23 실측: `search complexes 대치동` 안내 두 개
     162자 / 출력 21,471자, 0.8%).
     """
     notes: list[str] = []
+    blank_trades = sum(complex_.blank_trades for complex_ in complexes)
+    if blank_trades > 0:
+        notes.append(null_items_note('당근 단지 카드 최근 실거래', blank_trades, ('recent_trades',)))
     if any(complex_.recent_trades for complex_ in complexes):
         notes.append('recent_trades 는 당근 단지 목록의 최근 실거래라 계약일·층이 없습니다. 날짜까지 보려면 real-price <complex_id> 를 쓰세요')
     if any(complex_.has_reviews for complex_ in complexes):

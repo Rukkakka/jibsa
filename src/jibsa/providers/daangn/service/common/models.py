@@ -235,11 +235,11 @@ class DaangnRecentTrade(BaseModel):
     ] = None
     price_manwon: Annotated[
         float | None,
-        Field(description='매매가 (만원)')
+        Field(description='매매가 (만원). 당근이 주지 않으면 null')
     ] = None
     deposit_manwon: Annotated[
         float | None,
-        Field(description='보증금 (만원)')
+        Field(description='보증금 (만원). 당근이 주지 않으면 null')
     ] = None
     rent_manwon: Annotated[
         float | None,
@@ -289,7 +289,7 @@ class DaangnRegionComplex(BaseModel):
         list[DaangnRecentTrade] | None,
         Field(description=(
             f'요청한 거래 유형의 최근 실거래 (최근 계약 순, 최대 {COMPLEX_RECENT_TRADES}건, 학교 배정 단지는 1건). 계약일·층은 없다. '
-            '당근이 실거래 연결(transactions)이나 그 목록(edges)을 null 로 주면 null (모름), 거래가 없으면 []'
+            '당근이 실거래 연결(transactions)이나 그 목록(edges)을 null 로 주거나 목록에 빈 항목이 섞이면 null (모름), 거래가 없으면 []'
         ))
     ] = []
     near_station: Annotated[
@@ -304,6 +304,10 @@ class DaangnRegionComplex(BaseModel):
         str,
         Field(description='당근 단지 페이지')
     ]
+    blank_trades: Annotated[
+        int,
+        Field(exclude=True, description='최근 실거래 목록에서 빼고 읽은 빈 항목 수 (안내에 쓴다)')
+    ] = 0
 
     @model_serializer(mode='wrap')
     def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
