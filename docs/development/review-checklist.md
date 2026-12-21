@@ -427,6 +427,10 @@
     확인: 빈 목록을 '없음' 으로 문서에 적은 칸마다 `null_items(칸)` 이 있는데 목록이 비는 갈래를 따라가고, `[null]` 을 넣어 본다.
     예: `providers/zigbang/service/stay/detail.py` 임대인의 다른 방(`totalCount` 가 있으면 `[]` 로 냈다)·`providers/zigbang/service/apt/detail.py` `catalog_public_prices` (2026-12-17 diff 리뷰).
     언제: 빈 목록이 '없음' 을 뜻하는 출력 칸을 채우는 `+` 줄, 그 칸의 모름 갈래를 서버 수(`totalCount`) 유무로 가르는 diff.
+32. **공용 함수가 수를 넣은 안내를 만든 뒤에 결과에서 항목을 빼면, 새 안내가 그 수·`total` 과 이어 읽히는가.** `collect_pages` 의 `[일부] … N건만 보여 줍니다` 처럼 빼기 전에 만든 안내는 뺀 뒤 `returned` 보다 크고, `total` 이 `null` 인데 뺀 항목을 `total` 에 센다고 하면 셀 수가 없다.
+    확인: 그 공용 함수가 붙이는 안내 문구를 열고, `--limit` 에 닿는 조회(잘림 안내 + `total: null`)와 끝까지 받는 조회 둘 다에서 새 안내와 나란히 읽는다.
+    예: `providers/daangn/service/real_price/region.py` 웹 카드가 그리지 않는 거래 빼기 (`[일부] 138건 중 120건만 보여 줍니다` 뒤에 111건, `total: null` 인데 '(total 에는 셉니다)', 2026-12-21 diff 리뷰).
+    언제: 공용 수집 함수(`collect_pages`·`connection_edges` 등)가 돌려준 목록을 받은 쪽에서 다시 줄이는 `+` 줄, 그 뺀 수를 알리는 새 안내.
 
 ## `web` 웹 대응
 
