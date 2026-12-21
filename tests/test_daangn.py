@@ -1464,6 +1464,34 @@ def test_trending_latest_trade_is_unknown_when_realsale_list_is_null_or_has_blan
     assert sum(note.startswith('[제외]') and '당근 인기 단지 최근 매매' in note and '빈 항목 2개' in note for note in result.notes) == 1
 
 
+# 단지 카드의 최근 실거래 목록에 빈 거래가 섞이면 더 오래된 거래를 내지 않고 모름(null)으로 낸다. 금액 없는 거래는 그 자리에 두고 금액만 null 이다
+def test_region_complex_recent_trades_unknown_on_blank_trade_and_keeps_amountless_trade() -> None:
+    from jibsa.providers.daangn.api.models.response.common import (
+        DaangnRegionComplexNodeModel,
+    )
+    from jibsa.providers.daangn.service.common.complex import (
+        complex_list_notes,
+        region_complex_of,
+    )
+
+    old = {'node': {'dealAmount': 50000, 'dealCanceled': False, 'exclusiveUseArea': 84.9}}
+    amountless = {'node': {'dealAmount': None, 'dealCanceled': False, 'exclusiveUseArea': 59.4}}
+
+    def card(edges: list) -> DaangnRegionComplexNodeModel:
+        return DaangnRegionComplexNodeModel.model_validate({'originalId': '1', 'transactions': {'edges': edges}})
+
+    blank_node = region_complex_of(card([{'node': None}, old]), '매매', max_trades=1)
+    blank_item = region_complex_of(card([None, old]), '매매', max_trades=1)
+    for blank in (blank_node, blank_item):
+        assert blank.model_dump()['recent_trades'] is None
+        assert blank.blank_trades == 1
+    kept = region_complex_of(card([amountless, old]), '매매', max_trades=1)
+    assert kept.model_dump()['recent_trades'] == [{'area_m2': 59.4, 'price_manwon': None}]
+    assert kept.blank_trades == 0
+    notes = complex_list_notes([blank_node, blank_item])
+    assert notes[0].startswith('[제외] 당근 단지 카드 최근 실거래 목록에 빈 항목 2개')
+
+
 # 이름을 바꾼 옵션을 옛 이름으로 부르면 요청 전에 막고 새 이름을 알린다 (CHANGED_USAGE)
 @pytest.mark.parametrize('argv,new_name', [
     (['search', 'listings', '역삼동', '--option', '복층'], '--condition'),
