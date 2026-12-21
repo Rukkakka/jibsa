@@ -50,9 +50,9 @@ class DaangnRegionRealPrice(BaseModel):
         Field(description='동까지의 주소')
     ] = None
     building_name: Annotated[
-        str | None,
-        Field(description='건물·단지 이름')
-    ] = None
+        str,
+        Field(description='건물·단지 이름 (당근 웹 카드처럼 이름이 없는 거래는 뺀다)')
+    ]
     complex_id: Annotated[
         str | None,
         Field(description='당근 단지 ID (daangn complex·real-price 에 넘긴다). 당근 단지가 아니면 키가 없다')
