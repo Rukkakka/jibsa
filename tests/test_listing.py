@@ -18,6 +18,7 @@ from jibsa.core.dates import (
     reset_unread_dates,
     unread_date_notes,
 )
+from jibsa.core.korean import is_district_word
 from jibsa.core.listing import (
     Listing,
     ListingDetail,
@@ -279,3 +280,8 @@ def test_total_null_items_note_is_added_beside_place_notes() -> None:
         ]
     finally:
         reset_null_item_tally()
+
+
+def test_suji_gu_is_district_despite_excluded_suffix() -> None:
+    # 시·군·구가 아닌 끝말 '지구' 에 용인시 수지구가 걸려 다방 구 단위 조회가 REGION_NOT_FOUND 가 됐다 (2026-12-28 diff 리뷰)
+    assert [is_district_word(word) for word in ('수지구', '성수지구', '반포지구', '위례신도시')] == [True, False, False, False]

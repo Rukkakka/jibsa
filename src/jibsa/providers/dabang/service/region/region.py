@@ -15,6 +15,7 @@ from jibsa.core.errors import (
 from jibsa.core.geo import MultiPolygon
 from jibsa.core.korean import (
     full_legal_division_code,
+    is_district_word,
     legal_dong_hint,
     particle,
 )
@@ -40,7 +41,6 @@ from jibsa.providers.dabang.service.common.models import (
 )
 from jibsa.providers.dabang.service.region.constants import (
     AMBIGUOUS_CANDIDATES,
-    DISTRICT_PATTERN,
     DONG_ONLY_HINT,
     DONG_SCOPE_HINT,
     LOC_SEARCH_MAX,
@@ -514,6 +514,8 @@ def resolve_places(
             text, [option.shown for option in candidates][:PLACE_CANDIDATES], total, hint=_with(hint, unknown_text),
         )
     last = words[-1]
+    # 다방 장소 검색은 시·군·구를 주지 않고 그 안의 동을 준다 (2026-10-25 실측). '강남역 1번 출구' 까지 시·군·구로 보면 상관없는 동
+    # ('진주시 강남동')을 그 안의 동으로 권한다 (2026-12-28 실측, `is_district_word` 가 거른다)
     if is_district_word(last) and found.regions:
         example = ' '.join((found.regions[0].full_name or found.regions[0].name).split()[-2:])
         # 동만 받는 명령은 역 이름·좌표를, 역만 받는 명령(station-prices)은 동 이름·좌표를 받지 않아 따를 수 있는 것만 권한다
@@ -736,15 +738,6 @@ def _prefixed_state(words: list[str]) -> str | None:
     return state_name(words[0]) if len(words) > 1 else None
 
 
-def is_district_word(word: str) -> bool:
-    """시·군·구 이름 모양의 낱말인지 ('강남구', '성남시', '양평군').
-
-    '입구' 로 끝나면 시·군·구로 보지 않는다. '홍대입구'·'을지로입구'·'서울대입구' 같은 역 이름도 '구' 로 끝나지만 '입구' 로 끝나는
-    시·군·구는 없다. 시·군·구로 보면 '서울 홍대입구' 가 시·도 목록·시·군·구 목록을 받고서야 못 찾는다 (요청 2회를 버린다).
-    """
-    return bool(DISTRICT_PATTERN.fullmatch(word)) and not word.endswith('입구')
-
-
 def find_scope(
     client: DabangClient, query: str,
 ) -> tuple[DabangScope | None, DabangLocSearchResultModel | None, RegionNotFoundError | None]:
@@ -766,7 +759,8 @@ def find_scope(
     """
     text = query.strip()
     words = text.split()
-    # 전국·시·도·시·군·구 이름처럼 보이는지 ('전국', '서울', '경기도', '강남구', '성남시 분당구'). 마지막 낱말로 본다
+    # 전국·시·도·시·군·구 이름처럼 보이는지 ('전국', '서울', '경기도', '강남구', '성남시 분당구'). 마지막 낱말로 본다. '홍대입구' 를 시·군·구로
+    # 보면 '서울 홍대입구' 가 시·도 목록·시·군·구 목록을 받고서야 못 찾아 요청 2회를 버린다 (`is_district_word` 가 거른다)
     if not (is_national_or_state(text) or bool(words and is_district_word(words[-1]))):
         return None, None, None
     # 전국은 요청 없이, 시·도는 시·도 목록 1회. 찾지 못한 시·도 이름은 동·역으로 넘기지 않고 에러로 둔다
