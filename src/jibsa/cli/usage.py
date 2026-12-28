@@ -287,6 +287,15 @@ def misplaced_option_hint(exc: UsageError, command: str, args: Sequence[str], cl
     return None
 
 
+def _takes_option(command: Command, option: str) -> bool:
+    """`command` 나 그 아래 하위 명령 중 하나라도 `option` 을 받는지. 숨긴 하위 명령은 보지 않는다."""
+    if any(option in (*param.opts, *param.secondary_opts) for param in command.params):
+        return True
+    return isinstance(command, TyperGroup) and any(
+        _takes_option(child, option) for child in command.commands.values() if not child.hidden
+    )
+
+
 def foreign_usage_hint(exc: UsageError, command: str, args: Sequence[str], cli: Command) -> str | None:
     """없는 옵션이나 숫자로 못 바꾸는 값에, 이 명령에서 주는 법을 찾는다 (`UsageHints`). 목록 옵션의 틀린 값은 `split_csv` 가 본다.
 
@@ -299,6 +308,7 @@ def foreign_usage_hint(exc: UsageError, command: str, args: Sequence[str], cli: 
     검색의 `--fields` 를 붙여 5번 틀리고 --help 로 이 명령의 옵션을 본 뒤에야 뺐다). 그 옵션이 있는 다른 명령을 알리면
     같은 일을 다른 이름으로 하는 옵션을 가렸다 (2026-10-24 실측: `naver real-price --limit` 에 search 명령 3개를 알렸지만
     그때 이 명령에서 거래 수를 정하는 옵션은 `--pages`·`--period` 였다. 지금은 `--limit` 이다).
+    옵션이 하나도 없는 명령 그룹은 하위 명령을 알린다 (2026-12-24 리뷰: 옵션 목록이 빈 채로 나갔다).
     """
     hints = USAGE_HINTS.get(command)
     if isinstance(exc, NoSuchOption):
@@ -319,6 +329,18 @@ def foreign_usage_hint(exc: UsageError, command: str, args: Sequence[str], cli: 
             for param in found.params
             if param.param_type_name == 'option'
         ]
+        if not options and isinstance(found, TyperGroup):
+            children = [name for name, child in found.commands.items() if not child.hidden]
+            takers = [name for name in children if _takes_option(found.commands[name], long_name)]
+            # 옵션 이름·명령 이름 뒤에 조사를 붙이지 않는다 (code-style 1절)
+            # 리뷰 오탐 (2026-12-28): 예시의 '…' 는 나머지 하위 명령·인자 자리다. takers 가 그룹이어도 옵션은 그 아래 명령이 받고,
+            # 그룹에 그대로 주면 다음 단계를 다시 알려 옵션을 받는 명령에서 끝난다
+            if takers:
+                return (
+                    f"{command} 에는 옵션이 없습니다. {long_name} 옵션은 하위 명령 {', '.join(takers)} 뒤에 준다 "
+                    f"(예: {command} {takers[0]} … {long_name}). '{command} --help' 로 사용법을 확인하세요"
+                )
+            return f"{command} 에는 옵션이 없습니다. 하위 명령: {', '.join(children)}. '{command} --help' 로 사용법을 확인하세요"
         return f"{command} 에는 {long_name} 옵션이 없습니다. 이 명령의 옵션: {', '.join(options)}. '{command} --help' 로 사용법을 확인하세요"
     # `args` 에서 옵션(`names` 중 하나)에 준 마지막 값. `--옵션=값` 과 `--옵션 값` 을 모두 본다. 값이 없으면 None
     option_value = None
