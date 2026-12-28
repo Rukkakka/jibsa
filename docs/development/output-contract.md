@@ -34,7 +34,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 - `notes` 는 안내 문장 목록이고 안내가 없어도 `[]` 로 늘 있다. 종류 태그와 만드는 법은 [매물 출력](#매물-출력)에 있다.
 - **상세 결과**(한 건, 페이지 없음)의 `result` 는 결과 모델 칸 그대로다.
 - **목록 결과**의 `result` 는 `core.result.Page[원소]` 를 물려받은 모델이다 (소스가 목록을 주지 않아 모름이면 `items` 가 `null` 인 `OptionalPage[원소]`). 모델은 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items` 를 따로 선언하지 않고 부모가 선언한 것을 쓴다. 원소가 `SerializeAsAny[...]` 로 선언된 목록은 타입 인자로 그대로 준다 (`Page[SerializeAsAny[Listing]]`. 빠지면 하위 모델 칸이 출력에서 조용히 빠진다). 하위 모델이 자기 `model_serializer` 를 두면 부모의 것을 대체하므로 칸 순서는 모델이 아니라 `emit` 이 맞춘다: **페이지 칸 여섯 → 그 명령의 다른 칸(`head` 포함) → `items` 맨 끝**. `emit` 은 여섯 칸과 `items` 를 모두 가진 dict 만 페이지로 보므로, dict 로 만든 안쪽 페이지도 여섯 칸을 다 채운다 (`core.result.PAGE_FIELDS`). 목록 칸 이름은 `items` 하나다 (`listings`·`complexes`·`trades` 같은 이름은 쓰지 않는다).
-- 결과 안에 목록이 또 있으면(당근 통근 검색의 역마다 매물, 네이버 `school --assigned-complexes` 의 `assigned_complexes`, 직방·다방·당근 `search locations` 의 칸마다) 그 자리에 같은 작은 틀(페이지 칸 여섯 + `items`)을 둔다. 주 목록이 아닌 보조 목록(직방 `catalog` 의 `public_prices`, 네이버 `real-price` 의 `price_per_pyeong_trades`·`nearby_trades`, 상세 결과의 `pyeongs`·`schools` 등)은 이름과 모양을 그대로 둔다.
+- 결과 안에 목록이 또 있으면(당근 통근 검색의 역마다 매물, 네이버 `school --assigned-complexes` 의 `assigned_complexes`, 직방·다방·당근·피터팬 `search locations` 의 칸마다) 그 자리에 같은 작은 틀(페이지 칸 여섯 + `items`)을 둔다. 주 목록이 아닌 보조 목록(직방 `catalog` 의 `public_prices`, 네이버 `real-price` 의 `price_per_pyeong_trades`·`nearby_trades`, 상세 결과의 `pyeongs`·`schools` 등)은 이름과 모양을 그대로 둔다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -92,7 +92,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   반려동물가능`, 직방에 네이버 `--facility`)는 명령마다 둔 `UsageHints` 표로 이 명령에서 주는 법을 hint 에 싣는다. 목록 옵션의
   틀린 값은 `split_csv` 가, 없는 옵션과 숫자로 못 바꾸는 값은 `run()` 이 찾는다. 표에 없는 옵션이 다른 소스 매물 검색에
   있으면 그 명령을 알린다 (`foreign_usage_hint`). 표가 없는 소스 명령(상세·단지·실거래 등)에 없는 옵션이면 이 명령의 옵션을
-  알리고 (그 옵션이 있는 다른 명령을 알리면 `real-price --limit` 처럼 같은 일을 하는 `--pages` 를 가렸다. 그때 네이버 `real-price` 는 `--pages` 였고 지금은 `--limit` 이다), 그룹에 없는 하위 명령이면 그 그룹의 하위 명령을 알린다 (`subcommand_hint`). 표는 각 소스 CLI 의 `USAGE_HINTS` 에 명령 경로(`jibsa naver search listings`)로 등록한다. 값을 바꿔
+  알리고 (그 옵션이 있는 다른 명령을 알리면 `real-price --limit` 처럼 같은 일을 하는 `--pages` 를 가렸다. 그때 네이버 `real-price` 는 `--pages` 였고 지금은 `--limit` 이다), 그룹에 없는 하위 명령이면 그 그룹의 하위 명령을 알린다 (`subcommand_hint`). 옵션이 하나도 없는 명령 그룹(`jibsa zigbang search`, `jibsa peterpanz search listings` 등)에 옵션을 주면 그 옵션을 받는(하위 그룹이면 그 아래 명령이 받는) 하위 명령을, 없으면 하위 명령 목록을 알린다 (`foreign_usage_hint`). 표는 각 소스 CLI 의 `USAGE_HINTS` 에 명령 경로(`jibsa naver search listings`)로 등록한다. 값을 바꿔
   받지는 않는다 (뜻이 조금 다른 조건을 멋대로 옮기지 않는다).
 - 지역·장소·학교·단지 이름을 위치 인자 하나로 받는 명령은 따옴표 없이 띄어 쓴 이름(`송파구 신천동`)을 `run()` 이 Click 에
   넘기기 전에 한 인자로 잇는다 (`joined_name_args`). 처음 이어진 위치 낱말 묶음만 잇고, 옵션을 건너 떨어진 낱말(번지 포함)은
@@ -106,7 +106,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 - 요청 모델 검증 실패의 message 는 검증 함수가 던진 문구 그대로다 (pydantic 이 붙이는 `Value error, ` 를 뗀다).
   hint 는 사용법 오류와 같은 `'<명령> --help' 로 사용법을 확인하세요` 다.
 - `--trade` 와 맞지 않는 가격 조건(전세 + 월세 상한 등)은 `infer_trade_types` 가 사용법 오류로 막는다. 직방·네이버·당근은
-  서버가 그 조건을 조용히 무시한다 (2026-10-10 실측). 어느 거래에 쓰라는 안내는 `allowed` 를 주지 않으면 네 소스 공통 유형
+  서버가 그 조건을 조용히 무시한다 (2026-10-10 실측). 어느 거래에 쓰라는 안내는 `allowed` 를 주지 않으면 모든 소스 공통 유형
   (`SHARED_TRADE_TYPES`)만 들어, 연세가 없는 소스에 '연세 거래에만 쓰세요' 라고 하지 않는다. 당근은 연세 범위(`yearly`)와
   당근 거래 유형(`allowed`)을 넘긴다.
 - 에러 JSON 의 `source` 는 기본으로 명령의 소스지만, `JibsaError.details['source']` 가 있으면 그 값이 이긴다.
@@ -124,7 +124,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
   `[참고] 연세는 1년치 월세를 한 번에 내는 제주 거래입니다: yearly_rent_manwon 1400 = 1년에 1,400만 원 (월세 아님)`)을 억 환산
   안내 앞에 붙인다. 만원 숫자만 보면 월세로 읽기 쉬워서다.
 - `emit` 은 결과 모델이나 dict 만 받는다. 리스트를 직접 내보내지 않고 목록은 `Page` 결과의 `items` 로 만든다 ([결과 틀](#결과-틀)).
-- 매물·단지 검색 결과의 찾은 위치는 `result` 안의 `region` 객체(페이지 칸 바로 뒤)이고 안의 칸은 네 소스가 맞다: 직방·네이버·다방은 `name`·`address`·`lat`·`lng`·`legal_division_code`(다방은 앞에 찾은 위치 종류 `kind`(`dong`·`station`·`university`·`point`)가 더 있다), 당근은 `name`(가장 작은 단위 이름)·`sido`·`sigungu`·`dong`·`region_id`다. 직방 지역 화면(`region-info`·`region-real-price`·`region-ranking`)의 `region` 은 `name`·`level`·`address`·`legal_division_code` 로 따로다. 옆 키(직방·네이버 `boundary`·`radius_km`, 다방 `scope`, 당근 지도 화면 범위면 `zoom`·`width_km`·`height_km`)는 사이트마다 찾는 방식이 달라 맞추지 않는다. 옛 '맞추지 않는다' 결정을 `region` 객체 안에 한해 2026-11-25 에 바꿨다 (사용자 결정). 2026-10-31 에이전트 검증(6회)에서 옆 키 차이로 틀린 일은 없었고, 에이전트는 범위를 `[범위]` 안내로 읽었다.
+- 매물·단지 검색 결과의 찾은 위치는 `result` 안의 `region` 객체(페이지 칸 바로 뒤)이고 안의 칸은 소스가 맞춘다: 직방·네이버·다방은 `name`·`address`·`lat`·`lng`·`legal_division_code`(다방은 앞에 찾은 위치 종류 `kind`(`dong`·`station`·`university`·`point`)가 더 있다), 피터팬은 `kind`(`dong`·`station`·`university`·`point`)·`name`·`address`·`lat`·`lng`(법정동 코드는 피터팬이 주지 않아 없다), 당근은 `name`(가장 작은 단위 이름)·`sido`·`sigungu`·`dong`·`region_id`다. 직방 지역 화면(`region-info`·`region-real-price`·`region-ranking`)의 `region` 은 `name`·`level`·`address`·`legal_division_code` 로 따로다. 옆 키(직방·네이버 `boundary`·`radius_km`, 다방 `scope`, 당근 지도 화면 범위면 `zoom`·`width_km`·`height_km`)는 사이트마다 찾는 방식이 달라 맞추지 않는다. 옛 '맞추지 않는다' 결정을 `region` 객체 안에 한해 2026-11-25 에 바꿨다 (사용자 결정). 2026-10-31 에이전트 검증(6회)에서 옆 키 차이로 틀린 일은 없었고, 에이전트는 범위를 `[범위]` 안내로 읽었다.
 - 이어 받을 수 있는 검색은 서비스 결과의 `next_position`(출력하지 않음)을 CLI 가 `jibsa.cli.common.paging.encode_next` 로 감싸 `emit(..., next_token=...)` 으로 `result` 의 `next` 에 넣는다 (이어 받을 수 없으면 `next` 는 `null`). 이어 받기 표에는 명령·지역·조건과 소스가 이어 받을 위치(핀 순서·커서·지역마다 offset)를 담고, 소스에 따라 찾은 지역도 담아 이어 받을 때 지역을 다시 찾지 않는다. 표는 `<state_dir>/next/<번호>.json` 에 하루 동안 두고 `next` 에는 표 내용으로 만든 10자 번호만 준다 (표를 값에 담으면 500~600자라 에이전트가 베껴 쓰는 데 토큰이 들고 틀리기 쉽다). `--next` 는 `decode_next` 가 표를 읽어 명령·조건이 다르면 다른 옵션을 `message` 에 적어 `INVALID_ARGUMENT` 로 막고, 표가 없거나(하루 지남·다른 컴퓨터) 표를 만든 jibsa 버전(`jibsa --version` 한 줄)이 다르면 처음부터 다시 찾으라고 알린다. 업데이트로 옵션이 없어지거나 위치의 꼴이 바뀌면 옛 표를 조건 비교·소스가 읽지 못해서다. 둘 다 명령의 `handle_errors` 밖에서 부르므로 사용법 오류(`HintedBadParameter`)로만 끝낸다. `--limit`·`--details`·`--fields`·`--pretty` 는 이어 받는 동안 바꿀 수 있다 (`RESUMABLE_PARAMS`).
 - 좌표(`lat`·`lng`)는 `emit` 이 소수 일곱째 자리로 반올림한다 (원본의 부동소수점 찌꺼기 `127.04934499999999` 를 지운다). 소수점 아래가 없는 실수는 정수로 쓴다 (`1000.0` → `1000`, `_tidy_numbers`). 매물마다 금액·면적에 붙는 `.0` 이 토큰만 쓴다.
 - 매물 목록 명령은 `FieldsOption`(`--fields`)을 받아 `emit(..., fields=...)` 로 넘긴다. `emit` 은 `result.items` 의 매물(통근 검색은 역마다의 `items`)에서 고른 필드와 `ALWAYS_FIELDS`(다음 명령에 넘길 `id`, 네이버 중복 묶음의 `realtor_count`·`asking_range`, 직방 아파트 묶음의 `mixed_prices`·`catalog_id`·`listing_ids`·`realtor_count`·`listing_kind`, 직방 상가 공실 묶음의 `vacant_section`)만 남긴다. 필드 이름은 `Listing` 과 하위 모델의 필드(`listing_field_names`)로 옵션을 읽을 때 검증해, 틀린 이름이 빠진 키(해당 없음)로 읽히지 않게 한다. 한 명령도 모드(동·역·단지·`--details`)마다 매물 모델이 달라 이 검증은 모든 명령의 필드로 보므로, 결과의 매물 모델에 없는 필드를 골랐으면 `emit` 이 `missing_fields_note` 로 `notes` 에 이 명령의 매물 필드를 알린다. 매물 목록을 내는 새 명령도 이 옵션을 단다.
@@ -170,7 +170,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
     건수는 **출력에 남은 항목만** 센다. 변환한 뒤 거르거나(반경·중복) `--limit` 으로 자르는 목록은 항목마다 `holding_unread_dates` 블록 안에서 바꿔 못 읽은 날짜를 돌려받아 두고, 거르고 자른 최종 목록의 것만 `keep_unread_dates` 로 명령 안내에 넣는다 (바로 `read_date` 만 부르면 출력에 없는 항목까지 센다). 못 읽은 것을 항목이 아닌 값에서 직접 모을 때는 `add_unread_date`. 목록 `--fields` 로 고르지 않은 날짜 칸(`UNREAD_DATE_FIELDS`: `registered_date`·`approved_date`·`confirmed_date`·`move_in`)은 `emit` 이 안내를 뺀다. 상세 조회를 덧붙이는 명령(다방 `search listings --details`)은 결과에 옮긴 값이 `null` 로 나갈 때만 알린다.
   - 연월 칸(`_month`)은 `read_month`(`core/dates.py`)로 읽는다. `YYYY-MM`·`YYYYMM`·`YYYY.MM` 을 받고, 값이 있는데 못 읽으면 `null` 이고 `[참고]` 가 칸과 원래 글자를 알린다 (`read_date` 와 같은 모음). 해당 칸: 직방·다방 `price-trend` 의 `month`, 직방 `region-info` 의 시세 추이·거래량 `month`, 직방 `complex` 의 `completed_month`, 네이버 `complex --pyeong-id` 관리비 `latest_month`, 다방 `region-ranking` 의 `price_month`·`prev_price_month`. jibsa 가 직접 계산한 연월과 사용자가 준 기간 칸은 해당하지 않고, `_year` 칸(네이버 주변 실거래 `completed_year`)은 읽지 못하면 안내 없이 `null` 이다.
   - 날짜에 글자를 붙이는 칸(입주일 `move_in` 의 `2026-12-01 이내`)은 그 칸의 규칙을 따른다. 입주일은 날짜를 읽지 못하면 받은 글자를 내지 않고 `null` 이고 원래 글자를 `입주일` 칸으로 같은 안내에 알린다 (`move_in_label`. 소스가 값 없음으로 준 `-` 는 안내 없는 `null`. 네이버 `listing` 은 입주 유형을 함께 알리는 자기 문구를 쓴다).
-  - 네 소스의 모든 출력 날짜·연월 칸과 입주일(네이버는 자기 문구)이 따른다 (2026-11-26 사용자 결정). 날짜 칸을 새로 만들거나 고칠 때도 이 규칙으로 맞춘다.
+  - 모든 소스의 출력 날짜·연월 칸과 입주일(네이버는 자기 문구)이 따른다 (2026-11-26 사용자 결정). 날짜 칸을 새로 만들거나 고칠 때도 이 규칙으로 맞춘다.
     다방 분양 상세의 입주 예정 `move_in` 도 날짜·연월로 못 읽으면 `null` 이고 `입주일` 로 알린다 (`sale_move_in`). 분양 일정표(`schedules`)의 시작·끝은 날짜·연월을 한 쌍의 칸으로 가르는 자기 `[참고]`(`_step_time`)를 쓴다.
 - 층(`floor`)은 `normalize_floor` 로 표기를 맞춘다 (지하 `지하1`, 반지하, 저·중·고 → 저층·중층·고층). `Listing` 출력에는 `floor` 바로 뒤에 숫자 `floor_number` 가 붙는다 (지하는 음수, 몇 층인지 모르면 `null`). 매물 유형에 층 칸이 없어 `floor` 가 해당 없음(키 없음)이면 `floor_number` 도 없다. 실거래 행과 단지 요약의 최저·최고 거래 같은 거래 하나의 층도 같은 꼴이라 `floor`(글자) 뒤에 `floor_number` 가 붙는다 (`core.listing.with_floor_number`).
 - 주소의 시·도는 정식 명칭(`서울특별시`, `강원특별자치도`)으로 맞춘다. `Listing.address` 는 검증기가
@@ -178,7 +178,7 @@ stdout JSON 은 명령이 무엇이든(한 건을 돌려주는 `listing`·`limit
 
 ### 거래 유형
 
-- `trade_type` 은 `매매`·`전세`·`월세`·`단기임대`·`연세` 다섯이다 (`TradeType`). 연세는 당근(제주)만 주고, 네 소스가 함께 쓰는 넷은 `SHARED_TRADE_TYPES` 다. 지원 거래 유형·기본값·가격 조건에 따른 거래 유형 추론은 명령별 CLI 선언과 사용자 문서를 따른다. 아파트·실거래·단기임대 서비스처럼 일부 유형만 지원하거나 기본 매매인 명령도 있다.
+- `trade_type` 은 `매매`·`전세`·`월세`·`단기임대`·`연세` 다섯이다 (`TradeType`). 연세는 당근(제주)만 주고, 모든 소스가 함께 쓰는 넷은 `SHARED_TRADE_TYPES` 다. 지원 거래 유형·기본값·가격 조건에 따른 거래 유형 추론은 명령별 CLI 선언과 사용자 문서를 따른다. 아파트·실거래·단기임대 서비스처럼 일부 유형만 지원하거나 기본 매매인 명령도 있다.
 - 단기임대를 월세로 내보내지 않는다. 보증금이 월세 한두 달치라 싼 월세로 읽힌다. 소스 표기: 네이버 `B3`,
   당근 `SHORT`, 직방은 요약의 `sales_type: 월세` + `contract: 단기` (거래 유형 필터 값은 `단기`).
 - 연세(당근 `YEAR`)도 월세로 내보내지 않는다. 1년치를 한 번에 내는 금액이라 월세로 읽으면 열두 배로 셈한다. `yearly_rent_manwon`
@@ -212,14 +212,15 @@ jibsa 는 **찾기까지만** 한다. 원 사이트를 대신하게 되는 정�
 
 | 소스 | 거래 가능 조건 | 목록 | 상세 |
 | --- | --- | --- | --- |
-| 직방 | 요약 `status: true`, 상세 `status: "open"`. 상가 `status: "open"`, 단기임대 상세 `status: true` + `checkStatus: COMPLETE`. 아파트 목록·묶음(`catalog`)은 노출 중인 매물만 온다. 아파트 상세(숫자 ID 아파트·`coalition-`)는 상태 필드가 없고 내려간 매물은 404 다 | 제외 | `ListingUnavailableError` (아파트 상세 404 는 `reason: APT_ITEM_NOT_FOUND`, 모르는 거래 유형이면 `UNKNOWN_TRADE_TYPE`). `catalog` 는 묶음에 매물이 없으면(첫 쪽 404) `LISTING_UNAVAILABLE` 에 `catalog_id`·`reason: EMPTY_CATALOG` |
+| 직방 | 요약 `status: true`, 상세 `status: "open"`. 상가 `status: "open"`, 단기임대 상세 `status: true` + `checkStatus: COMPLETE`. 아파트 목록·묶음(`catalog`)은 노출 중인 매물만 온다. 아파트 상세(숫자 ID 아파트·`coalition-`)는 상태 필드가 없고 내려간 매물은 404 다 | 제외 | `ListingUnavailableError` (아파트 상세 404 는 `reason: APT_ITEM_NOT_FOUND`, 모르는 거래 유형이면 `UNKNOWN_TRADE_TYPE`). 상가 상세는 상태를 주지 않으면(`null`) 상세를 내고 `[참고]`. `catalog` 는 묶음에 매물이 없으면(첫 쪽 404) `LISTING_UNAVAILABLE` 에 `catalog_id`·`reason: EMPTY_CATALOG` |
 | 네이버 | 응답 `isSuccess: true`, 아는 거래 유형 코드 (`TRADE_NAME_BY_CODE`) | 노출 중인 매물만 온다. 모르는 코드는 제외 | `ListingUnavailableError` (모르는 거래 유형이면 `reason: UNKNOWN_TRADE_TYPE`, 모르는 매물 유형이면 `UNKNOWN_REAL_ESTATE_TYPE`) |
 | 당근 | `ON_GOING`(판매중)·`RESERVED`(예약중)이고 `isHide`·`invisibleReason`·`invisibleInfos` 없음 (`is_available`), 아는 거래 조건이 있음. 상세는 비활성 중개소(`bizProfile.status` 가 `ACTIVE` 아님)도 막는다 | 제외. 목록 카드에는 중개소 상태가 없어 비활성 중개소 매물은 당근 웹처럼 목록에 나온다 | `ListingUnavailableError` (상태·사유 포함, 거래 조건이 없으면 `reason: NO_TRADE_INFO`, 비활성 중개소면 `BIZ_PROFILE_INACTIVE`) |
 | 다방 | 상세 `status` 가 비공개(0·3·4)가 아니고 `is_contract` 아님, 아는 거래 유형 (`TRADE_BY_SELLING_CODE`) | 목록 칸에 상태가 없어 다방 웹 목록과 같은 매물이 온다. 가격·거래 유형을 읽지 못한 매물은 제외 | `ListingUnavailableError` (비공개면 `status`, 계약 완료면 `status: contract`, 모르는 거래 유형이면 `reason: UNKNOWN_TRADE_TYPE`) |
+| 피터팬 | 상세 aptInfo `status` 가 `LIVE`(거래 완료·비공개는 aptInfo 없이 페이지 제목으로만 알린다), 아는 거래 유형 (`TRADE_TYPES` 의 이름) | 목록 칸에 거래 상태가 없어 피터팬 웹 목록과 같은 매물이 온다 (거래가 끝난 매물이 섞이는지는 가리지 못했다, [아직 가리지 못한 것](providers/peterpanz.md#아직-가리지-못한-것)). 거래 유형을 읽지 못한 매물은 제외 | `ListingUnavailableError` (거래 완료·비공개면 `status`(`COMPLETED`·`PRIVATE`), 없는 번호는 404 로 같은 에러, 모르는 거래 유형이면 `reason: UNKNOWN_TRADE_TYPE`). 상태를 주지 않으면(`null`·빈 글자) 상세를 내고 `[참고]` |
 
 ## 칸 이름 규칙
 
-출력 칸의 이름과 모양은 네 소스가 용어집 하나로 맞춘다 (2026-11-25 사용자 결정). 같은 뜻의 칸은 소스가 달라도 같은 이름이고, 한 이름은 한 뜻만 가진다. **새 칸을 만들거나 고칠 때 이 절을 따른다.** 용어집에 없는 개념은 아래 짜는 순서로 이름을 만들고 이 표에 한 줄 더한다. 옛 이름에서 새 이름으로의 대응은 [옛 이름 → 새 이름 표](../field-renames.md)에 있다 (사용자·에이전트용 문서라 규칙은 여기에만 둔다).
+출력 칸의 이름과 모양은 모든 소스가 용어집 하나로 맞춘다 (2026-11-25 사용자 결정). 같은 뜻의 칸은 소스가 달라도 같은 이름이고, 한 이름은 한 뜻만 가진다. **새 칸을 만들거나 고칠 때 이 절을 따른다.** 용어집에 없는 개념은 아래 짜는 순서로 이름을 만들고 이 표에 한 줄 더한다. 옛 이름에서 새 이름으로의 대응은 [옛 이름 → 새 이름 표](../field-renames.md)에 있다 (사용자·에이전트용 문서라 규칙은 여기에만 둔다).
 
 ### 이름 짜는 순서
 
@@ -249,6 +250,7 @@ jibsa 는 **찾기까지만** 한다. 원 사이트를 대신하게 되는 정�
 | 매물 | `listing` (`listing_count`, `listing_counts`) | `article` |
 | 실거래 | `trade` (결정 4) | `transaction`, `contract_date`, `deal` |
 | 중개거래·직거래 | `deal_type` ('중개거래'·'직거래') | `category`, `trade_category`, `direct` |
+| 사이트 웹 목록이 매물을 나눠 보여 주는 묶음 이름 | `section` (피터팬 '추천매물'·'THE 클린매물'·'이 지역 좋은 방'. 모르면 `null`) | |
 | 거래 유형 / 거래 탭 묶음 | `trade_type` / `trade_tab` | 값이 거래 유형인 `trade` |
 | 매매가 / 보증금·전세금 / 월세액 / 연세액 | `price` / `deposit` / `rent` / `yearly_rent` | 전세금을 `price_manwon` 에 담는 것 |
 | 관리비 / 권리금 / 중개보수 | `manage_cost` / `key_money` / `broker_fee` | `maintenance_fee`, `agent_fee` |

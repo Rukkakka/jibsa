@@ -19,6 +19,7 @@ from jibsa.cli import (
     daangn,
     dabang,
     naver,
+    peterpanz,
     zigbang,
 )
 from jibsa.cli.common.options import (
@@ -33,7 +34,7 @@ from jibsa.core.korean import LINE_NAME_PATTERN
 # 인자 하나 안에 공백 뒤(또는 맨 앞)의 옵션 모양('--limit', '-t')이 든 것. 주소의 '719-28' 같은 값은 걸리지 않는다
 JOINED_OPTION_PATTERN: re.Pattern[str] = re.compile(r'(?:^|\s)--?[A-Za-z][\w-]*')
 # 안내 표가 없는 명령에 없는 옵션을 줬을 때 이 명령의 옵션을 알리는 소스 (`foreign_usage_hint`)
-SOURCE_COMMANDS: frozenset[str] = frozenset({'zigbang', 'naver', 'daangn', 'dabang'})
+SOURCE_COMMANDS: frozenset[str] = frozenset({'zigbang', 'naver', 'daangn', 'dabang', 'peterpanz'})
 # 따옴표 없이 띄어 쓴 이름(`송파구 신천동`)을 하나로 잇는 위치 인자 (`joined_name_args`). 지역·장소·학교·단지 이름만 두고
 # ID 인자는 두지 않는다 (ID 두 개를 이어 찾지 않고 'unexpected extra argument' 로 알린다)
 NAME_ARGUMENTS: frozenset[str] = frozenset({
@@ -56,10 +57,12 @@ HANGUL_PATTERN: re.Pattern[str] = re.compile(r'[가-힣]')
 # 다른 소스 표현을 옮겨 쓴 사용법 오류에 힌트를 주는 명령 (UsageHints)
 USAGE_HINTS: dict[str, UsageHints] = {
     **zigbang.USAGE_HINTS, **naver.USAGE_HINTS, **daangn.USAGE_HINTS, **dabang.USAGE_HINTS,
+    **peterpanz.USAGE_HINTS,
 }
 # 예전 문서대로 부른 명령에 바뀐 사용법을 알린다 (`changed_usage_hint`)
 CHANGED_USAGE: dict[str, ChangedUsage] = {
     **zigbang.CHANGED_USAGE, **naver.CHANGED_USAGE, **daangn.CHANGED_USAGE, **dabang.CHANGED_USAGE,
+    **peterpanz.CHANGED_USAGE,
 }
 # Click 은 없는 하위 명령 이름을 repr 로 감싸(작은따옴표가 든 이름은 큰따옴표) 마침표를 붙이고, 비슷한 이름이 있으면
 # 'Did you mean' 을 잇는다
@@ -73,7 +76,7 @@ def joined_options_arg(args: Sequence[str]) -> str | None:
     실패한다. 2026-10-24 에이전트 검증 8명 중 4명, 2026-10-31 재검증 7건(zsh 에서 `P="--complex …"; jibsa … $P`)이
     이렇게 틀려 요청 전에 막고 셸 문제라고 알린다. 공백이 없는 인자(`--fields id,title`)는 보지 않는다.
     `guide` 의 절 이름은 문서 제목을 그대로 받아 옵션 모양이 들어간다 (`jibsa guide naver 'search listings --complex'`,
-    네 소스 문서에 그런 절이 있다. 2026-10-31 재검증에서 이 검사가 그 호출을 막았다).
+    다섯 소스 문서에 그런 절이 있다. 2026-10-31 재검증에서 이 검사가 그 호출을 막았다).
     """
     if next((arg for arg in args if not arg.startswith('-')), None) == 'guide':
         return None

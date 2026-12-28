@@ -5,7 +5,7 @@ build-backend = 'hatchling.build'
 [project]
 name = 'jibsa'
 version = '0.13.0'
-description = '부동산 매물·실거래가를 조회하는 LLM 에이전트용 CLI (직방·네이버 부동산·당근부동산·다방)'
+description = '부동산 매물·실거래가(피터팬은 매물만)를 조회하는 LLM 에이전트용 CLI (직방·네이버 부동산·당근부동산·다방·피터팬)'
 readme = 'README.md'
 license = 'MIT'
 # 상한은 두지 않는다. 두면 새 Python 의 pip 는 상한이 없던 옛 버전을 에러 없이 받고, uv 는 상한을 아예 보지 않는다.
@@ -19,6 +19,7 @@ keywords = [
     'naver',
     'daangn',
     'dabang',
+    'peterpanz',
     'cli',
     'llm',
     'ai-agent',
@@ -27,6 +28,7 @@ keywords = [
     '네이버 부동산',
     '당근부동산',
     '다방',
+    '피터팬',
     '매물',
     '실거래가',
     '아파트',
@@ -113,6 +115,7 @@ packages = ['src/jibsa']
 'docs/naver.md' = 'jibsa/naver.md'
 'docs/daangn.md' = 'jibsa/daangn.md'
 'docs/dabang.md' = 'jibsa/dabang.md'
+'docs/peterpanz.md' = 'jibsa/peterpanz.md'
 
 [tool.pytest.ini_options]
 testpaths = ['tests']

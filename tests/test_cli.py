@@ -456,7 +456,7 @@ def test_sources_do_not_import_each_other() -> None:
     # 소스끼리 부르지 않는다 (AGENTS.md). 예전에는 당근 위치 찾기가 직방·네이버를 불러, 당근 웹과 다른 결과를 내고 직방 요청
     # 제한이 당근 명령을 막았다 (#215). 소스 목록을 모두 아는 곳은 cli/app.py·cli/usage.py 뿐이다
     root = Path(__file__).resolve().parents[1] / 'src' / 'jibsa'
-    sources = ('zigbang', 'naver', 'daangn', 'dabang')
+    sources = ('zigbang', 'naver', 'daangn', 'dabang', 'peterpanz')
     found: list[str] = []
     for source in sources:
         others = {other for other in sources if other != source}
@@ -570,7 +570,7 @@ def test_every_source_command_is_in_api_monitor(monkeypatch: pytest.MonkeyPatch)
             walk(sub, (*path, name))
 
     walk(typer.main.get_command(app), ())
-    source_commands = {leaf for leaf in leaves if leaf[0] in ('zigbang', 'naver', 'daangn', 'dabang')}
+    source_commands = {leaf for leaf in leaves if leaf[0] in ('zigbang', 'naver', 'daangn', 'dabang', 'peterpanz')}
     monitored = {step.command for steps in monitor.GROUPS.values() for step in steps}
     assert source_commands - monitored == set()
     # 그룹 옵션으로 부르는 경로(search listings --complex)도 있어 그룹까지는 받는다. 그 밖은 없는 명령(오타)이다

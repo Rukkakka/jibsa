@@ -110,7 +110,7 @@ class DaangnRealsaleRegion(BaseModel):
 
     @model_serializer
     def with_name_parts(self) -> dict[str, Any]:
-        # 검색 중심 region 은 네 소스가 같은 칸이다 (`DaangnRegion` 과 같은 name·sido·sigungu·dong, 2026-11-25 사용자 결정)
+        # 검색 중심 region 은 네 소스(직방·네이버·당근·다방)가 같은 칸이다 (`DaangnRegion` 과 같은 name·sido·sigungu·dong, 2026-11-25 사용자 결정)
         return {**region_name_parts(self.name1, self.name2, self.name3), 'region_id': self.region_id, 'level': self.level}
 
 

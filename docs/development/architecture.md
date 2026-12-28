@@ -3,7 +3,7 @@
 jibsa 의 계층 구조와, 명령 하나가 실행될 때 요청이 흐르는 경로. 형식 규칙은
 [code-style.md](code-style.md), provider 모듈 작성 규칙은
 [provider-conventions.md](provider-conventions.md), 출력 형식은
-[output-contract.md](output-contract.md), 소스 고유 구현은 [직방](providers/zigbang.md)·[네이버](providers/naver.md)·[당근](providers/daangn.md)·[다방](providers/dabang.md)
+[output-contract.md](output-contract.md), 소스 고유 구현은 [직방](providers/zigbang.md)·[네이버](providers/naver.md)·[당근](providers/daangn.md)·[다방](providers/dabang.md)·[피터팬](providers/peterpanz.md)
 개발 가이드를 본다.
 
 ## 계층
@@ -114,7 +114,7 @@ jibsa 프로세스가 하나의 상태 파일을 공유**한다. LLM 이 명령�
   브라우저가 다른 출처 API 에 보내는 CORS 사전 요청(OPTIONS)도 훅을 거치지 않아, CDP 로 보고 나갈 때마다 1건씩 남긴다
   (`count_preflight`, 첫 화면과 우리 요청 모두). 사전 요청 결과를 기억하라는 헤더가 없는 사이트는 요청마다 OPTIONS 가 따라가,
   세지 않으면 서버로 가는 요청이 정책의 2배까지 된다 (직방 실측은 [직방 브라우저 요청](providers/zigbang.md#브라우저-요청)).
-  당근 GraphQL 도 다른 출처라 사전 요청이 따라가고, 같은 출처로 보내는 네이버·다방은 사전 요청이 없다.
+  당근 GraphQL 도 다른 출처라 사전 요청이 따라가고, 피터팬 API 도 첫 화면과 출처가 달라 사전 요청이 따라가고, 같은 출처로 보내는 네이버·다방은 없다.
   `scripts/ci/browser_check.py` 의 6번이 가짜 사이트로 서버가 받은 수와 기록한 수가 같은지 본다.
   첫 화면 문서나 그 요청 중 429 가 있으면 쿨다운을 건다 (제한을 끈 정책이면 걸지 않고, 우리 요청이 받는 429 를 보통 재시도가
   다룬다). 쿨다운은 우리 요청의 429 처럼 정책 값과 그 응답의 `Retry-After` 중 긴 쪽이고, 사이트 밖(광고·분석) 응답의 429 는
@@ -149,7 +149,7 @@ client.get(...) → 요청 제한 훅 → BrowserTransport.handle_request
 client.close() → 쿠키를 <state_dir>/browser/<source>.json 에 남기고 브라우저를 닫는다
 ```
 
-- 헤더: 사이트 웹이 실제로 보내는 것과 같게 한다 (2026-11-12 네 소스 실측). 두 가지로 나뉜다.
+- 헤더: 사이트 웹이 실제로 보내는 것과 같게 한다 (2026-11-12 네 소스 실측. 피터팬은 2026-12-22 모바일 웹 요청 47건). 두 가지로 나뉜다.
   - 크롬이 붙이는 헤더는 크롬 값을 쓴다. UA·Origin·Referer·쿠키·Accept-Language·`sec-*` 는 fetch 에 넘기지 않아 브라우저가
     연 페이지 기준으로 붙인다. 웹에서 페이지 열기인 요청(당근 상세 HTML 등)은 `extensions={NAVIGATION_EXTENSION: True}` 를
     달면, 크롬이 페이지를 열 때 붙이는 `accept`·`upgrade-insecure-requests` 를 붙인다. 이 값은 크롬 버전마다 달라 고정하지 않고

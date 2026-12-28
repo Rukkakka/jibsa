@@ -9,8 +9,20 @@ from jibsa.providers.zigbang.service.common.constants import (
 )
 
 
+NO_DIRECT_DEAL: str = (
+    '직방에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 또는 '
+    'jibsa peterpanz search listings room·villa·officetel·store·apt --condition 직거래 로 찾으세요'
+)
+NO_BALCONY_FILTER: str = '직방에는 베란다·테라스 조건이 없습니다'
+NO_HOUSEHOLD_FILTER: str = (
+    '직방에는 세대수 조건이 없습니다. 세대수는 jibsa naver search listings·jibsa daangn search listings·jibsa dabang search listings apt 의 '
+    '--household-min·--household-max 또는 jibsa peterpanz search listings apt --household 로 거릅니다'
+)
+_HOUSEHOLD_OPTIONS: tuple[str, ...] = ('--household', '--household-min', '--household-max')
 # room·--complex 에 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령의 다른 옵션 값과, 뜻이 같은 다른 소스
-# 표현이다 (당근 --condition 반려동물가능·대출가능, --structure 오픈형, --room 2개, 네이버 --move-in 바로입주·--facility)
+# 표현이다 (당근 --condition 반려동물가능·대출가능, --structure 오픈형, --room 2개, 네이버 --move-in 바로입주·--facility,
+# 피터팬 --room 쓰리룸이상·1.5룸, --floor 반지층/지하·2층~5층·6층~9층·10층이상·2~5층·6~9층·2층이상, --condition 전세자금대출·
+# 즉시입주가능·풀옵션·직거래·베란다/테라스)
 # 리뷰 오탐 (2026-12-02): room 은 평(--area-pyeong-*)·㎡(--area-*) 를 둘 다 받아 APT_HINTS 의 '면적은 ㎡ 로 주세요' 안내를 두지 않는다.
 # 다방 이름(--supply-area-pyeong-* 등)은 표에 없으면 일반 안내가 그 이름이 있는 다방 명령을 알린다
 # 당근에 0.12.0 까지 있던 --city·--expand 는 이 명령에서 지금도 맞는 사용법을 알린다 (2026-12-03 사용자 결정)
@@ -33,6 +45,18 @@ ROOM_HINTS: UsageHints = UsageHints(
         '2개': '--room 투룸',
         '3개': '--room 쓰리룸',
         '4개이상': '--room 포룸이상',
+        '쓰리룸이상': '--room 쓰리룸,포룸이상',
+        '반지층/지하': '--floor 반지하',
+        '전세자금대출': '--condition 전세대출',
+        '즉시입주가능': '--condition 즉시입주',
+        '직거래': NO_DIRECT_DEAL,
+        **dict.fromkeys(('베란다/테라스', '베란다', '테라스'), NO_BALCONY_FILTER),
+        '풀옵션': '직방에는 풀옵션 조건이 없습니다. 가전·가구는 --option 에어컨,냉장고,세탁기 처럼 고릅니다',
+        '1.5룸': '직방에는 1.5룸 구분이 없습니다. 원룸 구조는 --room 오픈형원룸·분리형원룸·복층형원룸',
+        **dict.fromkeys(
+            ('2층~5층', '6층~9층', '10층이상', '2~5층', '6~9층', '2층이상'),
+            '직방에는 층 구간 조건이 없습니다. 지상 층은 --floor 지상',
+        ),
     },
     by_option_value={
         # 네이버 --bathroom 은 '1개', 직방은 숫자다. '2개' 가 방 수(--room 투룸)로 가지 않게 이 옵션에서 먼저 본다
@@ -50,11 +74,13 @@ ROOM_HINTS: UsageHints = UsageHints(
         # 리뷰 오탐 (2026-12-03): 값 안내(by_value 의 '오픈형'·'분리형'·'복층')가 먼저라 값마다 맞는 --room 을 권한다. 이 줄은
         # 값이 표에 없을 때만 쓰인다
         '--structure': '--room 오픈형원룸',
-        '--move-in': '--condition 즉시입주',
+        # 네이버 --move-in 90일내 처럼 더 넓은 조건도 여기로 온다 (바로입주 는 by_value 가 먼저 안내한다)
+        '--move-in': '직방 입주일 조건은 즉시입주뿐입니다: --condition 즉시입주',
         '--move-in-now': '--condition 즉시입주',
         '--direction': '--condition 남향 (직방은 남향만 거른다)',
         '--city': "직방에는 --city 가 없습니다. 지역 이름 앞에 구 이름을 붙이세요 (예: '강남구 신사동')",
-        '--deal': '직방에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 로 찾으세요',
+        '--deal': NO_DIRECT_DEAL,
+        **dict.fromkeys(_HOUSEHOLD_OPTIONS, NO_HOUSEHOLD_FILTER),
         '--sort': '직방 room 은 직방 목록 순서(안심추천·안심일반·일반)로만 줍니다. 가까운 매물은 결과의 distance_km 로 고르세요',
         '--rent-includes-manage-cost': '직방은 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
         '--expand': '주변까지 보려면 search listings room 에서 --radius 로 반경을 넓히세요 (최대 5km). 단지 매물(--complex)에는 반경이 없습니다',
@@ -74,6 +100,8 @@ APT_HINTS: UsageHints = UsageHints(
         '--supply-area-pyeong-max': '면적은 ㎡ 로 주세요: --area-max (전용) 이나 --supply-area-max (공급), 1평 = 3.3058㎡',
         '--contract-area-pyeong-min': '면적은 ㎡ 로 주세요: --area-min (전용) 이나 --supply-area-min (공급), 1평 = 3.3058㎡',
         '--contract-area-pyeong-max': '면적은 ㎡ 로 주세요: --area-max (전용) 이나 --supply-area-max (공급), 1평 = 3.3058㎡',
+        '--deal': NO_DIRECT_DEAL,
+        **dict.fromkeys(_HOUSEHOLD_OPTIONS, NO_HOUSEHOLD_FILTER),
     },
 )
 
@@ -100,7 +128,10 @@ class _ComplexUsageHints(UsageHints):
 
 COMPLEX_HINTS: UsageHints = _ComplexUsageHints(
     by_value={
-        value: usage + _OFFICETEL_ONLY for value, usage in ROOM_HINTS.by_value.items() if not usage.startswith('-t ')
+        # 이 명령의 옵션을 권하지 않는 문장은 건물 ID 와 상관없어 꼬리말을 붙이지 않는다
+        value: usage if usage in (NO_DIRECT_DEAL, NO_BALCONY_FILTER) else usage + _OFFICETEL_ONLY
+        for value, usage in ROOM_HINTS.by_value.items()
+        if not usage.startswith('-t ')
     },
     by_option_value={
         '--bathroom': {value: usage + _OFFICETEL_ONLY for value, usage in ROOM_HINTS.by_option_value['--bathroom'].items()},

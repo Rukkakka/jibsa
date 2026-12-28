@@ -1,17 +1,17 @@
 # AGENTS.md
 
-직방·네이버 부동산·당근부동산·다방의 **현재 거래 가능한 매물**을 조회하는 CLI (`jibsa`).
+직방·네이버 부동산·당근부동산·다방·피터팬의 **현재 거래 가능한 매물**을 조회하는 CLI (`jibsa`).
 LLM 에이전트가 셸로 호출하는 도구라, 출력 형식과 에러 형식이 곧 API 다.
 CLI 코드는 모두 `src/jibsa/` 아래에 있다.
 사용자 문서(CLI 사용법)는 `docs/` 바로 아래, 개발 문서(구현 규약·소스별 개발 가이드)는 `docs/development/`에 있다.
 처음 기여하는 사람용 안내는 `CONTRIBUTING.md` 다.
-매일 새벽 직방·당근·다방의 모든 CLI 명령을 실제로 불러 보는 감시(네이버는 로컬에서)는 `scripts/monitor/` 와 `.github/workflows/api-monitor.yml` 이다 ([매일 API 감시](docs/development/README.md#매일-api-감시)).
+매일 새벽 직방·당근·다방·피터팬의 모든 CLI 명령을 실제로 불러 보는 감시(네이버는 로컬에서)는 `scripts/monitor/` 와 `.github/workflows/api-monitor.yml` 이다 ([매일 API 감시](docs/development/README.md#매일-api-감시)).
 
 ## 구조
 
 | 경로 | 내용 |
 | --- | --- |
-| `cli/` | Typer 명령 (`limits`, `guide`, `install-browser`, `zigbang`/`naver`/`daangn`/`dabang` 하위 명령. 소스마다 `<소스>/` 폴더에 명령 하나 = 파일 하나, [CLI 모듈 구성](docs/development/architecture.md#cli-모듈-구성)), 사용법 오류 전처리와 힌트 (`usage.py`), 여러 소스 CLI 가 함께 쓰는 모듈 `common/` (JSON·에러 출력 `output.py`, 공용 옵션 별칭과 옵션 값 검사·사용법 힌트 표 형식 `options.py`, 설치 버전 줄 `version.py`, 매물 검색 이어 받기 표 `paging.py`) |
+| `cli/` | Typer 명령 (`limits`, `guide`, `install-browser`, `zigbang`/`naver`/`daangn`/`dabang`/`peterpanz` 하위 명령. 소스마다 `<소스>/` 폴더에 명령 하나 = 파일 하나, [CLI 모듈 구성](docs/development/architecture.md#cli-모듈-구성)), 사용법 오류 전처리와 힌트 (`usage.py`), 여러 소스 CLI 가 함께 쓰는 모듈 `common/` (JSON·에러 출력 `output.py`, 공용 옵션 별칭과 옵션 값 검사·사용법 힌트 표 형식 `options.py`, 설치 버전 줄 `version.py`, 매물 검색 이어 받기 표 `paging.py`) |
 | `core/http/` | `BaseHTTPClient` (`client.py`) — httpx 클라이언트 수명주기, `create_base_url`. HTTP 에러 응답을 에러 문구로 바꾸기 `errors.py` (`raise_for_status`, `describe_failed_attempt`, 본문의 민감 정보 가리기, 주소의 userinfo 제거 `strip_userinfo`, 덤 조회가 잡는 실패 `OPTIONAL_LOOKUP_BASE_ERRORS`), 재시도 판정과 `Retry-After` 읽기 `retry.py` (`should_retry_idempotent`, `retry_after_too_long`, `wait_retry_after`). `__init__.py` 는 순환 import 를 막으려고 아무것도 다시 내보내지 않는다 |
 | `core/browser/` | `BrowserTransport` (`transport.py`) — httpx 요청을 사이트 첫 화면을 연 Chromium(scrapling) 안의 fetch 로 보낸다. 한 명령의 기록 `session.py`, 남긴 쿠키 `cookies.py`, 프록시 설정 `proxy.py`, 브라우저 안 fetch `fetch.py`, 브라우저 에러 `errors.py`, `jibsa install-browser` (`install.py`) |
 | `core/state.py` | 상태 폴더(요청 제한 기록·브라우저 쿠키·이어 받기 표)의 위치와 안전한 쓰기 (`state_dir`, `write_text_atomic`, `StateDirError`) |
@@ -20,13 +20,13 @@ CLI 코드는 모두 `src/jibsa/` 아래에 있다.
 | `core/dates.py` | 날짜 읽기. 출력 날짜 칸을 읽고 못 읽은 글자를 모아 `emit` 이 `[참고]` 로 알리게 하는 `read_date`·`read_month`, 거르기용 `iso_date` |
 | `core/result.py` | 명령 결과의 공통 부모 `Result` (`emit` 이 결과 맨 위에 붙이는 `notes`), 목록 결과의 공통 부모 `Page`·`OptionalPage` (페이지 칸 `total`·`total_approximate`·`returned`·`limit`·`has_more`·`next` 와 `items`. `emit` 이 `{notes, result}` 틀과 칸 순서를 맞춘다), 정문 함수(`providers/<source>/__init__.py`)를 파이썬에서 불러도 `[참고]`·`[제외]` 가 결과 `notes` 에 들어가게 하는 포장 `with_notes`, 안내에 쓰는 사이트 이름 `SITE_NAMES` |
 | `core/listing.py` | 공통 `Listing` / `ListingDetail` 모델, 거래 유형 (`TradeType`·`SHARED_TRADE_TYPES`), 매물 칸 다듬기 (층·입주·주차) |
-| `core/numbers.py` | 금액·숫자 값 (만원 환산 `won_to_manwon`, `js_round`), 네 소스가 함께 쓰는 범위·금액 묶음 모델 (`AmountRange`·`AmountSet`·`NumberRange`)과 한국어 거래 이름 → 거래별 묶음 출력 키 짝 `TRADE_KEY_BY_NAME` (`매매` → `sale`) |
+| `core/numbers.py` | 금액·숫자 값 (만원 환산 `won_to_manwon`, `js_round`), 모든 소스가 함께 쓰는 범위·금액 묶음 모델 (`AmountRange`·`AmountSet`·`NumberRange`)과 한국어 거래 이름 → 거래별 묶음 출력 키 짝 `TRADE_KEY_BY_NAME` (`매매` → `sale`) |
 | `core/address.py` | 주소 다듬기 (`normalize_address`·`join_address`), 시·도 정식 이름 `SIDO_OFFICIAL_NAMES` |
 | `core/errors.py` | `JibsaError` 계열 — CLI 가 `{"error": {...}}` 로 내보내는 에러 |
 | `core/schema.py` | `RequestModel` (`extra='forbid'`) / `ResponseModel` (`extra='allow'`), 목록 칸 null 을 키 없음으로 읽는 `drop_null_lists` 와 객체 목록 안 null 원소를 빼고 칸마다 세는 `drop_null_items`·`null_items` (소스 기반 응답 모델이 wrap 검증기 `validate_dropping_nulls` 로 부른다. `| None` 칸의 null 은 모름으로 둔다) |
 | `core/geo.py` | geohash·거리 계산, 한국 좌표 범위, 기본 검색 반경 |
-| `core/korean.py` | 한글 이름 뒤 조사 고르기 (`particle`, `quoted`), 행정동 검색어에 법정동 힌트 (`legal_dong_hint`), 법정동 코드 단위 (`is_province_code`, `is_district_code`, `is_dong_code`, `is_ri_code`)와 10자리로 채우기 (`full_legal_division_code`) |
-| `providers/<source>/` | `api/` 아래층 (`client.py` · `models/`(`request/` · `response/` 요청·응답 모델), 당근은 `relay.py` · `parser.py` 도) → `service/` 윗층. service 는 기능별 폴더(`constants.py` 상수 · `models.py` 모델(명령마다 갈리면 `models/` 폴더) · 폴더 안 공용 `common.py` · 명령·주제 이름 모듈, 소스 전체가 쓰는 것은 `service/common/` 의 내용 이름 파일), request·response 는 같은 기능 이름의 모듈(명령별로 나뉜 기능은 같은 경로의 폴더) ([모듈 구성](docs/development/provider-conventions.md#모듈-구성)) |
+| `core/korean.py` | 한글 이름 뒤 조사 고르기 (`particle`, `quoted`), 행정동 검색어에 법정동 힌트 (`legal_dong_hint`), 시·군·구 이름 모양 판정 (`is_district_word`), 법정동 코드 단위 (`is_province_code`, `is_district_code`, `is_dong_code`, `is_ri_code`)와 10자리로 채우기 (`full_legal_division_code`) |
+| `providers/<source>/` | `api/` 아래층 (`client.py` · `models/`(`request/` · `response/` 요청·응답 모델), 당근은 `relay.py` · `parser.py`, 피터팬은 `parser.py` 도) → `service/` 윗층. service 는 기능별 폴더(`constants.py` 상수 · `models.py` 모델(명령마다 갈리면 `models/` 폴더) · 폴더 안 공용 `common.py` · 명령·주제 이름 모듈, 소스 전체가 쓰는 것은 `service/common/` 의 내용 이름 파일), request·response 는 같은 기능 이름의 모듈(명령별로 나뉜 기능은 같은 경로의 폴더) ([모듈 구성](docs/development/provider-conventions.md#모듈-구성)) |
 
 소스별 비공식 API 의 엔드포인트·필드 의미는 각 provider 의 `api/client.py` docstring 과
 `api/models/response/` 모델 설명에 있다. 엔드포인트를 추가·수정하기 전에 먼저 읽고, 응답 형태는
@@ -75,7 +75,7 @@ CLI 직접 조회나 원본 응답으로 확인한다.
 
 소스별 개발 가이드 (`docs/development/providers/`) — 그 소스에만 있는 구현·예외
 
-- [당근](docs/development/providers/daangn.md) · [네이버](docs/development/providers/naver.md) · [직방](docs/development/providers/zigbang.md) · [다방](docs/development/providers/dabang.md)
+- [당근](docs/development/providers/daangn.md) · [네이버](docs/development/providers/naver.md) · [직방](docs/development/providers/zigbang.md) · [다방](docs/development/providers/dabang.md) · [피터팬](docs/development/providers/peterpanz.md)
 
 ## 문서 갱신
 
@@ -84,7 +84,7 @@ README는 로고·배지·기능 요약·빠른 시작(가상 매물 출력 예�
 페이지로도 쓰여 상대 링크와 heading 앵커가 깨지므로, README 안의 링크는 같은 문서를 가리키는 것까지 GitHub 전체 주소로 적는다.
 사용자 문서는 `docs/` 바로 아래, 개발 문서는 `docs/development/`에 둔다. CLI 문서는 LLM 에이전트에게 주는 사용 규칙이기도 하다.
 
-`docs/llm.md` 는 에이전트가 가장 먼저 읽는 요약이고 `jibsa guide` 가 그대로 출력한다. 소스 문서(`docs/common.md`·`zigbang.md`·`naver.md`·`daangn.md`·`dabang.md`)는 `jibsa guide <소스> <절 이름>` 으로 그 절을 출력한다 (절 이름이 없으면 절 목록, `--all` 이면 통째로) (모두 설치본에는 패키지 안으로 복사된다). 그래서 절 제목에 명령 이름을 백틱으로 쓴다 (`jibsa guide zigbang listing` 이 그 절을 고른다). 짧게 유지하고 (200줄 이하), 링크는 설치본에서도 열리게 GitHub 전체 주소로 쓴다. 옵션 표·실측 근거는 넣지 않고 명령 고르기·출력 읽기·틀리기 쉬운 점·에러 대응만 적은 뒤 자세한 절로 링크한다 (같은 조건의 소스별 옵션 대조 표는 틀리기 쉬운 점이라 둔다). `docs/common.md`·소스 문서도 설치본에 들어가 `jibsa guide` 로 출력되므로, 다른 파일로 가는 링크는 GitHub 전체 주소로 쓴다 (같은 문서 안의 앵커 링크는 그대로 둔다).
+`docs/llm.md` 는 에이전트가 가장 먼저 읽는 요약이고 `jibsa guide` 가 그대로 출력한다. 소스 문서(`docs/common.md`·`zigbang.md`·`naver.md`·`daangn.md`·`dabang.md`·`peterpanz.md`)는 `jibsa guide <소스> <절 이름>` 으로 그 절을 출력한다 (절 이름이 없으면 절 목록, `--all` 이면 통째로) (모두 설치본에는 패키지 안으로 복사된다). 그래서 절 제목에 명령 이름을 백틱으로 쓴다 (`jibsa guide zigbang listing` 이 그 절을 고른다). 짧게 유지하고 (200줄 이하), 링크는 설치본에서도 열리게 GitHub 전체 주소로 쓴다. 옵션 표·실측 근거는 넣지 않고 명령 고르기·출력 읽기·틀리기 쉬운 점·에러 대응만 적은 뒤 자세한 절로 링크한다 (같은 조건의 소스별 옵션 대조 표는 틀리기 쉬운 점이라 둔다). `docs/common.md`·소스 문서도 설치본에 들어가 `jibsa guide` 로 출력되므로, 다른 파일로 가는 링크는 GitHub 전체 주소로 쓴다 (같은 문서 안의 앵커 링크는 그대로 둔다).
 
 | 바뀐 것 | 고칠 문서 |
 | --- | --- |

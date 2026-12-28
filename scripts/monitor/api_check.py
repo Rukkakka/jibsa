@@ -1,6 +1,6 @@
 """소스마다 모든 CLI 명령을 실제로 불러 비공식 API 가 깨졌는지 본다 (매일 새벽 `.github/workflows/api-monitor.yml`).
 
-매일 실행은 `DAILY_GROUPS`(직방·당근·다방)만 돈다. 네이버는 GitHub 러너에서 응답을 받지 못해 매일 실행에서 빼고, 필요할 때 로컬에서
+매일 실행은 `DAILY_GROUPS`(직방·당근·다방·피터팬)만 돈다. 네이버는 GitHub 러너에서 응답을 받지 못해 매일 실행에서 빼고, 필요할 때 로컬에서
 `run naver` 로 돌린다.
 
 명령마다 넷으로 나눈다 (docs/development/README.md '매일 API 감시'). 고장은 jibsa 가 실제로 안 될 때만 쓴다 (2026-11-23 사용자 결정).
@@ -122,6 +122,7 @@ ZIGBANG_LISTING: tuple[str, ...] = ('zigbang', 'listing')
 NAVER_LISTINGS: tuple[str, ...] = ('naver', 'search', 'listings')
 DAANGN_LISTINGS: tuple[str, ...] = ('daangn', 'search', 'listings')
 DABANG_LISTINGS: tuple[str, ...] = ('dabang', 'search', 'listings')
+PETERPANZ_LISTINGS: tuple[str, ...] = ('peterpanz', 'search', 'listings')
 
 # 러너 하나가 소스 하나를 돈다. 러너마다 IP 와 요청 제한 상태가 따로라 한 소스가 막혀도 다른 소스 검사는 그대로 된다.
 # 매물 검색은 찾는 방식(동 이름 경계·역 반경·좌표 반경·단지)마다 쓰는 API 가 달라 방식별로 부른다. --limit 은 작게 준다
@@ -578,10 +579,50 @@ GROUPS: dict[str, tuple[Step, ...]] = {
         # 학교·학원·인구·시설 순위는 동네정보 순위 주소(region-info/{주제}/ranking/{항목})다
         Step('구 안 학원 순위 강남구', ('dabang', 'region-ranking'), ('강남구', '--sort', '학원수', '--limit', '3'), 'items'),
     ),
+    # 피터팬은 API 가 바뀌어도 에러 없이 0건을 줄 수 있어 매물이 많은 곳만 쓰고 빈 목록을 고장으로 본다
+    'peterpanz': (
+        Step(
+            '위치 찾기 관악드림타운', ('peterpanz', 'search', 'locations'), ('관악드림타운',), 'complexes.items',
+            (Capture('complex', 'complexes.items', 'complex_id'),),
+        ),
+        # 찾는 방식마다 다른 요청 경로다: 역 번호·동 번호·역 반경(사각형)·대학(사각형)·좌표(사각형)·기본순(섞기 순서 번호)
+        Step(
+            '원룸 역 신림역 (역 번호)', PETERPANZ_LISTINGS + ('room',), ('신림역', '--limit', '2'), 'items',
+            (Capture('room', 'items', 'id'), Capture('room_next', '', 'next')),
+        ),
+        Step('원룸 역 이어 받기 신림역', PETERPANZ_LISTINGS + ('room',), ('신림역', '--limit', '2', '--next', '{room_next}'), 'items'),
+        Step('원룸 상세', ('peterpanz', 'listing'), ('{room}',), 'id'),
+        Step('원룸 동 신림동 (동 번호)', PETERPANZ_LISTINGS + ('room',), ('신림동', '--limit', '2'), 'items'),
+        Step('원룸 역 반경 신림역 (사각형)', PETERPANZ_LISTINGS + ('room',), ('신림역', '--radius', '0.5', '--limit', '2'), 'items'),
+        Step('원룸 대학 홍익대학교 서울캠퍼스 (사각형)', PETERPANZ_LISTINGS + ('room',), ('홍익대학교 서울캠퍼스', '--limit', '2'), 'items'),
+        Step('원룸 좌표 (사각형)', PETERPANZ_LISTINGS + ('room',), ('--lat', '37.4842', '--lng', '126.9297', '--limit', '2'), 'items'),
+        Step(
+            '원룸 기본순 신림역', PETERPANZ_LISTINGS + ('room',), ('신림역', '--sort', '기본순', '--limit', '2'), 'items',
+            (Capture('room_random_next', '', 'next'),),
+        ),
+        Step(
+            '원룸 기본순 이어 받기 신림역 (섞기 순서 번호)', PETERPANZ_LISTINGS + ('room',),
+            ('신림역', '--sort', '기본순', '--limit', '2', '--next', '{room_random_next}'), 'items',
+        ),
+        Step('빌라 동 신림동', PETERPANZ_LISTINGS + ('villa',), ('신림동', '--limit', '2'), 'items'),
+        Step('오피스텔 역 신림역', PETERPANZ_LISTINGS + ('officetel',), ('신림역', '--limit', '2'), 'items'),
+        Step('상가 동 신림동', PETERPANZ_LISTINGS + ('store',), ('신림동', '--limit', '2'), 'items'),
+        Step(
+            '아파트 동 신림동 (아파트 지도 동 번호)', PETERPANZ_LISTINGS + ('apt',), ('신림동', '--limit', '2'), 'items',
+            (Capture('apt_next', '', 'next'),),
+        ),
+        Step('아파트 동 이어 받기 신림동', PETERPANZ_LISTINGS + ('apt',), ('신림동', '--limit', '2', '--next', '{apt_next}'), 'items'),
+        Step('아파트 역 신림역 (사각형 0.7km)', PETERPANZ_LISTINGS + ('apt',), ('신림역', '--limit', '2'), 'items'),
+        Step(
+            '아파트 단지', PETERPANZ_LISTINGS + ('apt',), ('--complex', '{complex}', '--limit', '2'), 'items',
+            (Capture('apt', 'items', 'id'),),
+        ),
+        Step('아파트 상세', ('peterpanz', 'listing'), ('{apt}',), 'id'),
+    ),
 }
 
 # 매일 실행(워크플로 matrix)이 도는 소스. matrix 와 같게 둔다. 네이버는 GitHub 러너에서 응답을 받지 못해 로컬에서만 돌린다
-DAILY_GROUPS: tuple[str, ...] = ('zigbang', 'daangn', 'dabang')
+DAILY_GROUPS: tuple[str, ...] = ('zigbang', 'daangn', 'dabang', 'peterpanz')
 # 직방 첫 화면이 바로 불러오는 _app 번들. 웹 SDK 설정(`requestHeaders = {"sdk-version": ...}`)이 여기 있다 (2026-11-12 실측: 9개 중
 # 아파트 0.128.0 과 단기임대 zigbang-stay-sdk:0.11.0 이 든 2개. 2026-11-18 에는 0.128.0·0.13.0·zigbang-stay-sdk:0.12.0,
 # 2026-12-04 에는 0.135.0·0.19.0·zigbang-stay-sdk:0.12.0)
@@ -1401,7 +1442,7 @@ def _update_issues(results: list[dict[str, Any]], dry_run: bool) -> None:
     """고장은 api-broken, 경고는 api-warning, 사흘 연속 확인 못 함은 api-blocked 이슈로 알린다.
 
     api-broken 은 모든 소스 판정이 정상이거나 경고일 때, api-blocked 는 확인 못 함이 없을 때 닫는다. api-warning 은 경고 줄이 없고
-    모든 매일 소스가 주 1회 검사로 웹 값을 모두 확인했을 때(`weekly_checked`)만 닫는다. 예약 실행은 월요일에만 그 검사를 돌아, 검사가
+    주 1회 검사가 있는 모든 매일 소스가 그 검사로 웹 값을 모두 확인했을 때(`weekly_checked`)만 닫는다. 예약 실행은 월요일에만 그 검사를 돌아, 검사가
     돌지 않았거나 번들을 받지 못한 날 경고가 없는 것은 해결된 것이 아니다.
     """
     table, link = _table(results), _run_link()
@@ -1438,8 +1479,10 @@ def _update_issues(results: list[dict[str, Any]], dry_run: bool) -> None:
                 write=True, dry_run=dry_run)
         else:
             _gh('issue', 'comment', str(number), '--body', body, write=True, dry_run=dry_run)
-    # 옛 결과 파일에는 weekly_checked 가 없어 False 로 본다
-    elif number is not None and all(result.get('weekly_checked', False) for result in results if result['group'] in DAILY_GROUPS):
+    # 옛 결과 파일에는 weekly_checked 가 없어 False 로 본다. 주 1회 검사가 없는 소스(피터팬)는 weekly_checked 가 늘 False 라 보지 않는다
+    elif number is not None and all(
+        result.get('weekly_checked', False) for result in results if result['group'] in DAILY_GROUPS and result['group'] in WEEKLY_CHECKS
+    ):
         _gh('issue', 'close', str(number), '--comment', f'{_today()} 주 1회 검사에서 경고가 없다{link}', write=True, dry_run=dry_run)
 
     previous = [{result['group']: result['status'] for result in report['results']} for report in _previous_reports(BLOCKED_STREAK - 1)]

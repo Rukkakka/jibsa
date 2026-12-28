@@ -43,10 +43,10 @@ NOT_APPLICABLE_PRICE_FIELDS: dict[str, frozenset[str]] = {
     '연세': frozenset({'price_manwon', 'rent_manwon'}),
 }
 
-Source = Literal['naver', 'zigbang', 'daangn', 'dabang']
+Source = Literal['naver', 'zigbang', 'daangn', 'dabang', 'peterpanz']
 # 연세는 1년치 월세를 한 번에 내는 제주 거래로, 당근만 준다 (YearTrade)
 TradeType = Literal['매매', '전세', '월세', '단기임대', '연세']
-# 네 소스가 함께 쓰는 거래 유형. 연세가 없는 소스의 거래 유형 안내(`infer_trade_types`)에 연세를 섞지 않는다
+# 다섯 소스가 함께 쓰는 거래 유형. 연세가 없는 소스의 거래 유형 안내(`infer_trade_types`)에 연세를 섞지 않는다
 SHARED_TRADE_TYPES: tuple[TradeType, ...] = ('매매', '전세', '월세', '단기임대')
 # 예약 상태를 알려 주는 소스(당근)의 거래 상태. 거래완료는 내보내지 않는다 (만료 매물)
 ListingStatus = Literal['판매중', '예약중']

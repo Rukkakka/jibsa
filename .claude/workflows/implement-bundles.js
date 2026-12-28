@@ -4,7 +4,7 @@
 export const meta = {
   name: 'implement-bundles',
   description: '사용자가 허락한 구현 계획의 묶음을 지시서 검사 결과(briefCheck)가 있을 때만 coder 로 돌리고(공통 묶음을 소스별 묶음보다 먼저, 공통·소스마다 first 묶음 먼저, 나머지는 파일이 겹치지 않아 공통끼리·같은 소스끼리도 동시에 셋까지), 모두 끝나면 doc-writer 하나가 문서를 맞춘다. git 쓰기는 하지 않는다',
-  whenToUse: '사용자가 "implement-bundles 로 구현한다" 고 적힌 구현 계획을 허락했을 때만 주 에이전트가 부른다 (AGENTS.md 작업 절차, CLAUDE.md). args: { bundles: [{ name, source: zigbang|naver|daangn|dabang|common, files: [고칠 파일], brief: 지시서, first?: true(같은 소스의 다른 묶음이 기대는 묶음, 먼저 돈다. 공통 묶음끼리도 같다), effort?: medium|high }], baseline: 주 에이전트가 묶음을 띄우기 전에 바뀔 명령·바뀌면 안 되는 명령의 출력을 저장한 scratchpad 경로(없으면 시작하지 않는다), briefCheck: 주 에이전트가 brief-checker 결과를 지적마다 처리한 기록 파일의 scratchpad 경로(없으면 시작하지 않는다), docs?: { brief, files?, effort? }, workerLiveChecks?: true(작업자도 실제 조회 1회. 기본은 주 에이전트가 고치기 전·후 비교를 해서 작업자는 하지 않는다) }. 작업자·문서 작업자 모델은 sonnet 고정이라 지시서에는 docs/development/agents.md "맡길 때 지시서에 넣는 것" 의 항목을 적고 문서에 들어갈 사실도 적는다 (CLAUDE.md). 작업자는 자기 files 만 고치고 CHANGELOG·docs/llm.md·감시 목록 같은 공용 파일은 보고만 한다. args 없이 불렸으면 아무것도 띄우지 않는다.',
+  whenToUse: '사용자가 "implement-bundles 로 구현한다" 고 적힌 구현 계획을 허락했을 때만 주 에이전트가 부른다 (AGENTS.md 작업 절차, CLAUDE.md). args: { bundles: [{ name, source: zigbang|naver|daangn|dabang|peterpanz|common, files: [고칠 파일], brief: 지시서, first?: true(같은 소스의 다른 묶음이 기대는 묶음, 먼저 돈다. 공통 묶음끼리도 같다), effort?: medium|high }], baseline: 주 에이전트가 묶음을 띄우기 전에 바뀔 명령·바뀌면 안 되는 명령의 출력을 저장한 scratchpad 경로(없으면 시작하지 않는다), briefCheck: 주 에이전트가 brief-checker 결과를 지적마다 처리한 기록 파일의 scratchpad 경로(없으면 시작하지 않는다), docs?: { brief, files?, effort? }, workerLiveChecks?: true(작업자도 실제 조회 1회. 기본은 주 에이전트가 고치기 전·후 비교를 해서 작업자는 하지 않는다) }. 작업자·문서 작업자 모델은 sonnet 고정이라 지시서에는 docs/development/agents.md "맡길 때 지시서에 넣는 것" 의 항목을 적고 문서에 들어갈 사실도 적는다 (CLAUDE.md). 작업자는 자기 files 만 고치고 CHANGELOG·docs/llm.md·감시 목록 같은 공용 파일은 보고만 한다. args 없이 불렸으면 아무것도 띄우지 않는다.',
   phases: [
     { title: '공통 구현', detail: '소스에 매이지 않은 묶음을 소스별 묶음보다 먼저. first 묶음을 차례로 먼저, 나머지는 동시에 셋까지' },
     { title: '소스별 구현', detail: '소스마다 first 묶음을 차례로 먼저, 나머지는 같은 소스도 동시에 셋까지, 소스끼리는 동시에' },
@@ -12,7 +12,7 @@ export const meta = {
   ],
 }
 
-const SOURCES = ['zigbang', 'naver', 'daangn', 'dabang']
+const SOURCES = ['zigbang', 'naver', 'daangn', 'dabang', 'peterpanz']
 // 같은 소스의 묶음을 동시에 돌리는 수 (docs/development/agents.md "동시에 띄울 때"). 동시 실행 상한(SAME_SOURCE_MAX)은
 // 두 워크플로(web-parity-panel·implement-bundles)와 그 절을 같이 고친다. 워크플로 스크립트는 다른 파일을 불러올
 // 수 없어 파일마다 둔다. 두 파일의 상한이 다르거나 한 파일만 소스별 예외를 두면

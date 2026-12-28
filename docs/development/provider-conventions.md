@@ -59,7 +59,7 @@ providers/<source>/
 
 1. **기능 하나는 CLI 명령 묶음 하나를 맡는다.** 명령 이름만 알면 고칠 파일을 찾게 기능마다 그 이름의 폴더를 두고, 폴더 안 파일은 기준 2 의 이름으로 짓는다.
    `__init__.py` 에는 안내 docstring 만 둔다. 파일 하나로 충분한 모듈(직방 `region.py`·`listing.py`)은 폴더 없이 둔다. 소스별 명령 ↔ 모듈 대응은 각 소스 개발 가이드의 '명령과 요청 흐름' 표에 있다
-   ([직방](providers/zigbang.md#명령과-요청-흐름)·[네이버](providers/naver.md#명령과-요청-흐름)·[당근](providers/daangn.md#명령과-요청-흐름)·[다방](providers/dabang.md#명령과-요청-흐름)).
+   ([직방](providers/zigbang.md#명령과-요청-흐름)·[네이버](providers/naver.md#명령과-요청-흐름)·[당근](providers/daangn.md#명령과-요청-흐름)·[다방](providers/dabang.md#명령과-요청-흐름)·[피터팬](providers/peterpanz.md#명령과-요청-흐름)).
 2. **파일 이름은 내용과 자리로 정한다.**
 
    | 이름 | 뜻 |
@@ -114,7 +114,7 @@ GraphQL 은 오퍼레이션의 루트 필드 이름을 snake_case 로 쓴다. �
 [당근 개발 가이드](providers/daangn.md#action-id-목록)에 있다.
 
 `{Action}` 은 PascalCase (`items_onerooms_v1` → `ItemsOneroomsV1`), 접두어는 소스 이름(`Zigbang`,
-`Naver`, `Daangn`, `Dabang`).
+`Naver`, `Daangn`, `Dabang`, `Peterpanz`).
 
 | 심볼 | 패턴 | 예 |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ CLI 와 service 는 sync 만 쓰고 async 변형(`arun_request_*`, `_async_clien
 쓸 때의 공개 API 다. 저장소 안 호출부가 없어도 죽은 코드가 아니니 지우지 않는다. 엔드포인트를 고치면 async 쪽도 함께 고치고,
 의심되면 그 메서드를 한 번 실제로 불러 확인한다 (2026-10-11 직방·당근·네이버 실제 호출로 동작 확인).
 재시도 데코레이터는 client 모듈에 소스별로 한 번만 정의하고(`zigbang_retry`, `daangn_retry`,
-`naver_retry`, `dabang_retry`) 메서드에는 그 이름만 붙인다. 다방은 500 을 다시 보내지 않는 학교 상세 전용
+`naver_retry`, `dabang_retry`, `peterpanz_retry`) 메서드에는 그 이름만 붙인다. 다방은 500 을 다시 보내지 않는 학교 상세 전용
 `dabang_education_retry` 가 하나 더 있다. 정책을 바꿀 때 한 곳만 고치면 된다.
 
 ```python
@@ -264,9 +264,9 @@ def run_request_items_onerooms_v1(
   code 가 출력 계약이라, 검사를 모델로 옮겨 경로를 바꾸지 않는다. 모델은 `handle_errors` 안에서 만든다. 모델이 조합을
   검사하는 소스는 그 소스 개발 가이드에 적는다.
 - 여러 기능이 쓰는 모델은 `service/common/models.py`, 한 기능만 쓰면 그 기능의 `models.py` 에(기능 폴더 안에서만 쓰면 그 폴더의 `models.py`) 둔다 ([나누는 기준](#service-모듈을-나누는-기준)).
-- 출력 칸의 이름·모양은 네 소스가 같은 용어집을 따른다. 새 칸을 만들 때는 [칸 이름 규칙](output-contract.md#칸-이름-규칙)대로 이름을 짓고 거래별 값은 영어 거래 키(`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`)로 묶고, 한국어 거래 이름에서 키를 만들 때는 `core.numbers.TRADE_KEY_BY_NAME` 을 쓴다.
+- 출력 칸의 이름·모양은 모든 소스가 같은 용어집을 따른다. 새 칸을 만들 때는 [칸 이름 규칙](output-contract.md#칸-이름-규칙)대로 이름을 짓고 거래별 값은 영어 거래 키(`sale`·`jeonse`·`wolse`·`short_term`·`yeonse`)로 묶고, 한국어 거래 이름에서 키를 만들 때는 `core.numbers.TRADE_KEY_BY_NAME` 을 쓴다.
 - 소스마다 다른 점(일부 명령만 받는 조건, 사이트가 주는 값의 차이)은 그 소스 개발 가이드에 적는다.
-- CLI 옵션 별칭 중 네 소스가 도움말까지 똑같이 쓰는 것(`PrettyOption`, 보증금·월세·매매가 하한·상한)은 `cli/common/options.py`
+- CLI 옵션 별칭 중 여러 소스가 도움말까지 똑같이 쓰는 것(`PrettyOption`, 보증금·월세·매매가 하한·상한)은 `cli/common/options.py`
   에 둔다. 도움말이 다르면 각 소스 CLI 에 둔다.
 - 같은 뜻의 조건은 소스가 달라도 같은 옵션 이름이고, 받는 값은 소스 필터를 따라 다르다 (연식 네이버·다방 `--building-age-max 10`,
   당근 `--building-age 10년이내`). 이름 짓는 규칙은 [입력 이름 규칙](output-contract.md#입력-이름-규칙)이다. 다른 소스 이름을
@@ -328,7 +328,7 @@ jibsa 는 사이트를 대체하는 도구가 아니라, 사이트가 로그인 
 ### 적는 곳
 
 웹과 다르게 한 곳은 그 소스 개발 가이드의 "웹과 다른 점" 절에 모은다
-([당근](providers/daangn.md#웹과-다른-점)·[직방](providers/zigbang.md#웹과-다른-점)·[네이버](providers/naver.md#웹과-다른-점)·[다방](providers/dabang.md#웹과-다른-점)).
+([당근](providers/daangn.md#웹과-다른-점)·[직방](providers/zigbang.md#웹과-다른-점)·[네이버](providers/naver.md#웹과-다른-점)·[다방](providers/dabang.md#웹과-다른-점)·[피터팬](providers/peterpanz.md#웹과-다른-점)).
 항목마다 무엇이 어떻게 다른지와 왜 그래도 사실이 어긋나지 않는지를 한 구절로 적는다. 리뷰에서 지적됐지만 고치지 않기로 한
 차이도 오탐을 막기 위해 같은 절에 이유와 함께 적는다.
 

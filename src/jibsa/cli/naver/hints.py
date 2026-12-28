@@ -19,17 +19,30 @@ from jibsa.providers.naver.service.search.constants import (
 )
 
 
-NO_PET_FILTER: str = '네이버에는 반려동물 조건이 없습니다 (직방 --condition 반려동물, 당근 --condition 반려동물가능)'
+NO_PET_FILTER: str = '네이버에는 반려동물 조건이 없습니다 (직방 --condition 반려동물, 당근 --condition 반려동물가능, 피터팬 --condition 반려동물)'
 # 없앤 search listings --sort 가까운순 (지역 검색에만 안내한다). 지도 칸 여러 개의 매물을 합쳐 거리로 다시 세운 목록이라 네이버 웹에 없었다
 NEAREST_SORT_HINT: str = (
     '네이버 정렬에는 거리순이 없어 가까운순을 없앴습니다. 가까운 매물은 --radius 를 줄이거나 결과의 distance_km 로 고르세요'
 )
+NO_DIRECT_DEAL: str = (
+    '네이버에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 또는 '
+    'jibsa peterpanz search listings room·villa·officetel·store·apt --condition 직거래 로 찾으세요'
+)
+# 피터팬 '집주인 인증' 이 네이버 '집주인 확인' 과 같은 방식인지 확인하지 못해 비슷한 조건으로만 알린다 (피터팬 표의 `SIMILAR_OWNER_CHECK` 와 짝)
+SIMILAR_OWNER_CHECK: str = (
+    '비슷한 조건은 --owner-verified (집주인 확인 매물) 입니다. 확인 방식은 사이트마다 다를 수 있습니다. '
+    '--complex·--redevelopment 에는 이 조건이 없습니다'
+)
 AREA_IN_M2: str = '네이버 면적은 ㎡ 로 주세요: --area-min·--area-max (1평 = 3.3058㎡)'
 # 지역 매물 검색에 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령의 다른 옵션 값과, 뜻이 같은 다른 소스
-# 표현이다 (직방 --room 오픈형원룸·--condition 즉시입주, 당근 --condition 주차가능·--room 2개). '2개'·'3개' 는 욕실 수
+# 표현이다 (직방 --room 오픈형원룸·--floor 옥탑방·--condition 즉시입주, 당근 --condition 주차가능·--room 2개, 피터팬 --room 쓰리룸이상·1.5룸,
+# --floor 반지층/지하·2층~5층·6층~9층·10층이상·2~5층·6~9층·2층이상·옥탑, --condition 즉시입주가능·전세자금대출·베란다/테라스·직거래·전입신고가능·네이버확인·위반건축물제외). '2개'·'3개' 는 욕실 수
 # 값과 겹치지만 거절되는 곳은 --room 이 흔해 방 수로 안내한다. 네이버는 반지하를 따로 두지 않고 지하층(B1)으로 준다
 # 리뷰 오탐 (2026-12-02): 다른 소스의 옛 이름(`--room-count`·`--one-room-shape`)은 어느 소스에도 없는 이름이라 안내하지
 # 않는다. 옛 안내는 값과 상관없이 하나로 나가 틀렸다 (docs/development/output-contract.md "입력 이름 규칙")
+# 리뷰 오탐 (2026-12-28): 피터팬 --condition 의 전입신고가능·네이버확인·집주인인증·분양권·위반건축물제외 안내는 네이버에만 둔다. 네이버에는
+# --condition 이 없어 안내가 없으면 상관없는 --facility·--move-in 을 권한다. 직방·당근·다방은 --condition 이 있어 에러가 가능한 값을 모두 보여 주고,
+# 이 값에 맞는 검색 조건도 없다
 # 당근에 0.12.0 까지 있던 --city·--expand 는 이 명령에서 지금도 맞는 사용법을 알린다 (2026-12-03 사용자 결정)
 LISTING_HINTS: UsageHints = UsageHints(
     by_value={
@@ -51,9 +64,27 @@ LISTING_HINTS: UsageHints = UsageHints(
         '2개': '--room 투룸',
         '3개': '--room 쓰리룸',
         '4개이상': '--room 포룸이상',
+        '쓰리룸이상': '--room 쓰리룸,포룸이상',
+        '반지층/지하': '--floor 지하층',
         '반려동물': NO_PET_FILTER,
         '반려동물가능': NO_PET_FILTER,
         '주택': '-t 단독·다가구',
+        '즉시입주가능': '--move-in 바로입주',
+        '분양권': '-t 분양권',
+        '직거래': NO_DIRECT_DEAL,
+        '집주인인증': SIMILAR_OWNER_CHECK,
+        **dict.fromkeys(('전세자금대출', '전세대출', '대출가능'), '네이버에는 전세대출 조건이 없습니다. 융자금은 --loan 으로 거릅니다'),
+        **{
+            value: f'네이버에는 {value} 조건이 없습니다'
+            for value in ('전입신고가능', '네이버확인', '위반건축물제외')
+        },
+        '1.5룸': '네이버에는 1.5룸 구분이 없습니다. 원룸 구조는 --structure 오픈형·분리형',
+        **dict.fromkeys(
+            ('2층~5층', '6층~9층', '10층이상', '2~5층', '6~9층', '2층이상'),
+            '네이버에는 층 구간 조건이 없습니다. 층은 --floor 1층·저층·중층·고층·탑층·지하층',
+        ),
+        **dict.fromkeys(('옥탑', '옥탑방'), '네이버에는 옥탑 조건이 없습니다. 층은 --floor 1층·저층·중층·고층·탑층·지하층'),
+        '베란다/테라스': '네이버는 베란다와 테라스를 따로 거릅니다: --facility 베란다 또는 --facility 테라스',
     },
     by_option_value={
         # 숫자만 준 값은 옵션마다 뜻이 달라 그 옵션에서만 안내한다. 한 표에 두면 --room 2 에 --bathroom 2개 를 안내했다
@@ -71,7 +102,15 @@ LISTING_HINTS: UsageHints = UsageHints(
         '--details': '네이버 목록에는 상세를 붙이지 않습니다. 고른 매물만 jibsa naver listing <id> 로 보세요',
         '--expand': '주변까지 보려면 지역 이름·좌표로 찾을 때 --radius 로 반경을 넓히세요 (최대 3km). --complex·--redevelopment 에는 반경이 없습니다',
         '--rent-includes-manage-cost': '네이버는 월세와 관리비를 따로 거릅니다: --rent-max 와 --manage-cost-max',
-        '--deal': '네이버에는 직거래 조건이 없습니다. 직거래는 jibsa daangn search listings --deal 직거래 로 찾으세요',
+        '--deal': NO_DIRECT_DEAL,
+        '--household': (
+            '네이버 세대수는 숫자 범위로 줍니다: --household-min·--household-max (500세대 이상이면 --household-min 500). '
+            '--complex·--redevelopment 에는 이 조건이 없습니다'
+        ),
+        '--building-age': (
+            '네이버 사용승인 연차는 햇수 숫자로 줍니다: --building-age-max·--building-age-min (5년 이내면 --building-age-max 5). '
+            '--complex·--redevelopment 에는 이 조건이 없습니다'
+        ),
         '--area-pyeong-min': AREA_IN_M2,
         '--area-pyeong-max': AREA_IN_M2,
         '--supply-area-pyeong-min': AREA_IN_M2,
