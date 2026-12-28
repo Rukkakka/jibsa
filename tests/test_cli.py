@@ -1,4 +1,5 @@
 import ast
+import importlib
 import importlib.util
 import json
 import re
@@ -20,7 +21,10 @@ from jibsa.cli.usage import (
 )
 from jibsa.core.browser import BrowserTransport
 
-from typing import Any
+from typing import (
+    Any,
+    get_type_hints,
+)
 
 
 def stderr_error(capsys: pytest.CaptureFixture[str]) -> dict:
@@ -477,6 +481,58 @@ def test_sources_do_not_import_each_other() -> None:
                     if parts[:1] == ['jibsa'] and len(parts) > 2 and parts[1] in ('providers', 'cli') and parts[2] in others:
                         found.append(f'{path.relative_to(root)}: {module}')
     assert found == []
+
+
+def test_endpoint_names_follow_action_id() -> None:
+    # 엔드포인트의 변수·메서드·모델 이름은 주소로 만든 action id 다 (docs/development/provider-conventions.md "Action id 명명").
+    # 피터팬을 더할 때 `/v5/apt/search` 를 apt_search 로 지어 버전이 빠졌는데 작성·리뷰에서 모두 놓쳤다 (2026-12-24)
+    prefixes = {
+        'zigbang': ('/house/property', '/apt'), 'naver': ('/front-api',), 'daangn': (), 'dabang': ('/api',), 'peterpanz': (),
+    }
+    # 규칙대로 지으면 다른 엔드포인트와 겹치거나 헷갈려 일부러 다르게 지은 이름 → 규칙대로의 이름 (각 client docstring)
+    distinguished = {
+        ('zigbang', 'items_officetels_building_v1'): 'items_officetels_v1',
+        ('zigbang', 'store_article_store_v2'): 'store_article_stores_v2',
+        ('daangn', 'map_dong_reviews'): 'map_reviews',
+    }
+    # 자기 메서드가 없는 주소: 모든 쿼리가 함께 쓰는 GraphQL 주소, `run_request_map_reviews` 가 동일 때 쓰는 두 번째 주소
+    no_method = {('daangn', 'graphql'), ('daangn', 'map_dong_reviews')}
+    # 규칙보다 먼저 지은 모델 이름. 새로 더하지 않는다
+    old_models = {'DabangNurseryEducationV3ResponseModel', 'DabangKinderEducationV3ResponseModel'}
+
+    def action_id(path: str, source_prefixes: tuple[str, ...]) -> str:
+        for prefix in source_prefixes:
+            if path.startswith(f'{prefix}/'):
+                path = path.removeprefix(prefix)
+                break
+        segments = [segment for segment in path.split('/') if segment and '{' not in segment]
+        versions = [segment for segment in segments if re.fullmatch(r'v?\d+', segment)]
+        words = [re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', segment).replace('-', '_').lower() for segment in segments if segment not in versions]
+        return '_'.join([*words, *(f"v{version.removeprefix('v')}" for version in versions[-1:])])
+
+    wrong: list[str] = []
+    for source, source_prefixes in prefixes.items():
+        name = source.capitalize()
+        client = getattr(importlib.import_module(f'jibsa.providers.{source}.api.client'), f'{name}Client')
+        # GraphQL 쿼리는 주소가 하나라 이름을 주소와 대 볼 수 없어 메서드·모델 이름만 본다
+        endpoints = {key.removesuffix('_endpoint'): value for key, value in vars(client).items() if key.endswith('_endpoint')}
+        methods = {key.removeprefix('run_request_') for key in vars(client) if key.startswith('run_request_')}
+        assert methods, source
+        for action, path in endpoints.items():
+            expected = action_id(path, source_prefixes)
+            if distinguished.get((source, action), action) != expected:
+                wrong.append(f'{source} {path}: {action} → {expected}')
+            if action not in methods and (source, action) not in no_method:
+                wrong.append(f'{source} run_request_{action} 없음')
+        for action in methods:
+            if not hasattr(client, f'arun_request_{action}'):
+                wrong.append(f'{source} arun_request_{action} 없음')
+            model = name + ''.join(word.capitalize() for word in action.split('_'))
+            allowed = {f'{model}{suffix}' for suffix in ('RequestParameterModel', 'RequestPayloadModel', 'ResponseModel')} | old_models
+            for hint in get_type_hints(getattr(client, f'run_request_{action}')).values():
+                if hint.__name__.endswith('Model') and hint.__name__ not in allowed:
+                    wrong.append(f'{source} run_request_{action}: {hint.__name__} → {model}…')
+    assert wrong == []
 
 
 def test_workflow_concurrency_limits_match() -> None:

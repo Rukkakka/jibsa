@@ -14,6 +14,7 @@ effort: high
    - 출력에 사진·중개사 연락처·본문·매물 좌표가 섞이지 않는지, 금액을 만원으로 바꿀 곳, 만료 매물을 거를 곳.
 2. **계획을 설명하고 허락받는다** (AGENTS.md 작업 절차). 고칠 파일을 순서대로 적는다:
    `api/client.py`(ClassVar + sync/async 메서드, docstring 에 엔드포인트·필드 의미) → `api/models/request/<기능>.py` → `api/models/response/<기능>.py` → `service/<기능>/constants.py`(상수)·`models.py`(모델)와 명령 이름 모듈 (명령 하나를 맡는 기능은 `<기능>/<기능>.py`, 둘 이상이면 세 곳이 `<기능>/search.py` 처럼 같은 경로이고, 폴더 안에서 둘 이상이 같이 쓰는 함수는 `<기능>/common.py`, 여러 기능이 쓰는 것은 `service/common/` 의 내용 이름 파일. `docs/development/provider-conventions.md` "service 모듈을 나누는 기준") → `cli/<소스>/` 의 명령 파일(명령 하나 = 파일 하나. 만들면 그 폴더 `__init__.py` import 에 더한다. `docs/development/architecture.md` "CLI 모듈 구성") → 문서.
+   새 엔드포인트마다 "주소 → action id → 요청·응답 모델 이름" 표를 계획에 적는다 (`docs/development/provider-conventions.md` "Action id 명명". 버전 `vN` 은 끝에, 응답 모양이 같아도 모델 이름은 엔드포인트마다).
    새 명령·옵션·위치 인자의 이름은 `docs/development/output-contract.md` "입력 이름 규칙" 을, 새 출력 칸 이름은 같은 문서 "칸 이름 규칙" 을 따른다.
    함께 고칠 곳 (AGENTS.md "문서 갱신" 표):
    - `docs/<소스>.md` 의 그 명령 절
@@ -21,4 +22,4 @@ effort: high
    - `CHANGELOG.md` 의 `Unreleased`
    - 웹과 다르게 한 곳은 소스 가이드 "웹과 다른 점"
 3. **구현한다.** 위 순서대로. 헤더는 웹이 그 API 에 실제로 붙이는 것만 실측해 넣고, 요청은 브라우저 transport 와 요청 제한 훅을 거친다. 테스트는 `docs/development/README.md` "검증과 테스트" 기준에 맞을 때만 더하고, 픽스처는 실제 응답 구조에 값은 모두 가상으로 바꾼다.
-4. **확인한다.** `.venv/bin/ruff check`·`.venv/bin/mypy` 0건, 바꾼 테스트만 이름으로, 새 동작을 CLI 로 실제 조회 1회. 명령을 더했으면 `tests/test_cli.py::test_every_source_command_is_in_api_monitor`. 결과를 보고하고 멈춘다 (커밋은 시킬 때만).
+4. **확인한다.** `.venv/bin/ruff check`·`.venv/bin/mypy` 0건, 바꾼 테스트만 이름으로, 새 동작을 CLI 로 실제 조회 1회. 엔드포인트 이름은 `tests/test_cli.py::test_endpoint_names_follow_action_id`, 명령을 더했으면 `tests/test_cli.py::test_every_source_command_is_in_api_monitor`. 결과를 보고하고 멈춘다 (커밋은 시킬 때만).
