@@ -216,8 +216,9 @@ jobs:
           & $jibsa install-browser
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-  # main 보호 규칙의 필수 검사. 스스로는 검사하지 않고 위 잡들의 결과만 본다: 실패·취소가 하나라도 있으면 실패, 통과·건너뜀뿐이면
-  # 통과. 앞 잡이 실패해도 돌도록 always() 를 쓴다 (없으면 이 잡이 건너뜀이 되어 통과로 쳐진다)
+  # main 보호 규칙의 필수 검사. 스스로는 검사하지 않고 위 잡들의 결과만 본다: 통과·건너뜀뿐이면 통과, 다른 결과가 하나라도 있으면
+  # 실패. 막을 값을 늘어놓으면 모르는 값이 통과한다 (2026-12-28 러너를 배정받지 못한 pytest 가 'abandoned' 로 와서 통과했다).
+  # 앞 잡이 실패해도 돌도록 always() 를 쓴다 (없으면 이 잡이 건너뜀이 되어 통과로 쳐진다)
   result:
     name: CI 결과
     needs: [changes, lint, test, package, browser]
@@ -229,6 +230,9 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "바뀐 파일 분류·린트·pytest·설치본·브라우저 확인: $RESULTS"
-          case " $RESULTS " in
-            *' failure '*|*' cancelled '*) echo "::error::실패하거나 취소된 잡이 있습니다"; exit 1 ;;
-          esac
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::통과하지 못한 잡이 있습니다 ($result)"; exit 1 ;;
+            esac
+          done
