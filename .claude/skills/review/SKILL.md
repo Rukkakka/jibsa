@@ -7,7 +7,7 @@ effort: high
 
 `docs/development/agents.md` 의 "코드 리뷰" 절을 한 소스의 코드 전체, 공통 코드 전체(`common`), 또는 소스에 매이지 않은 문서 전체(`docs`)에 실행한다. 대상: `$ARGUMENTS`.
 
-**첫 인자가 소스(`zigbang`·`naver`·`daangn`·`dabang`)·`common`·`docs` 가 아니면 아무것도 띄우지 않는다.** 비었거나 PR 번호·브랜치·경로처럼 다른 것이면 "코드·문서 전체 리뷰는 `/review <소스> [명령, 명령...]`·`/review common`·`/review docs`, 변경분 리뷰는 `/review-diff`" 라고 안내만 하고 멈춘다 (예전 `/review` 가 지금의 `/review-diff` 이고 그 인자가 PR 번호·브랜치·경로였어서, 습관대로 쳤을 수 있다). 명령을 골라 받는 것은 소스뿐이라, `common`·`docs` 뒤에 인자가 더 있어도 같은 안내만 한다.
+**첫 인자가 소스(`zigbang`·`naver`·`daangn`·`dabang`·`peterpanz`)·`common`·`docs` 가 아니면 아무것도 띄우지 않는다.** 비었거나 PR 번호·브랜치·경로처럼 다른 것이면 "코드·문서 전체 리뷰는 `/review <소스> [명령, 명령...]`·`/review common`·`/review docs`, 변경분 리뷰는 `/review-diff`" 라고 안내만 하고 멈춘다 (예전 `/review` 가 지금의 `/review-diff` 이고 그 인자가 PR 번호·브랜치·경로였어서, 습관대로 쳤을 수 있다). 명령을 골라 받는 것은 소스뿐이라, `common`·`docs` 뒤에 인자가 더 있어도 같은 안내만 한다.
 
 **묶음마다 리뷰어 하나다.** 변경분 리뷰와 달리 리뷰어마다 읽는 파일이 달라 같은 것을 거듭 읽지 않고, 한 맥락에 소스 전체(수만 줄)를 담으면 읽은 파일이 호출마다 다시 읽혀 뒤로 갈수록 비싸지고 덜 본다 (같은 절 1단계).
 

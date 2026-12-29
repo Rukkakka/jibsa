@@ -24,6 +24,10 @@
    네이버 `scan_pages` 는 커서가 없는 쪽에서 `next` 만 지우고 `[일부]` 가 `--limit` 을 늘리라고 남아, 따라 하면 같은 실행에서 첫 쪽을 다시 받아 멈췄다 (`providers/naver/service/common/paging.py` `scan_pages`, 2026-12-10).
    확인(추가): 안내가 권하는 행동(`--limit` 늘리기)을 그대로 해 보면 더 받는가.
    `pageInfo` 는 왔는데 `hasNextPage` 만 null 인 쪽을 `bool(page_info.has_next_page)` 로 읽어 끝으로 본 것도 같은 경우다 (`known_page_info` 로 읽어 `pageInfo` null 과 같게 다룬다. 당근 `connection_edges`·`collect_pages`·`search_complex_candidates` 등 호출부 아홉 곳, 2026-12-11).
+   확인(추가): 목록 키(`houses`)가 빠진 쪽을, 지나간 줄 수가 서버 `total` 보다 작은데도 끝으로 보지 않는가. 그때 피터팬 `search_listings` 가 한 호출 안의 2쪽부터 `houses` 가 없으면 `total` 이 남았어도 `has_more: false` 로 끝냈다 (2026-12-23 diff 리뷰). 지금은 `unreceived`(`rows_before + short_rows < total`)로 가르고 2쪽부터면 받은 매물을 내고 다시 받을 `next` 를 둔다 (`providers/peterpanz/service/listing/search.py` `search_listings`).
+   확인(추가): 첫 응답의 전체 수를 뒤 쪽까지 쓰지 않는가. 받는 사이 매물이 올라오거나 내려가는 것은 정상이라, 쪽마다 수가 늘고 주는 응답(101 → 100, 100 → 103)을 넣어 거짓 `[실패]`·업데이트 안내가 나가거나 남은 매물을 두고 끝나지 않는지 본다. `--next` 로 이어 받는 쪽이 통째로 없어진 경우도 본다. 받지 못하고 건너뛴 자리(피터팬 아파트 광고가 첫 쪽을 채움)도 서버 전체 수와 견주는 줄 수에 넣는가. 예: 같은 `search_listings` (2026-12-24 diff 리뷰).
+   확인(추가): 쪽 번호로 받는 목록에서, 쪽 크기보다 짧게 온 중간 쪽을 서버 전체 수가 남았는데도 끝으로 보지 않는가. 짧은 쪽도 자리는 쪽 크기만큼 지난 것으로 세어 견준다. 예: 같은 `search_listings` (200건에 50·49건이 오면 99건에서 `has_more: false`, 2026-12-24 diff 리뷰).
+   확인(추가): `--limit` 에 닿은 뒤 남은 줄이 낼 수 없는 줄뿐인지 미리 볼 때, 본 루프가 읽기 전에 빼는 사유(빈 항목·번호 없음·읽지 않는 묶음·이미 읽은 번호)를 모두 쓰는가. 하나가 빠지면 이미 낸 매물만 남았는데 `has_more: true` 와 `next` 가 나가 이어 받기가 같은 매물을 다시 낸다. 예: 같은 `search_listings` (이미 읽은 번호가 빠졌다, 2026-12-28 diff 리뷰).
    언제: 쪽을 넘기는 루프(커서·offset·`has_next`·`hasMore`)나 그 `break` 를 바꾼 diff, 이어 받기 위치(`next`)를 만드는 줄.
 2. **"더 있음" 을 무엇으로 정하나.** `has_more`·`[일부]` 는 받은(확인한) 수 `inspected`·`received` 로 정한다. 뺀 뒤 돌려준 수나
    뺀 것까지 센 `total` 과 견주지 않는다. 서버가 준 총수(`total`·`count`)가 받은 수보다 커도 서버가 더 줄 것이 없으면(마지막 쪽이
@@ -99,8 +103,10 @@
    `providers/zigbang/service/stay/detail.py` 의 `stay_detail_to_listing` (입·퇴실 방식·주차 방식 빈 글자, 2026-11-17),
    `providers/zigbang/service/complex/trend.py` `_compare_candidates` (비교 후보 목록 null 을 `or []` 로 읽어 '후보를 주지 않는 단지'
    `INVALID_ARGUMENT` 를 냈다. 같은 함수의 비교 없는 갈래는 같은 null 을 모름으로 읽었다, 2026-11-22),
+   `providers/peterpanz/service/listing/search.py` 단지 빈 안내가 `not total` 이라 매물 수를 모르는(`total` None) 단지에도 '이 단지 매물이 없습니다' 를 냈다 (2026-12-24 diff 리뷰. 지금은 `total == 0` 일 때만 내고, 빈 목록을 끝까지 받으면 수를 받지 못했어도 jibsa 가 `total` 을 0 으로 세어 붙는 것이 맞다),
    `providers/zigbang/api/models/response/real_price.py` `drop_null_pyeongs` (단지 평형 정보 null·키 없음을 `{}` 로 읽어 서비스가
    '평형 없는 단지' 로 보고 `--pyeong-id` 확인을 건너뛰었다. 다른 단지의 평형 거래가 에러 없이 나갔다, 2026-12-09).
+   `providers/peterpanz/api/parser.py` `parse_house_html` 이 빈 상태를 `or 'UNKNOWN'` 으로 채워 상태를 모르는 매물을 거래 끝난 매물로 막았고, `search_listings` 는 빈 글자·0 인 순서 번호를 `is None` 으로만 봐 번호를 받은 것으로 읽었다 (2026-12-24 diff 리뷰),
    네이버: 빈 글자 법정동 코드(`providers/naver/service/region/search.py` `_find_complex`), `business_step`·`construction_company` 빈 글자, 시세 `provider` 를 '알 수 없음' 글자로 채움 (2026-12-09).
    한 자리의 빈 글자를 `null` 로 바꿨으면 같은 출력 칸을 내는 다른 명령도 칸 이름으로 grep 한다. 예: 상세 `redevelopment` 의 `business_step` 만 고치고 `search redevelopments` 는 빈 글자를 냈다 (`providers/naver/service/redevelopment/search.py`, 2026-12-10 diff 리뷰).
    언제: `+` 줄에 `or `·`if not `·`else None`·기본값 `[]`·`{}`·값을 돌려주는 `except` 가 있을 때, 응답 모델 검증기가 null 을 빈 값으로
@@ -124,7 +130,13 @@
    예: `providers/daangn/service/common/nearby.py` `connection_edges` (`guessed`, 2026-12-14).
    서버가 준 전체 수와 받은 수를 대 볼 때 `--next` 시작 위치를 받은 수로 세지 않는가 (직방 `scan_catalogs` 가 시작 offset 40·전체 35·빈 쪽을
    '그보다 많이 줘' 로 알렸다, 2026-12-17 diff 리뷰).
-   언제: `resumed`·`--next`·커서 이어 받기(`cli/common/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더한 diff.
+   이어 받기 위치에 끝 판정에 쓰는 값(앞 호출이 알던 전체 수)이 실려 있는가 (피터팬 `PeterpanzListPosition` 에 `total` 이 없어 수를 주지 않은
+   빈 쪽을 끝으로 읽었다, 2026-12-24).
+   공백·표기만 달라 같은 값으로 받는 옵션을 `--next` 비교(`cli/common/paging.py` `_search`)도 같은 값으로 보는가. 비교는 명령이 받은 값으로 하므로 서비스에 넘기기
+   직전에 맞추면 늦다. 확인: 한 표기로 받은 `next` 를 다른 표기와 함께 준다. 예: 피터팬 `--floor '10층 이상'`·`10층이상` 이 '앞 검색과 조건이 다릅니다' 로 막혔다
+   (`cli/peterpanz/search/listings/common.py` `compact_values`, 2026-12-28 diff 리뷰). 본문에서 기본값을 채우는 옵션(`None` 기본)을 생략한 것과 그 기본값을
+   적은 것도 같은 조건이다. 예: 피터팬 `--sort` 생략과 `--sort 최신순` (같은 파일 `search`, 2026-12-28 diff 리뷰).
+   언제: `resumed`·`--next`·커서 이어 받기(`cli/common/paging.py` 포함)를 건드리거나, 첫 쪽에만 붙는 안내를 더하거나, 옵션 값을 여러 표기로 받거나 기본값을 본문에서 채우는 diff.
 9. **실패·취소 경로 (주로 `core/`).** 예외·Ctrl+C·다른 프로세스와 겹칠 때 브라우저·잠금·쿠키 파일을 정리하는가, 다른 프로세스가
    새로 쓴 파일을 덮지 않는가, 잠깐의 실패에 오래 남는 상태를 만들지 않는가. 예: `core/browser/errors.py:123`·`core/browser/transport.py:516`·`core/browser/proxy.py:78`.
    언제: `core/` 의 `try`·`except`·`finally`·잠금·파일 쓰기·브라우저 열고 닫기를 바꾼 diff.
@@ -190,6 +202,7 @@
     목록을 만드는 파서의 `if edge`·`if node` 거르기, 같은 루프에서 `continue` 로 항목을 빼는 다른 갈래.
 21. **쪽 넘김 중간 실패를 같게 다루는가.** 2쪽 이후를 받지 못한 갈래가 요청 예외와 응답 형식 오류(목록 칸 null)를 같게 다루는가. 예외만 받은 쪽까지 내고 목록 null 은 에러로 올리면 앞 쪽 결과를 버리고, 문서가 약속한 "받은 데까지 `[실패]`" 와 어긋난다. 확인: 쪽 반복에서 `first`(1쪽)가 있을 때 응답 목록이 None 인 갈래를 따라간다.
     예: `providers/zigbang/service/local/ranking.py` `_collect_pages` (2026-11-22). 네이버 `real-price` 가 목록 null 을 빈 쪽('0건, 끝')으로 읽었다 (같은 반복의 `result` null 은 에러였다, 2026-12-09).
+    반대로 목록이 빠진 쪽만 받은 데까지 내고 요청 예외는 앞 쪽 결과를 버린 것도 같다 (`providers/peterpanz/service/listing/search.py` `search_listings`, 2026-12-24).
     언제: 쪽을 차례로 받으며 중간 실패를 `[실패]` 로 넘기는 diff.
 22. **서버가 정렬해 준 목록을 걸러 쓸 때 '더 있음'.** 서버가 거르는 값으로 정렬해 주는 목록(후기 수 내림차순 등)에서 그 값이 있는
     것만 남기면, 받은 수가 상한에 닿았어도 꼬리가 걸러지는 값이면 걸러 남을 것이 더 없다. 받은 수(`len(page)`)만으로 "더 있을 수
@@ -224,7 +237,7 @@
 27. **명령줄 인자를 다시 짜는 코드가 옵션을 건너 떨어진 낱말을 잇지 않는가.** 위치 인자 잇기(`joined_name_args`)가 처음 이어진 위치 낱말
     묶음 뒤에 옵션이 나오면 그 뒤 낱말은 잇지 않아야 한다. 이으면 목록 옵션에 값을 띄어 쓴 실수(`-t 원룸 오피스텔`)가 '역삼동 오피스텔' 같은
     다른 조건으로 바뀐다. 확인: `역삼동 -t 원룸 오피스텔`·순서를 바꾼 `-t 원룸 오피스텔 역삼동`·`송파구 신천동`·`역삼동 --limit 5 719-28` 을 넣어 잇는 것과 사용법 오류로 막는 것을 가른다.
-    예: `cli/usage.py:81` `joined_name_args` (2026-11-30).
+    예: `cli/usage.py:86` `joined_name_args` (2026-11-30).
     언제: `joined_name_args`·`run()` 의 인자 전처리를 바꾼 diff.
 28. **빈 글자를 None 으로 바꿔 검사를 건너뛰지 않는가.** `split_csv([x] if x else None, …)` 처럼 참거짓으로 가르면 `''` 가 `None` 이 되어
     빈 값 검사(`--trade ''` 를 사용법 오류로 막기)를 지나 '조건 없음' 으로 조회한다. 같은 옵션을 `split_csv([x], …)` 로 받는 명령과 결과가 갈린다.
@@ -267,6 +280,35 @@
     확인: 블록의 갈래마다 끝까지 따라가 그 안내 변수가 어떤 값으로 나가는지 본다. 경계를 하나도 못 받은 응답으로 안내가 남는지 본다.
     예: `cli/zigbang/search/listings/common.py` 의 `split_note = None` (2026-12-16 직방 null 처리 리뷰).
     언제: 여러 갈래 블록 끝에 안내·상태 변수를 `None`·빈 값으로 두는 `+` 줄.
+38. **섞어 주는 목록의 순서 번호를 못 받으면 같은 호출의 다음 쪽도 받지 않는가.** 서버가 1쪽 응답에 준 순서 번호(세션 값)를 2쪽부터 보내야 쪽끼리 겹치지 않는 목록에서, 번호를 못 받았을 때 `next` 만 비우고 같은 호출 안의 다음 쪽을 번호 없이 받으면 한 결과 안에 같은 매물이 두 번 나온다.
+    확인: 1쪽 응답의 번호를 `null` 로 바꾼 가짜 응답으로 `--limit` 을 1쪽보다 크게 불러 요청 수·겹침을 본다.
+    예: 그때 피터팬 `search_listings` 는 `next` 만 비우고 2쪽을 번호 없이 받아 1쪽과 겹칠 수 있었다 (2026-12-23 diff 리뷰). 지금은 `shuffled and order_id is None` 이면 1쪽에서 멈춘다 (`providers/peterpanz/service/listing/search.py` `search_listings`).
+    언제: 서버가 주는 순서 번호·세션 값을 다음 쪽 요청에 싣는 루프를 더하거나 바꾼 diff.
+39. **한 종류에서 실측한 서버 한도를 같은 응답의 다른 종류에도 붙이지 않는가.** 단지 후보에서 잰 100곳 상한을 동·역·대학 후보에도 붙이면 그 종류가 더 많이 와도 "더 주지 않는다" 고 잘못 알린다.
+    확인: 한도 상수를 쓰는 자리마다 실측한 종류와 쓰는 종류가 같은지 본다. 종류마다 한 번 불러 `total` 이 한도보다 큰 종류가 있는지 본다.
+    예: 피터팬 `search locations` 가 단지 후보에서만 잰 100곳 상한을 동·역·대학에도 붙여 역 940곳에 "100곳까지만 준다" 는 `[참고]` 를 냈다 (`cli/peterpanz/search/locations.py:119` `SEARCH_CANDIDATE_CAP`, 2026-12-23 리뷰).
+    언제: 응답 하나에 종류가 여럿인 후보·검색 목록에 한도 상수를 쓸 때.
+40. **이름 꼴로 막는 검사가 서버 후보를 보기 전에 다른 종류 이름까지 막지 않는가.** 검색어 모양(`…구/군/시`)만으로 에러를 내는 검사가 응답 후보를 보기 전에 돌면, 같은 꼴인 다른 종류 이름(역 `청구`·`동대구`)이 막힌다. 반대로 "후보가 있으면 풀어 준다" 로만 바꾸면 우연히 걸린 후보(`강남구` → `강남구청역`)로 막아야 할 이름이 풀린다.
+    확인: 막는 꼴에 맞는 역·대학 이름을 '역' 없이 넣어 보고, 막아야 할 이름의 실제 후보를 본다.
+    예: `providers/peterpanz/service/location/location.py` `resolve_place` 의 시·군·구 모양 검사(`is_district_word`) (2026-12-24 diff 리뷰).
+    언제: 이름 꼴로 에러·막기를 정하는 검사를 더하거나 고친 diff.
+41. **HTML 표를 절 제목으로 거를 때 절이 끝나는 자리를 보는가.** 절 제목 태그가 끝날 때만 절을 바꾸면, 마지막 절 뒤 다른 제목 아래 같은 클래스 행이 마지막 절로 들어가 거르는 목록(`DETAIL_SECTIONS`)이 막으려던 것이 섞인다.
+    확인: 실제 페이지에서 읽는 절 뒤에 오는 제목 태그와 그 아래 행 클래스를 본다.
+    예: `providers/peterpanz/api/parser.py` 상세 표 파서의 `handle_starttag` (2026-12-24 diff 리뷰).
+    언제: 사이트 HTML 을 읽는 파서를 더하거나 고친 diff.
+42. **사이트 표의 글자 조각을 순서로 읽을 때, 앞 조각이 '없음' 이면 뒤 조각의 뜻이 달라지지 않는가.**
+    확인: 앞 조각이 값·0·'없음' 인 실제 매물을 하나씩 불러 뒤 조각을 본다.
+    예: 피터팬 관리비 행의 둘째 조각을 늘 포함 항목으로 읽어 '관리비 없음' 매물의 메모 '가스 별도' 가 `manage_cost_includes` 로 나갔다 (`providers/peterpanz/service/listing/detail.py` `_manage_items`, 2026-12-24 diff 리뷰). 금액 뒤 둘째 조각이 따로 내는 항목의 제목 '관리비 별도' 인 매물도 그 제목을 포함 항목으로 냈다 (20251749, 2026-12-28 diff 리뷰).
+    언제: HTML 표·글자 조각을 위치로 읽는 함수를 더하거나 바꾼 diff.
+43. **있음/없음 코드(0·1)를 `== 1` 하나로 읽어 다른 값이 '없음' 이 되지 않는가.** None 만 모름으로 두면 서버가 모름으로 쓰는 다른 숫자(2 등)가 `false` 로 나간다.
+    확인: 매물 열 건쯤의 원본 값을 세어 보고, 0·1 밖의 값이 있으면 웹 화면이 그 매물에 무엇을 보여 주는지 본다. 0·1 밖의 값은 `null` 로 낸다.
+    예: 피터팬 `illegal_building` 2 는 웹 표가 '-' 인데 `non_compliant_building: false` 로 냈다 (`providers/peterpanz/service/listing/detail.py` `_yes_no`, 2026-12-28 diff 리뷰, 13건 중 3건).
+    언제: 정수 코드 칸을 `true`/`false`·가능/불가로 바꾸는 `+` 줄.
+44. **이름 끝말로 거르는 규칙을 더하거나 넓힐 때 그 끝말로 끝나는 진짜 이름이 없는가.** "그렇게 끝나는 이름은 없다" 는 기억으로 단정하면 되던 이름이 막힌다.
+    확인: 전국 시·군·구처럼 끝이 있는 이름은 목록 전체를 새 끝말과 대 본다. 여러 소스가 함께 쓰는 판정이면 부르는 명령마다 그 이름으로 한 번 불러 본다.
+    예: 시·군·구가 아닌 끝말에 '지구' 를 넣어 용인시 수지구가 다방 `region-ranking`·`search sales` 에서 `REGION_NOT_FOUND` 가 됐다 (`core/korean.py` `is_district_word`, 2026-12-28 diff 리뷰).
+    반대로 끝말이 너무 좁아 같은 종류의 이름이 남지 않는지도 본다. 예: '신도시' 만 빼 '송도국제도시'·'원주기업도시' 가 시·군·구로 남았다 (같은 함수, 2026-12-28 diff 리뷰).
+    언제: 이름의 끝말·앞말 목록으로 종류를 가르는 상수를 더하거나 바꾼 diff.
 
 ## `contract` 출력 계약
 
@@ -279,19 +321,24 @@
    예시, 필수 옵션을 빼라는 안내). 확인: 예시를 그 명령의 인자 검사·resolver 에 넣어 따라간다.
    예: `providers/daangn/service/region/area.py:352`, `providers/daangn/service/commute/commute.py`, `providers/zigbang/service/complex/search.py` `resolve_station`
    (같은 이름 구 '중구' 에 '구 이름을 붙이라' 고 했고, 좌표를 받지 않는 `search complexes` 에 `--lat/--lng` 를 권했다. 후보 하나로
-   가려지는 예시만 들게 했다, 2026-11-16).
+   가려지는 예시만 들게 했다, 2026-11-16). 같은 함수의 여러 갈래가 후보를 보이면 갈래마다 본다: 이름이 정확히 같은 갈래만 겹친 이름을 가르고, 비슷한 이름을 보이는 갈래는 `양평역` 둘을 그대로 보이며 "그대로 넣으라" 고 했다 (`providers/peterpanz/service/location/location.py` `resolve_place`, 2026-12-24).
+   찾은 곳이 사용자가 붙인 시·도·구와 맞지 않는데 그 이름을 그대로 넣으라고 하지 않는가. 따라 하면 성공하지만 다른 지역의 결과다. 확인: 다른 시·도를 붙인 이름을 넣어 본다. 예: `부산 신림동` 에 서울 관악구 신림동을 그대로 넣으라고 했다 (같은 `resolve_place`, 2026-12-28 diff 리뷰).
    언제: hint·notes·에러 message 에 `jibsa ` 명령이나 예시 이름이 든 `+` 줄, 여러 명령이 함께 쓰는 hint 를 새 명령이 부르게 한 diff, 기본 hint 가 `--lat/--lng` 를 권하는 `RegionNotFoundError` 를 좌표 옵션이 없는 명령이 hint 를 넘기지 않고 던지게 한 diff (`providers/zigbang/service/complex/search.py` `resolve_station`, 2026-11-21).
 3. **notes 태그.** 더 있음 `[일부]`, 뺀 것 `[제외]`, 찾은 범위가 다름 `[범위]`, 덤 조회 실패 `[실패]` 가 맞게 붙었는가 (맨
    문자열은 `[참고]` 로 나간다, [docs/common.md](../common.md)). 같은 뜻의 짝 안내(같은 명령의 다른 갈래, 다른 명령의 같은 상황)는
    같은 태그인가. 예: `providers/daangn/service/commute/commute.py:243`, 당근 `popular-listings` 의 구 기준 안내(`[범위]`)와 세종의 같은 뜻 안내(`[참고]`),
    `good-neighborhoods` 의 '추천 동네를 주지 않았습니다'(`[참고]`)와 통근의 '역 매물 목록을 주지 않았습니다'(`[실패]`) (2026-11-20), 실거래·시세 그래프·학교 배정 단지의 같은 안내(`[참고]`)와 통근의 `[실패]` (2026-11-20 두 번째 사례).
-   언제: `notes` 에 문자열을 더하는 `+` 줄. 짝 안내는 같은 문구의 앞부분이나 '주지 않았습니다'·'기준입니다' 로 grep 해 찾는다. 한 갈래에 빈 값·이름 없는 항목 안내를 더한 diff 면 짝 갈래에 안내가 아예 없는지도 본다 (원룸 상세는 건물 학군 목록이 없으면 `[참고]` 인데 건물 실거래는 말없이 `null`, 단기임대는 이름 없는 옵션을 `[제외]` 로 알리는데 원룸은 말없이 뺐다. `providers/zigbang/service/room/detail.py` `get_listing`·`detail_to_listing`, 2026-12-17).
+   언제: `notes` 에 문자열을 더하는 `+` 줄. 짝 안내는 같은 문구의 앞부분이나 '주지 않았습니다'·'기준입니다' 로 grep 해 찾는다. 한 갈래에 빈 값·이름 없는 항목 안내를 더한 diff 면 짝 갈래에 안내가 아예 없는지도 본다 (원룸 상세는 건물 학군 목록이 없으면 `[참고]` 인데 건물 실거래는 말없이 `null`, 단기임대는 이름 없는 옵션을 `[제외]` 로 알리는데 원룸은 말없이 뺐다. `providers/zigbang/service/room/detail.py` `get_listing`·`detail_to_listing`, 2026-12-17). 같은 종류의 후보를 보이는 갈래를 새로 더한 diff 면 짝 갈래가 붙이는 `hint` 문장도 붙이는지 본다 (피터팬 `resolve_place` 가 동과 역을 함께 보이는 갈래에만 역의 시·구를 가릴 수 없다는 안내가 없었다, 2026-12-28 diff 리뷰).
 4. **한 결과 안 안내끼리.** "전부입니다" 와 `[일부]`, 같은 안내 여러 번, '곳'·'건' 섞임이 함께 나오지 않는가. 같은 목록을 안내마다 다른 이름으로 부르지도 않는가 (학교의 순서 안내는 '배정단지', `[일부]` 안내는 '주변 단지'). 확인: 여러 갈래가
    함께 참이 되는 입력을 찾는다. 예: `providers/zigbang/service/common/apt.py` `apt_pagination_notes`, 네이버 `pagination_notes` ('전부' 와 '센 수는 N 이지만'), 상한 안내와 `--next` 안내의 `[일부]` 둘 (2026-12-09).
    언제: 한 결과에 안내를 붙이는 갈래가 둘 이상인 함수를 바꾼 diff, 같은 목록을 가리키는 안내 문구(순서 안내·`[일부]` 안내)를 따로 쓰거나 고친 diff (`providers/zigbang/service/complex/constants.py` `SCOPE_NAME_BY_PLACE_TYPE`, 2026-11-21).
 5. **에러 code·hint 가 원인과 맞는가.** 첫 화면 5xx 를 "스펙 변경" 으로, 형식 오류 400 을 "없는 ID" 로, 정상 0건을 에러로 알리지
    않는가. 감시·에이전트가 hint 문구가 아니라 `code`·`blocked` 같은 필드로 가르는가. 예: `cli/common/output.py:348`·`core/browser/transport.py:445`.
-   언제: 에러 클래스·`code`·hint 를 고르는 갈래나 `raise ...Error(` 를 더하거나 바꾼 diff.
+   이름의 끝 글자(`…구/군/시`)로 막기 전에 이미 받은 후보를 종류(동·역·대학)마다 보는가. 예: 피터팬 `resolve_place` 가 역 후보만 예외로 두어
+   `단구`(단구동)를 시·군·구라며 막았다 (2026-12-28 diff 리뷰).
+   먼저 끝나는 갈래가 뒤 갈래의 더 잘 맞는 후보를 숨기지 않는가. 확인: 두 갈래의 후보가 함께 온 응답을 넣어 본다. 예: 피터팬 `resolve_place` 가
+   역이 있으면 바로 끝나 `서울시 신림` 에 관악구 신림동을 숨기고 `신림역` 만 권했다 (2026-12-28 diff 리뷰).
+   언제: 에러 클래스·`code`·hint 를 고르는 갈래나 `raise ...Error(` 를 더하거나 바꾼 diff. 이름 꼴 정규식으로 에러를 고르는 diff. 후보 종류마다 차례로 에러를 던지는 갈래를 더한 diff.
 6. **사용법 오류 안내가 그 명령·그 옵션 기준인가.** 다른 명령의 hint 를 물려받아 원래 없던 옵션을 "없앴습니다" 라고 하지 않는가.
    한 명령의 여러 옵션 안내를 hint 하나에 이어 붙여, 주지 않은 옵션의 안내가 앞에 나가지 않는가 (`CHANGED_USAGE` 에서 `--pyeong` 만 줬는데
    "--without-random 을 없앴으니 옵션 없이 부르세요" 가 먼저 나와, 따르면 평형 조건이 빠졌다. `cli/usage.py` `changed_usage_hint`, 2026-12-02 리뷰).
@@ -303,9 +350,9 @@
    `popular_listings_command` 의 `-t`). 예: `cli/daangn/region_popular_listings.py:41`.
    한 소스의 힌트 표에 다른 소스 이름의 안내를 더했으면, 그 다른 소스의 표에도 반대 방향 안내가 있는가 (같은 뜻의 옵션이
    있는데 일반 대체 문구가 다른 소스 명령을 권하게 된다. 값이 옮겨지지 않는 짝은 두지 않는다). 예: `cli/dabang/hints.py` `LISTING_HINTS_BY_KIND`·`COMPLEX_LISTING_HINTS`
-   (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰).
+   (직방·네이버·당근 표에는 다방 `--supply-area-pyeong-*` 안내를 넣고 다방 표에는 직방 `--supply-area-min` 안내가 없었다, 2026-12-02 리뷰). 피터팬 표가 `쓰리룸`·`반지하` 를 피터팬 값으로 안내하는데 다른 네 소스 표에 `쓰리룸이상`·`반지층/지하` 안내가 없었다 (2026-12-24 diff 리뷰). 피터팬 표에는 `--household-min`·`--building-age-max` 안내를 넣고 네이버·당근·다방 표에 `--household`, 네이버·다방 표에 `--building-age` 안내가 없어 자기 옵션 대신 피터팬 명령을 권했다 (2026-12-24 두 번째 diff 리뷰). 네이버 `--owner-verified` 와 피터팬 `--condition 집주인인증` 은 서로 안내가 없었다. 같은 뜻인지 확인하지 못한 짝은 같다고 하지 않고 비슷한 조건이라고 알린다 (2026-12-28 diff 리뷰).
    옛 옵션 이름 바꿈 안내가 다른 소스의 같은 이름 옵션(다른 뜻)을 옮겨 쓴 사람에게 틀린 옵션을 권하지 않는가. 예: 네이버 `--parking`(직방은 주차 가능 매물)·`--pyeong`(당근은 평수) (`cli/naver/hints.py`, 2026-12-09).
-   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`·`renamed_options`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff.
+   언제: 옵션 검사·사용법 오류(`BadParameter`·`check_choice`·`UsageHints`·`CHANGED_USAGE`·`renamed_options`)를 바꾼 diff, 옵션을 더하거나 `multiple`·`list` 로 선언을 바꾼 diff, 여러 소스의 힌트 표를 함께 고친 diff, 새 소스의 `hints.py` 를 더한 diff (새 소스의 값을 기존 소스 표에 반대 방향으로).
 7. **help·Field description·`docs/<source>.md` 가 동작과 같은가.** 기본값·거르기를 바꾼 diff 면 셋을 함께 grep 한다. 동작 문장은
    명령 입구(CLI 옵션 검사)부터 따라가 확인한다. 서비스 함수만 보면 CLI 가 그 앞에서 막는 조합까지 된다고 적게 된다 (당근 `search complexes --trade`
    도움말이 보증금·월세 조건만 있어도 매매를 보낸다고 적었는데 CLI 는 그 조합을 `INVALID_ARGUMENT` 로 막았다, 2026-11-20).
@@ -431,6 +478,14 @@
     확인: 그 공용 함수가 붙이는 안내 문구를 열고, `--limit` 에 닿는 조회(잘림 안내 + `total: null`)와 끝까지 받는 조회 둘 다에서 새 안내와 나란히 읽는다.
     예: `providers/daangn/service/real_price/region.py` 웹 카드가 그리지 않는 거래 빼기 (`[일부] 138건 중 120건만 보여 줍니다` 뒤에 111건, `total: null` 인데 '(total 에는 셉니다)', 2026-12-21 diff 리뷰).
     언제: 공용 수집 함수(`collect_pages`·`connection_edges` 등)가 돌려준 목록을 받은 쪽에서 다시 줄이는 `+` 줄, 그 뺀 수를 알리는 새 안내.
+33. **에러 `details`·`hint` 에 싣는 후보 목록을 정한 수에서 자르는가.** 짧은 검색어는 후보가 수천 곳이라 다 실으면 에이전트의 맥락만 차지한다. 자르되 전체 수는 자르기 전 수로 알리고 더 보는 법을 붙인다.
+    확인: 한 글자 검색어로 불러 에러 크기를 본다.
+    예: `providers/peterpanz/service/location/location.py` `resolve_place` ('동' 3,775곳 150KB).
+    언제: `RegionAmbiguousError` 나 후보 목록을 에러에 싣는 줄.
+34. **다른 옵션의 뜻만 바꾸는 옵션을 혼자 주면 말없이 무시되지 않는가.** 범위의 비교 기준만 바꾸는 옵션(`--rent-includes-manage-cost`)을 범위 없이 주면 서버가 거르지 않는데, 사용자는 그 조건까지 걸린 결과로 읽는다. 막거나(`INVALID_ARGUMENT`) 알린다.
+    확인: 그 옵션을 혼자 준 조회와 뺀 조회의 `total` 이 같은지, 같으면 에러나 안내가 있는지 본다.
+    예: `cli/peterpanz/search/listings/common.py` `search` (신림동 원룸 월세 1,696건이 옵션을 줘도 같았다, 2026-12-24). 당근은 `cli/daangn/search/common.py` 가 먼저 막고 있었다.
+    언제: 다른 옵션의 해석을 바꾸는 켜고 끄는 옵션(`bool`)을 더한 diff, 한 소스의 옵션을 다른 소스에 옮긴 diff.
 
 ## `web` 웹 대응
 
@@ -526,6 +581,10 @@
 6. **쪽 크기를 웹 전체 목록 크기(서버 상한)로 받는가.** 옛 옵션 뜻에 맞춘 작은 쪽을 남겨 두면 같은 결과에 요청만 는다. 예: 네이버 `real-price` 10건 쪽이 `--limit 100` 에 10회였다 (2026-12-09).
    확인: 쪽을 넘기는 명령의 쪽 크기 상수를 웹 전체 보기(더보기) 요청의 크기와 견준다.
    언제: 쪽 크기(`size`·`*_PAGE_SIZE`)를 정하거나 쪽 넘김 루프를 바꾼 diff.
+7. **사용자 글자를 주소 경로에 넣을 때 다른 엔드포인트로 가지 않는가.** `quote(safe='')` 는 `/` 를 막아도 `.`·`..` 는 그대로 두고, httpx 가 경로 조각으로 정리한다.
+   확인: `/`·`.`·`..` 를 넣어 `--verbose` 로 실제 부르는 주소를 본다.
+   예: 피터팬 검색어 `..` 가 `/houses` 를 불러 `UPSTREAM_ERROR` 였다 (`providers/peterpanz/service/location/location.py` `_search`, 2026-12-28 diff 리뷰).
+   언제: 엔드포인트 경로에 `quote`·`format` 으로 사용자 입력을 넣는 `+` 줄.
 
 ## `design` 구조·중복·단순화
 
@@ -640,13 +699,13 @@
    `nearby_trades.trades` 만 보고 평당 실거래가 `price_per_pyeong_trades` 를 보지 않았다, 2026-11-19). 네이버 '평형 요약' 단계가 평당가만 보고 실거래 요약·시세·관리비를 보지 않았고, `school --complex`·`real-price --period` 단계가 없었다 (2026-12-09). 반대로 사이트가
    정상이어도 빌 수 있는 값을 기대 칸으로 걸면 고장 알림이 거짓으로 난다: 조건으로 고른 목록(최근입주), 시세 0 을 `null` 로
    내는 값, 신규분양처럼 값이 없는 대상을 고를 수 있는 `Capture` 는 `may_be_empty` 로 두거나 그 대상을 피해 고른다
-   (`scripts/monitor/api_check.py` 의 직방 가락동 최근입주·`catalog` 직방시세·`{apt}` Capture, 2026-11-20). 안내 없이 `null` 이 되는 조건이 있는 값(단기임대 `host_other_listing_count` 는 임대인 ID 가 없으면 안내 없이 `null`)이나 정상 단지에도 `null` 일 수 있는 값(직방 `complex` 단지 직방시세, 2026-11-21)도 `also_expect` 에 걸지 않는다. 기간 기본값으로 부르는 단계도 감시 시각에 빌 수 있다: 등록 기준 '이번달' 집계(한국 날짜 기준)는 매달 1일 새벽(감시 04:17)에 비어 거짓 고장을 낼 수 있어 지난 기간(지난달·30일)으로 부른다 (`scripts/monitor/api_check.py` 의 직방 `region-ranking`, 2026-11-22).
+   (`scripts/monitor/api_check.py` 의 직방 가락동 최근입주·`catalog` 직방시세·`{apt}` Capture, 2026-11-20). 기대 칸이 입력을 되돌린 값(상세 `id` 가 준 번호 그대로)이면 무엇이 비어도 정상으로 본다 (피터팬 상세, 2026-12-24. 표를 못 읽으면 업데이트 문구가 든 `[참고]` 를 내게 고쳤다). 안내 없이 `null` 이 되는 조건이 있는 값(단기임대 `host_other_listing_count` 는 임대인 ID 가 없으면 안내 없이 `null`)이나 정상 단지에도 `null` 일 수 있는 값(직방 `complex` 단지 직방시세, 2026-11-21)도 `also_expect` 에 걸지 않는다. 기간 기본값으로 부르는 단계도 감시 시각에 빌 수 있다: 등록 기준 '이번달' 집계(한국 날짜 기준)는 매달 1일 새벽(감시 04:17)에 비어 거짓 고장을 낼 수 있어 지난 기간(지난달·30일)으로 부른다 (`scripts/monitor/api_check.py` 의 직방 `region-ranking`, 2026-11-22).
    언제: `GROUPS` 에 `Step` 을 더하거나 기대 칸(`expect`·`also_expect`)을 바꾼 diff, 기존 명령에 덤 엔드포인트를 더한 diff, 칸 이름·모양을 바꿔 기대 칸의 값 하나가 늘 거래 키를 채운 객체가 된 diff (예: `scripts/monitor/api_check.py` 의 직방 `catalog`·`complex`, 다방 `complex` 단계가 `estimated_prices`·`estimated_ranges`·`latest_trades` 바깥 객체를 봤다, 2026-11-25).
 9. **CHANGELOG 의 '예전에는' 을 HEAD 코드로 확인했는가.** 바뀐 안내·동작의 예전 모습을 적을 때 기억이나 비슷한 자리의 문구로 쓰면 다른 명령의 문구가 들어간다.
    확인: `git show HEAD:<파일>` 로 그 자리의 예전 코드를 열어 문구를 맞춘다. 예: `CHANGELOG.md` 네이버 재개발 구역 목록 `[일부]` 줄 (구역 매물의 '거래 유형·가격 조건' 을 적었다, 2026-11-25).
    언제: `CHANGELOG.md` 에 '예전에는' 을 적은 diff.
-10. **한 소스에만 있는 동작을 공통 문서에 적지 않았는가.** `AGENTS.md` "문서 갱신" 대로 한 소스의 규칙·예외는 그 소스 문서에 적는다. 공통 문서(`docs/common.md`·`docs/llm.md`)의 네 소스 공통 문장에
-   한 소스의 안내 문구를 넣으면 다른 소스에서는 틀린 말이 된다. 확인: 공통 문서에 새로 적은 동작을 네 소스 코드에서 찾아 모두 그런지 본다.
+10. **한 소스에만 있는 동작을 공통 문서에 적지 않았는가.** `AGENTS.md` "문서 갱신" 대로 한 소스의 규칙·예외는 그 소스 문서에 적는다. 공통 문서(`docs/common.md`·`docs/llm.md`)의 모든 소스 공통 문장에
+   한 소스의 안내 문구를 넣으면 다른 소스에서는 틀린 말이 된다. 확인: 공통 문서에 새로 적은 동작을 모든 소스 코드에서 찾아 모두 그런지 본다.
    예: `docs/common.md` 의 `has_more`·`next` 문단 (네이버만 내는 '조건을 좁히라' 안내를 공통으로 적었다, 당근은 같은 상황에 업데이트 안내, 2026-11-25).
    언제: `docs/common.md`·`docs/llm.md` 를 고친 diff.
 11. **감시에 새 경고(또는 고장) 종류를 더하면 이슈 본문·라벨 설명·판정 표·`/api-broken` 도 그 종류에 맞췄는가.** 새 종류의 이슈 본문이 기존 종류의 대응(예: '알려 준 웹 값으로 jibsa 를 맞춘다')만 말하면 읽는 쪽이 엉뚱하게 고친다.
@@ -658,6 +717,15 @@
     확인: 규칙이 말하는 대상(이름·파일 자리·순서)을 diff 의 새 코드에서 모두 찾아 대 본다. 예: `docs/development/architecture.md` 의 CLI 모듈 구성
     ("한 파일에서만 쓰는 이름은 밑줄" 이라 적고 한 파일에서만 쓰는 함수 다섯 개의 밑줄을 뗐다. 원래 밑줄 없던 상수·옵션 별칭까지 규칙에 걸렸다, 2026-12-08).
     언제: 규칙 문서에 규칙을 더하거나 바꾸면서 코드도 함께 바꾼 diff.
+13. **새 소스를 더하면 소스 수를 센 문구를 찾아 봤는가.** "네 소스"·"네 사이트" 같은 문구를 저장소에서 grep 해 그 규칙이 새 소스에도 해당하면 숫자를 고치고, 해당하지 않거나 그때 사실이면 둔다. 소스 이름을 늘어놓은 문구('직방·당근·다방', `'직방', '네이버', '당근', '다방'`)도 같다.
+    확인: `grep -rn '네 소스\|네 사이트' src docs`, `grep -rnE '당근.{0,12}다방' src docs scripts .claude | grep -v 피터팬` ('직방' 으로 시작하는 꼴만 찾으면 직방이 빠진 목록을 놓친다: `docs/naver.md` 의 분당 상한 문장, 2026-12-28).
+    예: 피터팬 추가 때 `core/listing.py` `SHARED_TRADE_TYPES` 주석과 직방·당근 개발 가이드가 "네 소스" 로 남았다 (2026-12-23 diff 리뷰). `core/notes.py`·`core/dates.py` 의 `site` 설명과 감시 문서의 `api-warning` 닫는 조건이 이름 목록이라 grep 에 걸리지 않았다 (2026-12-24).
+    언제: `Source`·`SITE_NAMES` 에 소스를 더한 diff.
+14. **엔드포인트의 이름이 주소와 맞는가.** 엔드포인트 변수·`run_request_*`·`arun_request_*`·요청·응답 모델 이름이 주소로 만든 action id 이고 버전 `vN` 이 끝에 있는지 본다
+    ([Action id 명명](provider-conventions.md#action-id-명명)). 응답 모양이 같아도 모델 이름은 엔드포인트마다 둔다.
+    확인: `.venv/bin/pytest tests/test_cli.py::test_endpoint_names_follow_action_id`. 이 테스트의 예외 표(`distinguished`·`no_method`·`old_models`)에 새 줄이 있으면 이름이 겹치는 것처럼 정말 다르게 지을 이유가 있는지 본다. GraphQL 쿼리는 이름을 주소와 대 볼 수 없으니 루트 필드 이름과 직접 대 본다.
+    예: 피터팬 `/v5/apt/search` 를 `apt_search` 로 지어 버전이 빠졌고, 두 검색이 `PeterpanzLocationSearchResponseModel` 하나를 함께 썼다 (2026-12-24, 작성과 diff 리뷰에서 모두 놓쳤다).
+    언제: `api/client.py` 에 엔드포인트를 더하거나 이름을 바꾼 diff.
 
 ## 지적하지 말 것
 
@@ -704,3 +772,4 @@
 19. **응답 모델의 `| None` 칸에 기본값(`= None`)이 없는 것.** null 로 오는 것을 받으려고 넓힌 칸이고, 키째 빠지는 것은 응답 형식이 바뀌는 일이라 [매일 API 감시](README.md#매일-api-감시)가 잡는다 (10번과 같은 까닭. 필수 칸은 실제 응답에서 늘 오는 것을 확인한 칸, [provider-conventions.md](provider-conventions.md)). `= None` 은 키가 빠지는 것을 실측한 칸에만 붙인다. 예: `providers/zigbang/api/models/response/stay/common.py` 의 `discount_type` 과 키가 빠지는 `api/models/response/common.py` 의 `ZigbangItemPinModel.lat` (2026-12-17 리뷰 오탐).
 20. **사용자 문서의 "<사이트>가 주지 않으면 `null`" 이 키 없음과 헷갈린다는 지적.** 사용자 문서(`docs/<source>.md`·`docs/common.md`·`docs/llm.md`) 전체가 사이트가 그 칸을 null 로 준 경우(모름)에 쓰는 정해진 표현이고, 키 없음·`null`·`[]` 의 뜻은 `docs/llm.md` 의 값이 없을 때 규칙이 정한다. 키가 없는 경우(해당 없음)는 같은 줄에 명령·조건으로 따로 적는다. 한 줄만 다른 말로 바꾸면 오히려 표현이 어긋난다. 예: `docs/daangn.md` 지역 단지 카드의 `near_station` (`school` 은 당근이 `nearStation` 을 실제로 null 로 주기도 한다. 2026-12-21 역삼초등학교 배정 단지 거평, 리뷰 오탐).
 21. **출력 칸이 명령마다 나가는지(키가 있는지)만 고정하는 테스트를 더하라는 지적.** 응답에 키가 왔는지(`model_fields_set`)로 칸을 넘기는 분기를 모의 응답으로 그대로 다시 쓰는 검증이라 [테스트 추가 기준](README.md#테스트-추가는-두-경우만)의 '구현을 그대로 따라 쓰는 검증' 이다. 그런 칸이 빠지는 회귀는 일부러 칸을 지우는 변경에서 나와 테스트가 있어도 같은 변경에서 함께 고쳐진다 (2026-12-17 커밋 5e870d1 이 웹 지역 단지 목록 쿼리에서 빠진 `nearStation` 을 학교 배정 단지 카드에서까지 뺐다). 예: `providers/daangn/service/common/complex.py` `region_complex_of` 의 `near_station` (2026-12-21 리뷰 오탐).
+22. **최상위 함수·변수 앞 빈 줄 수(E302·E305).** `code-style.md` 에 규칙이 없고 프로젝트 ruff 설정도 검사하지 않는다. `ruff --preview` 로 켜면 `cli/dabang/` 등 기존 코드에서도 나온다. 예: `cli/peterpanz/search/common.py`·`cli/dabang/search/common.py` (2026-12-28 리뷰 오탐).

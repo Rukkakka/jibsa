@@ -46,7 +46,10 @@ class UsageHints(NamedTuple):
     같은 조건이 소스마다 옵션·값이 달라(직방 `--condition 반려동물`, 당근 `--condition 반려동물가능`, 네이버 `--facility`) 다른 소스 명령을
     옮겨 쓰다 틀리기 쉽다. 목록 옵션의 틀린 값은 `split_csv` 가, 없는 옵션·숫자로 못 바꾸는 값은 `jibsa.cli.app.run` 이
     이 표로 찾는다. 안내는 옵션(`--condition 반려동물`), 다른 명령(`jibsa zigbang search listings apt`), 그 조건이
-    이 명령에 없다는 문장 중 하나다. 뜻이 조금 다른 조건(네이버 `탑층` 과 직방 `옥탑방`)은 넣지 않는다.
+    이 명령에 없다는 문장 중 하나다. 뜻이 조금 다른 조건(네이버 `탑층` 과 직방 `옥탑방`)은 넣지 않는다. 같은 뜻인지 확인하지 못한
+    조건(네이버 `--owner-verified` 와 피터팬 `--condition 집주인인증`)은 옵션만 주지 않고 비슷한 조건이라고 밝힌 문장으로 넣는다.
+
+    값은 붙여 쓴 꼴로 넣는다. 공백이 든 값(피터팬 '쓰리룸 이상')은 그대로 찾아 없으면 공백을 빼고 한 번 더 찾는다.
 
     Attributes:
         by_value: 옵션과 상관없이 값만으로 정해지는 안내 (`'반려동물가능': '--condition 반려동물'`). 이 명령 옵션의 값도
@@ -62,10 +65,15 @@ class UsageHints(NamedTuple):
     def hint(self, option: str, value: str | None) -> str | None:
         """`option` 에 `value`(쉼표로 여럿)를 줘 틀렸을 때의 힌트. 표에 없으면 None."""
         option_values = self.by_option_value.get(option, {})
-        parts = csv_parts(value or '')
-        usages = list(dict.fromkeys(
-            usage for part in parts if (usage := option_values.get(part) or self.by_value.get(part))
-        ))
+        usages: list[str] = []
+        for part in csv_parts(value or ''):
+            compact = part.replace(' ', '')
+            usage = (
+                option_values.get(part) or self.by_value.get(part)
+                or option_values.get(compact) or self.by_value.get(compact)
+            )
+            if usage and usage not in usages:
+                usages.append(usage)
         if not usages and option in self.by_option:
             usages = [self.by_option[option]]
         if not usages:
@@ -349,7 +357,7 @@ def infer_trade_types(
         yearly: 연세 조건을 줬는지 (당근만 있다). `--trade` 를 준 검사에만 쓰고 짐작에는 쓰지 않는다 (당근은 `--trade` 가
             없으면 짐작하지 않는다).
         allowed: 이 검색이 다루는 거래 유형. 주면 좁힌 결과와 안내에서 그 밖의 유형을 뺀다 (직방 아파트에는
-            단기임대가 없다). 주지 않으면 안내에는 네 소스 공통 유형(`SHARED_TRADE_TYPES`)만 쓴다. 연세는 당근에만 있어
+            단기임대가 없다). 주지 않으면 안내에는 다섯 소스 공통 유형(`SHARED_TRADE_TYPES`)만 쓴다. 연세는 당근에만 있어
             다른 소스에 '연세 거래에만 쓰세요' 라고 하지 않는다.
 
     Returns:

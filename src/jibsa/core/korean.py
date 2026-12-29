@@ -12,6 +12,12 @@ ADMIN_DONG_PATTERN: re.Pattern[str] = re.compile(rf'([가-힣]+?){ADMIN_DONG_NUM
 # 역 이름 앞 낱말을 노선으로 읽을 때 쓴다: 띄어 쓴 `--station` 값의 뒤 낱말을 이을지(`cli/usage.py`), 당근 `find_station` 이 앞
 # 낱말을 노선으로 볼지(`station_argument`). 두 곳에 같은 정규식을 따로 두었다가 여기로 모았다 (2026-11-19)
 LINE_NAME_PATTERN: re.Pattern[str] = re.compile(r'GTX-[A-Z]|\S+(?:선|철도|전철)')
+# 시·군·구 이름 모양 ('강남구', '성남시', '양평군'). 낱말을 볼 때는 아래 끝말을 거르는 `is_district_word` 를 쓴다
+DISTRICT_PATTERN: re.Pattern[str] = re.compile(r'[가-힣]+[구군시]')
+# 구·시로 끝나지만 시·군·구가 아닌 끝말 ('홍대입구', '강남역 1번 출구', '반포지구', '위례신도시', '송도국제도시')
+DISTRICT_EXCLUDED_SUFFIXES: tuple[str, ...] = ('입구', '출구', '지구', '도시')
+# 위 끝말로 끝나는 진짜 시·군·구 (용인시 수지구). 끝말로 견주면 '성수지구' 도 맞아 이름 전체로 견준다
+DISTRICT_NAMES_WITH_EXCLUDED_SUFFIX: frozenset[str] = frozenset({'수지구'})
 
 
 def particle(word: str, pair: str) -> str:
@@ -57,6 +63,16 @@ def legal_dong_hint(query: str) -> str | None:
         f"{quoted(words[-1], '은/는')} 행정동 이름입니다. 매물은 법정동 이름으로 찾습니다. 번호를 뗀 '{match.group(1)}동' 이 "
         "법정동인 경우가 많지만 다를 수 있으니(월곡1동 → 하월곡동) 구 이름을 붙여 찾고 결과의 주소가 맞는지 확인하세요"
     )
+
+
+def is_district_word(word: str) -> bool:
+    """시·군·구 이름 모양의 낱말인지 ('강남구', '성남시', '양평군'). '입구'·'출구'·'지구'·'도시' 로 끝나면 아니다 (용인시 '수지구' 는 맞다).
+
+    모양만 보므로 역 이름('청구')이나 동 이름의 앞부분('단구')도 맞는다. 그 구별은 부르는 쪽이 받은 후보로 한다.
+    """
+    if word in DISTRICT_NAMES_WITH_EXCLUDED_SUFFIX:
+        return True
+    return bool(DISTRICT_PATTERN.fullmatch(word)) and not word.endswith(DISTRICT_EXCLUDED_SUFFIXES)
 
 
 def is_province_code(legal_division_code: str | None) -> bool:

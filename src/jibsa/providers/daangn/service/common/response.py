@@ -53,7 +53,7 @@ class FeedQueryRejectedError(JibsaError):
         super().__init__(
             code='UPSTREAM_ERROR',
             message=f'당근 {what} API 가 바뀌어(웹 쿼리 해시 거절) 조회할 수 없습니다 ({codes})',
-            hint=f'{UPDATE_NEEDED}. 그동안 같은 조회가 다른 소스(직방·네이버·다방)에 있으면 그 소스를 쓰세요',
+            hint=f'{UPDATE_NEEDED}. 그동안 같은 조회가 다른 소스(직방·네이버·다방·피터팬)에 있으면 그 소스를 쓰세요',
         )
 
 

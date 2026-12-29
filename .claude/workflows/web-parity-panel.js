@@ -7,7 +7,7 @@ export const meta = {
   ],
 }
 
-const SOURCES = ['zigbang', 'naver', 'daangn', 'dabang']
+const SOURCES = ['zigbang', 'naver', 'daangn', 'dabang', 'peterpanz']
 const EFFORTS = ['medium', 'high']  // 브라우저 조작이 든 조사라 모델은 Opus 만 쓴다. effort 는 medium~high (CLAUDE.md)
 // 동시 실행 상한(SAME_SOURCE_MAX)은 두 워크플로(web-parity-panel·implement-bundles)와
 // docs/development/agents.md "동시에 띄울 때" 를 같이 고친다. 워크플로 스크립트는 다른 파일을 불러올 수 없어 파일마다 둔다.

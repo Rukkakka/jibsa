@@ -18,6 +18,7 @@ body:
         - 네이버 부동산 (jibsa naver)
         - 당근부동산 (jibsa daangn)
         - 다방 (jibsa dabang)
+        - 피터팬 (jibsa peterpanz)
         - 요청 제한 (jibsa limits, RATE_LIMITED)
         - 설치·브라우저 (jibsa install-browser, BROWSER_UNAVAILABLE·BROWSER_INSTALL_FAILED)
         - CLI 출력·에러 형식

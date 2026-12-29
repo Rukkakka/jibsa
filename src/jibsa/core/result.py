@@ -48,6 +48,7 @@ SITE_NAMES: dict[str, str] = {
     'naver': '네이버',
     'daangn': '당근',
     'dabang': '다방',
+    'peterpanz': '피터팬',
 }
 
 
@@ -158,7 +159,7 @@ def collected_notes(site: str, notes: Sequence[str], fields: Container[str] | No
     (`null_items_total_note`). `notes` 에 자리별 빈 항목 안내가 이미 있으면 그 옆에 합을 알리는 문구(`alongside`)로 붙인다. `cli.common.output.emit` 과 정문 함수를 감싸는 `with_notes` 가 쓴다.
 
     Args:
-        site: 사이트 이름 ('직방', '네이버', '당근', '다방').
+        site: 사이트 이름 ('직방', '네이버', '당근', '다방', '피터팬').
         notes: 이 안내 앞에 이미 있는 안내. 자리별 빈 항목 안내가 이미 있는지 본다.
         fields: `--fields` 로 고른 칸. 고르지 않은 날짜 칸의 안내는 뺀다.
     """
@@ -178,7 +179,7 @@ def with_notes(source: str) -> Callable[[Callable[P, ResultT]], Callable[P, Resu
     지우고 `emit` 이 같은 안내를 또 붙인다. 모음이 전역이라 여러 스레드에서 동시에 부르면 안내가 섞일 수 있다.
 
     Args:
-        source: 소스 이름 ('zigbang', 'naver', 'daangn', 'dabang'). `SITE_NAMES` 로 안내의 사이트 이름을 정한다.
+        source: 소스 이름 ('zigbang', 'naver', 'daangn', 'dabang', 'peterpanz'). `SITE_NAMES` 로 안내의 사이트 이름을 정한다.
     """
     site = SITE_NAMES[source]
 

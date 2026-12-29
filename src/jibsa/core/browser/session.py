@@ -133,9 +133,11 @@ class BrowserState:
         # (2026-11-09 실측: 테스트 CA 가 서명한 로컬 서버를 기본값은 통과, False 로 덮어쓰면 ERR_CERT_AUTHORITY_INVALID)
         # 프록시는 scrapling 의 `proxy` 가 아니라 Playwright 설정으로 바로 넘긴다 (`proxy_settings`). 바로 연결은 Chromium 의
         # `--no-proxy-server` 라 OS 프록시 설정도 보지 않는다
-        # 서비스 워커는 scrapling 기본값(service_workers='allow')을 그대로 둔다. 네 사이트 모두 첫 화면이 서비스 워커를 등록하지
-        # 않는다 (2026-11-10 실측: 첫 화면을 새로 열고 3초 뒤에도 등록 0개, 페이지를 제어하는 워커 없음). 위장 기본값을 바꾸지
-        # 않으려고 막지 않는다. 사이트가 서비스 워커를 쓰기 시작하면 그 워커가 처리한 요청은 page.route 가 가로채지 못해
+        # 서비스 워커는 scrapling 기본값(service_workers='allow')을 그대로 둔다. 직방·네이버·당근·다방은 첫 화면이 서비스 워커를
+        # 등록하지 않는다 (2026-11-10 실측: 첫 화면을 새로 열고 3초 뒤에도 등록 0개, 페이지를 제어하는 워커 없음). 피터팬 첫 화면은
+        # 푸시 알림용 `/sw.js`(FlareLane 스크립트를 불러오기만 한다)를 등록하지만 fetch 처리기가 없어 요청을 처리하지 않는다
+        # (2026-12-23 실측: 3초 뒤 등록 1개, 첫 화면을 제어하지 않음). 위장 기본값을 바꾸지
+        # 않으려고 막지 않는다. 사이트가 서비스 워커로 요청을 처리하기 시작하면 그 워커가 처리한 요청은 page.route 가 가로채지 못해
         # (Playwright 의 알려진 제한) 서버에 묻지 않을 빈 페이지 이동이 서버로 가니, 그때 additional_args 에
         # service_workers='block' 을 넣는다
         additional_args: dict[str, Any] = {'ignore_https_errors': not self.options.verify}
