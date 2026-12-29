@@ -60,6 +60,8 @@ MANAGE_NONE_TEXT: str = '관리비 없음'
 MANAGE_EXCLUDED_HEADER: str = '관리비 별도'
 # 입주가능일의 '2027. 01. 03.' 을 공용 `move_in_label` 이 읽는 '2027.01.03' 으로 붙인다
 MOVE_IN_DATE_PATTERN: re.Pattern[str] = re.compile(r'(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?')
+# 달 단위로 적은 입주가능일 ('2027. 01. 중순', 2026-12-28 실측 20324788)
+MOVE_IN_PERIOD_PATTERN: re.Pattern[str] = re.compile(r'^(\d{4})\.\s*(\d{1,2})\.\s*(초순|중순|하순)')
 # 날짜 뒤의 ' 이후' 는 글 끝이나 여는 괄호 앞에 있을 때만 지운다. '이후 입주 가능' 은 공용 `move_in_label` 이 지운다
 MOVE_IN_AFTER_PATTERN: re.Pattern[str] = re.compile(r' 이후(?= ?\(|$)')
 
@@ -72,15 +74,24 @@ def _split_items(text: str | None) -> list[str]:
 
 
 def _move_in(text: str | None) -> str | None:
-    """웹 표 '입주가능일' 글자를 공용 `move_in_label` 이 읽는 꼴로 손질해 바꾼다. 못 읽은 날짜는 손질 전 글자로 `[참고]` 에 알린다."""
+    """웹 표 '입주가능일' 글자를 공용 `move_in_label` 이 읽는 꼴로 손질해 바꾼다. 못 읽은 날짜는 손질 전 글자로 `[참고]` 에 알린다.
+
+    달 단위로 적은 글자('2027. 01. 중순 (협의가능)')는 네이버와 같은 꼴 '2027-01 중순 (협의 가능)' 이다. 괄호 설명까지 `move_in_label` 이
+    읽도록 그 달 1일로 바꿔 넘긴 뒤 날짜 자리만 되돌린다. 없는 달('2027. 13. 중순')이면 날짜처럼 못 읽은 것이다.
+    """
     if text is None:
         return None
     shaped = ' '.join(text.split())
+    period = MOVE_IN_PERIOD_PATTERN.match(shaped)
+    if period is not None:
+        shaped = MOVE_IN_PERIOD_PATTERN.sub(r'\1.\2.1', shaped)
     shaped = MOVE_IN_DATE_PATTERN.sub(r'\1.\2.\3', shaped)
     shaped = MOVE_IN_AFTER_PATTERN.sub('', shaped)
     with holding_unread_dates() as held:
         label = move_in_label(shaped)
     keep_unread_dates([(what, text) for what, _ in held])
+    if label is not None and period is not None:
+        return f"{label[:len('YYYY-MM')]} {period.group(3)}{label[len('YYYY-MM-DD'):]}"
     return label
 
 
