@@ -1334,7 +1334,9 @@ def test_bounds_complexes_send_map_view_bounds_instead_of_cluster() -> None:
     payload = _graphql_payloads(requests, DaangnClient.search_complexes_viewport_query_id)[0]['variables']
     bounds, width_km, height_km = map_view_bounds(37.5006, 127.0366, 15)
     assert payload['input']['locationFilter'] == bounds.model_dump(by_alias=True) and 'clusterId' not in payload['input']
-    assert (payload['input']['sort'], payload['tradeType'], payload['first']) == ('HOUSEHOLD_COUNT_DESC', 'BUY', 5)
+    assert (payload['input']['sort'], payload['input']['areaPriceBasis'], payload['first']) == ('HOUSEHOLD_COUNT_DESC', 'GROUP', 5)
+    # 카드의 대표 평형 가격에도 같은 조건을 건다
+    assert payload['propertyFilter'] == payload['input']['propertyFilter']
     assert (result.zoom, result.width_km, result.height_km) == (15, width_km, height_km)
     assert [complex_.complex_id for complex_ in result.items] == ['10000001', '10000002'] and result.region is not None
 
@@ -1464,7 +1466,7 @@ def test_trending_latest_trade_is_unknown_when_realsale_list_is_null_or_has_blan
     assert sum(note.startswith('[제외]') and '당근 인기 단지 최근 매매' in note and '빈 항목 2개' in note for note in result.notes) == 1
 
 
-# 단지 카드의 최근 실거래 목록에 빈 거래가 섞이면 더 오래된 거래를 내지 않고 모름(null)으로 낸다. 금액 없는 거래는 그 자리에 두고 금액만 null 이다
+# 학교 배정 단지 카드의 최근 실거래 목록에 빈 거래가 섞이면 더 오래된 거래를 내지 않고 모름(null)으로 낸다. 금액 없는 거래는 그 자리에 두고 금액만 null 이다
 def test_region_complex_recent_trades_unknown_on_blank_trade_and_keeps_amountless_trade() -> None:
     from jibsa.providers.daangn.api.models.response.common import (
         DaangnRegionComplexNodeModel,
@@ -1480,12 +1482,12 @@ def test_region_complex_recent_trades_unknown_on_blank_trade_and_keeps_amountles
     def card(edges: list) -> DaangnRegionComplexNodeModel:
         return DaangnRegionComplexNodeModel.model_validate({'originalId': '1', 'transactions': {'edges': edges}})
 
-    blank_node = region_complex_of(card([{'node': None}, old]), '매매', max_trades=1)
-    blank_item = region_complex_of(card([None, old]), '매매', max_trades=1)
+    blank_node = region_complex_of(card([{'node': None}, old]))
+    blank_item = region_complex_of(card([None, old]))
     for blank in (blank_node, blank_item):
         assert blank.model_dump()['recent_trades'] is None
         assert blank.blank_trades == 1
-    kept = region_complex_of(card([amountless, old]), '매매', max_trades=1)
+    kept = region_complex_of(card([amountless, old]))
     assert kept.model_dump()['recent_trades'] == [{'area_m2': 59.4, 'price_manwon': None}]
     assert kept.blank_trades == 0
     notes = complex_list_notes([blank_node, blank_item])

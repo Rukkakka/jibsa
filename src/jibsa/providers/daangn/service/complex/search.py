@@ -14,7 +14,6 @@ from jibsa.core.notes import (
 from jibsa.providers.daangn.api.client import DaangnClient
 from jibsa.providers.daangn.api.models.request.common import (
     DaangnComplexFilterModel,
-    DaangnExclusiveUseAreaModel,
 )
 from jibsa.providers.daangn.api.models.request.complex.search import (
     DaangnComplexByClusterIdInputModel,
@@ -71,8 +70,8 @@ def complex_filter_of(conditions: DaangnComplexConditions) -> DaangnComplexFilte
     """지역 단지 목록 조건을 웹 단지 탭 필터로 바꾼다.
 
     `propertyFilter.tradeType` 은 웹이 거래 유형 칩을 골랐을 때만 보낸다 (complexFilter 의 `p`: `tradeType: r.length>0 ? r : void 0`,
-    기본 필터는 `tradeTypes: []`). jibsa 는 `--trade` 를 줬거나 가격 조건이 있을 때만 넣고, 보여 줄 실거래의 거래 유형은 최상위
-    `tradeType`(기본 BUY)으로만 보낸다 (2026-11-12 번들 대조. 예전에는 기본 매매를 늘 필터에도 넣었다).
+    기본 필터는 `tradeTypes: []`). jibsa 는 `--trade` 를 줬거나 가격 조건이 있을 때만 넣고, 대표 평형 가격은 세 거래가 함께 와
+    보여 줄 거래(기본 매매)를 골라 낸다 (2026-12-v562 번들 대조. 예전에는 기본 매매를 늘 필터에도 넣었다).
     """
     has_price = any(
         value is not None for value in (
@@ -116,15 +115,15 @@ def list_region_complexes(
     """동·구의 단지 목록을 정렬해 받는다 (웹 지도 단지 탭에서 지역 거품을 누른 목록, `complexByClusterId`).
 
     웹처럼 `REGION:<동·구 ID>` 클러스터로 부른다. 예전에는 동·구 ID 를 지도 범위 쿼리(`searchComplexes`)에 넣었는데 웹은 그렇게
-    부르지 않는다. 결과는 같았다 (2026-11-12 실측: 역삼동 첫 50곳이 순서·커서까지 같음, #215). 단지마다 최근 실거래는 웹
-    카드(1건)보다 많은 3건이다 (jibsa 개선, 2026-11-12 사용자 결정).
+    부르지 않는다. 결과는 같았다 (2026-11-12 실측: 역삼동 첫 50곳이 순서·커서까지 같음, #215). 단지마다 웹 카드와
+    같은 대표 평형 가격이 붙는다 (`mapPoint`. 웹이 최근 실거래 대신 이 값을 그리게 바뀌어 맞췄다, 2026-12-29 사용자 결정).
 
     지역은 `resolve_realsale_region` 으로 고른다 (동 또는 구). 조건은 웹 단지 탭 필터와 같고 당근
     서버에서 건다. 가격 조건은 지금 매물 가격이 아니라 단지의 과거 실거래 가격으로 거른다 (2026-10 역삼동
     실측: '월세 50 이하' 20곳 중 지금 월세 매물이 있는 곳은 7곳, 최근 실거래에 50 이하 월세가 있는 곳은 17곳).
     단지 유형 '아파트' 는 주상복합도 함께 찾고, 유형을 주지 않으면 도시형 생활주택도
-    섞인다. `conditions.trade_type` 은 가격 조건과 단지마다 붙는 최근 실거래의 거래 유형이다. 면적 조건은 단지
-    조건과 최근 실거래 면적에 함께 건다 (웹과 같다).
+    섞인다. `conditions.trade_type` 은 가격 조건과 단지마다 붙는 대표 평형 가격의 거래 유형이다. 조건은 단지를
+    거르는 데와 대표 평형을 고르는 데 함께 건다 (웹과 같다).
 
     Raises:
         RegionNotFoundError: 지역을 찾지 못했을 때.
@@ -137,7 +136,7 @@ def list_region_complexes(
     region, notes = resolve_realsale_region(client, query)
     complex_filter = complex_filter_of(conditions)
     filtered = has_complex_conditions(conditions)
-    exclusive_use_area = _exclusive_use_area(conditions)
+    by_area = conditions.area_min is not None or conditions.area_max is not None
 
     def fetch(first: int, after: str | None) -> DaangnRegionComplexesModel:
         response = client.run_request_complex_by_cluster_id(
@@ -149,13 +148,12 @@ def list_region_complexes(
                     property_filter=complex_filter,
                     sort=COMPLEX_SORT_BY_LABEL[sort],
                 ),
-                trade_type=COMPLEX_TRADE_BY_TRADE_TYPE[trade_type],
-                exclusive_use_area=exclusive_use_area,
+                property_filter=complex_filter,
             )
         )
         return unwrap_graphql(response, response.data.complex_by_cluster_id if response.data else None, '지역 단지 목록', conditions=filtered)
 
-    complexes, has_more, total = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='지역·단지 유형·세대수·가격 조건')
+    complexes, has_more, total = _collect_complexes(fetch, trade_type, by_area, limit, sort, notes, narrow='지역·단지 유형·세대수·가격 조건')
     return DaangnRegionComplexesResult(
         region=region,
         trade_type=trade_type,
@@ -175,19 +173,10 @@ def _require_sort(sort: str) -> None:
         raise ValueError(f"정렬은 {', '.join(COMPLEX_SORT_BY_LABEL)} 중 하나입니다")
 
 
-def _exclusive_use_area(conditions: DaangnComplexConditions) -> DaangnExclusiveUseAreaModel | None:
-    """면적 조건을 단지마다 보여 줄 최근 실거래의 전용면적 범위로. 조건이 없으면 None (전체)."""
-    if conditions.area_min is None and conditions.area_max is None:
-        return None
-    return DaangnExclusiveUseAreaModel(
-        min=conditions.area_min or 0,
-        **({'max': conditions.area_max} if conditions.area_max is not None else {}),
-    )
-
-
 def _collect_complexes(
     fetch: Callable[[int, str | None], DaangnRegionComplexesModel],
     trade_type: str,
+    by_area: bool,
     limit: int,
     sort: str,
     notes: list[str],
@@ -201,7 +190,8 @@ def _collect_complexes(
 
     Args:
         fetch: (받을 수, 커서) → 한 쪽.
-        trade_type: 단지마다 붙는 최근 실거래의 거래 유형.
+        trade_type: 단지마다 붙는 대표 평형 가격의 거래 유형.
+        by_area: 면적 조건을 줬는지 (대표 평형 가격을 고르는 기준).
         limit: 최대 단지 수.
         sort: 정렬 라벨 (입주일 순이면 안내를 붙인다).
         notes: 안내를 덧붙일 목록.
@@ -240,7 +230,7 @@ def _collect_complexes(
                 no_id_count += 1
                 continue
             with holding_unread_dates() as dates:
-                complex_ = region_complex_of(node, trade_type)
+                complex_ = region_complex_of(node, trade_type, by_area=by_area)
             if complex_.complex_id not in seen:
                 seen.add(complex_.complex_id)
                 complexes.append(complex_)
@@ -312,7 +302,7 @@ def list_bounds_complexes(
     trade_type = conditions.trade_type or DEFAULT_COMPLEX_TRADE_TYPE
     complex_filter = complex_filter_of(conditions)
     filtered = has_complex_conditions(conditions)
-    exclusive_use_area = _exclusive_use_area(conditions)
+    by_area = conditions.area_min is not None or conditions.area_max is not None
     bounds, width_km, height_km = map_view_bounds(lat, lng, zoom)
     notes: list[str] = []
 
@@ -326,13 +316,12 @@ def list_bounds_complexes(
                     property_filter=complex_filter,
                     sort=COMPLEX_SORT_BY_LABEL[sort],
                 ),
-                trade_type=COMPLEX_TRADE_BY_TRADE_TYPE[trade_type],
-                exclusive_use_area=exclusive_use_area,
+                property_filter=complex_filter,
             )
         )
         return unwrap_graphql(response, response.data.search_complexes if response.data else None, '지도 범위 단지 목록', conditions=filtered)
 
-    complexes, has_more, total = _collect_complexes(fetch, trade_type, limit, sort, notes, narrow='범위(--zoom)·단지 유형·세대수·가격 조건')
+    complexes, has_more, total = _collect_complexes(fetch, trade_type, by_area, limit, sort, notes, narrow='범위(--zoom)·단지 유형·세대수·가격 조건')
     # 동 이름은 결과 표시에만 쓰여 못 찾아도 단지는 보여 준다. 본 조회 뒤에 묻는다 (덤 조회가 첫 요청이 되면 첫 화면 실패를 삼킨다).
     # 단지가 없어도 찾는다. null 은 '모름' 이라 찾지 않고 null 을 주면 당근이 위치를 못 찾은 것으로 읽힌다 (2026-11-12 리뷰·실측:
     # 역삼동 좌표 세대수 99999 이상 0곳에 region null. 매물 지도 검색과 같다)

@@ -43,7 +43,7 @@ class DaangnRegionComplexesResult(Page[DaangnRegionComplex]):
     ]
     trade_type: Annotated[
         str,
-        Field(description='최근 실거래(recent_trades)와 가격 조건의 거래 유형')
+        Field(description='대표 평형 가격(representative_price)과 가격 조건의 거래 유형')
     ]
     sort: Annotated[
         str,
@@ -63,7 +63,7 @@ class DaangnComplexConditions(RequestModel):
     ] = []
     trade_type: Annotated[
         str | None,
-        Field(description='가격 조건과 단지마다 붙는 최근 실거래의 거래 유형 (매매·전세·월세). 없으면 매매로 보여 주고, 필터로는 가격 조건이 있을 때만 보낸다 (거래 유형 없이 쓸 수 있는 가격 조건은 매매가뿐이라 그때는 기본 매매)')
+        Field(description='가격 조건과 단지마다 붙는 대표 평형 가격의 거래 유형 (매매·전세·월세). 없으면 매매로 보여 주고, 필터로는 가격 조건이 있을 때만 보낸다 (거래 유형 없이 쓸 수 있는 가격 조건은 매매가뿐이라 그때는 기본 매매)')
     ] = None
     deposit_min: Annotated[
         int | None,
@@ -91,11 +91,11 @@ class DaangnComplexConditions(RequestModel):
     ] = None
     area_min: Annotated[
         float | None,
-        Field(description='면적 하한 (㎡). 단지 조건과 최근 실거래 면적에 함께 건다')
+        Field(description='면적 하한 (㎡). 단지 조건과 대표 평형을 고르는 데 함께 건다')
     ] = None
     area_max: Annotated[
         float | None,
-        Field(description='면적 상한 (㎡). 단지 조건과 최근 실거래 면적에 함께 건다')
+        Field(description='면적 상한 (㎡). 단지 조건과 대표 평형을 고르는 데 함께 건다')
     ] = None
     building_approval: Annotated[
         str | None,
@@ -164,7 +164,7 @@ class DaangnBoundsComplexesResult(Page[DaangnRegionComplex]):
     ]
     trade_type: Annotated[
         str,
-        Field(description='최근 실거래(recent_trades)와 가격 조건의 거래 유형')
+        Field(description='대표 평형 가격(representative_price)과 가격 조건의 거래 유형')
     ]
     sort: Annotated[
         str,

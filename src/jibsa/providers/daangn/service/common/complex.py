@@ -21,19 +21,22 @@ from jibsa.providers.daangn.api.models.response.compare.common import (
 )
 from jibsa.providers.daangn.service.common.constants import (
     APARTMENT_COMPLEX_TYPES,
-    COMPLEX_RECENT_TRADES,
     COMPLEX_TYPE_LABELS,
     COMPLEX_URL,
+    REPRESENTATIVE_PRICE_FIELDS,
 )
 from jibsa.providers.daangn.service.common.models import (
     DaangnRecentTrade,
     DaangnRegionComplex,
+    DaangnRepresentativePrice,
 )
 from jibsa.providers.daangn.service.common.response import (
     T,
     code_label,
     unwrap_graphql,
 )
+
+from typing import Any
 
 
 def truncation_notes(
@@ -165,14 +168,11 @@ def is_rent_type(monthly_rent: int | None, trade_type: str) -> bool:
     return monthly if trade_type == '월세' else not monthly
 
 
-def _recent_trades(
-    node: DaangnRegionComplexNodeModel, trade_type: str, max_trades: int,
-) -> tuple[list[DaangnRecentTrade] | None, int]:
-    """단지 카드의 최근 실거래에서 요청한 거래 유형만 골라 앞에서부터 `max_trades` 건. (최근 실거래, 빈 거래 수) 를 돌려준다.
+def _recent_trades(node: DaangnRegionComplexNodeModel) -> tuple[list[DaangnRecentTrade] | None, int]:
+    """학교 배정 단지 카드의 최근 매매 1건 (웹 카드와 같다). (최근 매매, 빈 거래 수) 를 돌려준다.
 
-    전월세는 전세·월세가 섞여 오므로 웹 카드(complexCardInfo `m`)처럼 월세가 0 이면 전세, 0 보다 크면 월세로 보고, 월세를 주지 않은
-    거래는 어느 쪽인지 몰라 웹처럼 건너뛴다 (2026-12-21 번들 확인). 해제(취소)된 매매는 뺀다. 당근이 실거래 연결(`transactions`)이나
-    그 목록(`edges`)을 null 로 주면 거래가 없는 것이 아니라 모름이라 None 이다 (빈 목록 `[]` 은 거래가 없다).
+    해제(취소)된 매매는 뺀다. 당근이 실거래 연결(`transactions`)이나 그 목록(`edges`)을 null 로 주면 거래가 없는 것이 아니라
+    모름이라 None 이다 (빈 목록 `[]` 은 거래가 없다).
 
     목록 안 null 원소나 `node` 가 null 인 edge(빈 거래)가 하나라도 있으면 자리와 상관없이 모름(None)이고 그 수를 돌려준다. 빈 거래
     뒤의 더 오래된 거래를 최근 거래로 내지 않는다 (인기 급상승 단지·단지 비교와 같은 기준).
@@ -185,42 +185,55 @@ def _recent_trades(
     blank = node.transactions.null_items('edges') + sum(edge.node is None for edge in edges)
     if blank > 0:
         return None, blank
-    trades: list[DaangnRecentTrade] = []
     for edge in edges:
         transaction = edge.node
         if transaction is None or transaction.deal_canceled:
             continue
-        if trade_type == '매매':
-            trade = DaangnRecentTrade(
-                trade_type=trade_type,
-                area_m2=transaction.exclusive_use_area,
-                price_manwon=transaction.deal_amount,
-            )
-        else:
-            monthly = transaction.monthly_rent
-            if monthly is None or (monthly <= 0 if trade_type == '월세' else monthly != 0):
-                continue
-            trade = DaangnRecentTrade(
-                trade_type=trade_type,
-                area_m2=transaction.exclusive_use_area,
-                deposit_manwon=transaction.deposit,
-                rent_manwon=transaction.monthly_rent if trade_type == '월세' else None,
-            )
-        trades.append(trade)
-        if len(trades) >= max_trades:
-            break
-    return trades, 0
+        return [DaangnRecentTrade(area_m2=transaction.exclusive_use_area, price_manwon=transaction.deal_amount)], 0
+    return [], 0
+
+
+def _representative_price(
+    node: DaangnRegionComplexNodeModel, trade_type: str, by_area: bool,
+) -> DaangnRepresentativePrice | None:
+    """지역 단지 카드의 대표 평형 가격에서 요청한 거래 유형의 것. 당근이 주지 않으면 None.
+
+    어느 묶음의 가격인지는 웹(complexPinPrice `d`, 2026-12-v562 번들)과 같이 고른다. 웹의 기본 단위인 평으로 보면 아파트형 단지는 공급 평
+    묶음, 그 밖은 전용면적 묶음이고, 단위가 ㎡ 면 모두 전용면적 묶음이다. jibsa 의 면적 조건은 ㎡ 라 `by_area` 면 ㎡ 로 본다. 당근은
+    면적 조건에 맞는 평형을 전용면적 묶음에만 반영한다 (2026-12-29 실측: 역삼래미안에 80~90㎡ 를 주면 전용 묶음은 80㎡ 로 바뀌고 공급
+    묶음은 24평 그대로다). 0 이하 금액은 웹처럼 비운다.
+    """
+    point = node.map_point
+    if point is None:
+        return None
+    by_pyeong = point.type in APARTMENT_COMPLEX_TYPES and not by_area
+    group = point.supply_area_price if by_pyeong else point.exclusive_area_price
+    amounts = (
+        {'매매': group.price, '전세': group.borrow_deposit, '월세': group.monthly_pay} if group is not None
+        else {'매매': point.price, '전세': point.borrow_deposit, '월세': point.month_pay}
+    )
+    amount = amounts[trade_type]
+    area = (group.supply_area if by_pyeong else group.exclusive_area) if group is not None else None
+    return DaangnRepresentativePrice.model_validate({
+        'pyeong' if by_pyeong else 'area_group': int(area) if area is not None else None,
+        REPRESENTATIVE_PRICE_FIELDS[trade_type]: amount if amount is not None and amount > 0 else None,
+    })
 
 
 def region_complex_of(
-    node: DaangnRegionComplexNodeModel, trade_type: str, max_trades: int = COMPLEX_RECENT_TRADES,
+    node: DaangnRegionComplexNodeModel, trade_type: str | None = None, *, by_area: bool = False,
 ) -> DaangnRegionComplex:
     """단지 카드를 `DaangnRegionComplex` 로 바꾼다. 후기 본문·요약은 내보내지 않고 있는지만 알린다.
 
-    최근 실거래는 `max_trades` 건까지다. 당근 웹 단지 카드(ComplexListItem)는 취소되지 않은 첫 1건만 보여 주는데, 지역 단지
-    목록은 더 많이 보여 주는 jibsa 개선으로 3건을 두고(2026-11-12 사용자 결정), 학교 배정 단지는 웹처럼 1건이다.
+    가격은 웹 카드처럼 쿼리마다 다르다. 지역 단지 목록은 대표 평형 가격(`representative_price`)이고, 학교 배정 단지는 최근 매매 1건
+    (`recent_trades`)이다.
 
     단지 ID 가 없는 카드는 가리킬 수 없어, 부르는 쪽이 먼저 걸러 이 함수에 넘기지 않는다 (`node.original_id` 가 None·빈 글자면 ValueError).
+
+    Args:
+        node: 단지 카드.
+        trade_type: 대표 평형 가격의 거래 유형 (지역 단지 목록). None 이면 학교 배정 단지다.
+        by_area: 면적 조건(㎡)을 줬는지 (`_representative_price`).
     """
     if not node.original_id:
         raise ValueError('단지 ID 가 없는 단지 카드는 걸러서 넘겨야 합니다')
@@ -257,7 +270,13 @@ def region_complex_of(
     else:
         # 후기가 있다고 온 목록의 원소가 모두 null 이면 있는지 모른다
         has_reviews = None
-    recent_trades, blank_trades = _recent_trades(node, trade_type, max_trades)
+    blank_trades = 0
+    price: dict[str, Any]
+    if trade_type is None:
+        recent_trades, blank_trades = _recent_trades(node)
+        price = {'recent_trades': recent_trades}
+    else:
+        price = {'representative_price': _representative_price(node, trade_type, by_area)}
     return DaangnRegionComplex(
         complex_id=node.original_id,
         name=node.name,
@@ -269,7 +288,7 @@ def region_complex_of(
             'jeonse': counts.borrow if counts else None,
             'wolse': counts.month if counts else None,
         },
-        recent_trades=recent_trades,
+        **price,
         blank_trades=blank_trades,
         # 역 가까움은 학교 배정 단지 카드만 준다 (웹 ComplexListItem 의 역세권 배지). 지역 단지 목록 카드는 키가 없어 넘기지
         # 않고, 출력 모델이 해당 없음으로 키를 뺀다
@@ -280,7 +299,7 @@ def region_complex_of(
 
 
 def complex_list_notes(complexes: list[DaangnRegionComplex]) -> list[str]:
-    """단지 목록(지역 단지·학교 배정 단지) 공통 안내: 최근 실거래에 날짜가 없고, 후기는 있는지만 알린다. 최근 실거래의 빈 항목 `[제외]` 안내도 붙인다.
+    """단지 목록(지역 단지·학교 배정 단지) 공통 안내: 최근 실거래에 날짜가 없고, 대표 평형 가격은 당근 계산값이고, 후기는 있는지만 알린다. 최근 실거래의 빈 항목 `[제외]` 안내도 붙인다.
 
     매번 같은 안내지만 원룸 종류 안내처럼 docs/llm.md 로 옮기지 않는다. 가이드는 모든 세션이 읽어 이 명령을 쓰지 않는
     세션까지 토큰을 쓰고, 여기서는 이 명령을 부를 때만 나온다 (2026-10-23 실측: `search complexes 대치동` 안내 두 개
@@ -292,6 +311,11 @@ def complex_list_notes(complexes: list[DaangnRegionComplex]) -> list[str]:
         notes.append(null_items_note('당근 단지 카드 최근 실거래', blank_trades, ('recent_trades',)))
     if any(complex_.recent_trades for complex_ in complexes):
         notes.append('recent_trades 는 당근 단지 목록의 최근 실거래라 계약일·층이 없습니다. 날짜까지 보려면 real-price <complex_id> 를 쓰세요')
+    if any(complex_.representative_price for complex_ in complexes):
+        notes.append(
+            'representative_price 는 당근이 계산한 대표 평형의 실거래 시세라 거래 한 건의 가격이 아닙니다. '
+            '거래를 하나씩 보려면 real-price <complex_id> 를 쓰세요'
+        )
     if any(complex_.has_reviews for complex_ in complexes):
         notes.append('거주 후기는 있는지(has_reviews)만 알려 줍니다. 후기 내용은 url 의 단지 페이지에서 확인하세요')
     return notes

@@ -1,5 +1,5 @@
 # 당근 웹 번들의 GraphQL 쿼리 이름. 주간 API 감시(check_daangn_queries)가 여기 없는 웹 쿼리를 새로 생긴 쿼리로 알린다.
-# `python scripts/monitor/api_check.py daangn-queries` 가 다시 쓴다 (2026-12-18 웹 번들)
+# `python scripts/monitor/api_check.py daangn-queries` 가 다시 쓴다 (2026-12-29 웹 번들)
 AdPerformanceDialogQuery
 AddComplexBottomSheetQuery
 AddComplexBottomSheetRefetchQuery
@@ -16,6 +16,7 @@ ArticleDetailFooterChatChannelQuery
 ArticleDetailQuery
 ArticleFilterBarRefreshQuery
 ArticleIdEditArticleQuery
+ArticleIdVerifyMaintenanceQuery
 ArticleIdVerifyQuery
 ArticleIdVerifyRejectQuery
 ArticleListPanelPaginationQuery
@@ -46,6 +47,8 @@ BuildingIdLivedReviewsSeoQuery
 BuildingNearbySectionQuery
 BuildingReviewsSectionPaginationQuery
 BuildingReviewsSectionQuery
+BuildingTransactionsDialogQuery
+BuildingTransactionsSectionQuery
 CashChargeSectionQuery
 CeoHistoryArticlesTableQuery
 CeoHistoryArticlesTableRefetchQuery
@@ -112,7 +115,11 @@ DeploymentListQuery
 DevelopmentDetailQuery
 DistrictCityRegionsQuery
 DistrictRegionQuery
+DongComplexBoundaryQuery
+DongComplexCardListQuery
+DongComplexListPanelQuery
 ExpectedTargetCountQuery
+FloorPlan3dDialogQuery
 GoodNeighborhoodDetailArticlesQuery
 GoodNeighborhoodDetailQuery
 GoodNeighborhoodRegionQuery
@@ -143,6 +150,7 @@ LivedReviewPlacePanelQuery
 LivedReviewRegionPanelQuery
 LivedReviewRegionPanelRefetchQuery
 LivedReviewsRegionLinksQuery
+MapDongComplexListLinkQuery
 MapDongLandingQuery
 MapDongNeighborhoodSummaryQuery
 MapFloatingControlsArticleCountQuery
@@ -159,7 +167,6 @@ NaverGapNudgePanelQuery
 NaverGapNudgeSectionQuery
 NearComplexChipsQuery
 NearbyBrokerListQuery
-NearbyPlaceDebugSectionQuery
 NewHighFeedListQuery
 NewHighFeedListRefetchQuery
 NewsDetailQuery
@@ -192,6 +199,7 @@ RegionSelectDialog_RelatedRegionQuery
 RegionSelectDialog_SearchRegionQuery
 RegionSelectSection_RegionListQuery
 ReviewItemFormQuery
+RoomPhotoPanelQuery
 SchCdSeoQuery
 SchoolCommuteSectionQuery
 SchoolDetailQuery
@@ -202,6 +210,7 @@ SharedRightsAnalysisQuery
 SubscribeComplexAreasQuery
 SubscriptionDetailContentQuery
 SubscriptionFeedContentQuery
+SubscriptionPlaceContentQuery
 SubwayArticleListPanelPaginationQuery
 SubwayArticleListPanelQuery
 SubwayLandingArticlesQuery
@@ -222,7 +231,10 @@ UnleashFlagDefinitionsQuery
 WatchArticlesEmptyRecommendSectionQuery
 WatchComplexChipListQuery
 articleAdStateRefetchQuery
+articleAreasCellsQuery
+articleAreasDongsQuery
 articleSeoQuery
+articleValuesShownQuery
 bizProfileDuplicatedJoinPageQuery
 cardPriceQuery
 cashChargeAdvertisementQuery
@@ -230,11 +242,14 @@ chatArticleDetailQuery
 chatBrokerageDraftDetailQuery
 chatCsChatPageQuery
 cityUniversityLinksQuery
+commuteReachNearestQuery
+commuteReachStationsQuery
 complexAcademyPlacesQuery
 complexExtendedQuery
 complexLifeMapQuery
 complexLifePersonaQuery
 complexLifeQuery
+complexProfileLatestBuyQuery
 complexProfileLatestRentQuery
 complexProfileQuery
 coordinateFinderQuery
@@ -251,14 +266,23 @@ fetchRegionResultQuery
 fetchSchoolSearchResultQuery
 fetchSubwayResultQuery
 fetchUniversitySearchResultQuery
+findArticleCardStationQuery
 findArticleComplexOfQuery
+findArticleCountQuery
+findArticleDescriptionQuery
 findArticleInBoundsQuery
 findArticleInComplexQuery
+findArticleLatestQuery
+findArticleOneQuery
+findArticlePageQuery
 findArticleRecommendQuery
 findArticleSimilarQuery
+findBuildingQuery
 findComplexCountQuery
+findComplexHouseholdsQuery
 findComplexNearbyQuery
 findComplexRecommendQuery
+findComplexRegionQuery
 findComplexSearchQuery
 findComplexTagCatalogQuery
 findComplexWhereQuery
@@ -266,13 +290,21 @@ findPhotoArticleQuery
 findPhotoComplexQuery
 findPhotoFloorPlanQuery
 findPhotoInteriorQuery
+findPlaceAddressQuery
+findPlaceChildNamesQuery
 findPlaceChildRegionsQuery
+findPlaceRegionAroundQuery
 findPlaceRegionAtQuery
 findPlaceRegionQuery
 findPlaceRegionShapeQuery
+findPlaceRegionsAtQuery
 findPlaceSearchQuery
+findPlaceStationLineQuery
 findPlaceStationQuery
+findPlaceWithinQuery
+findSchoolPlacesQuery
 findSchoolQuery
+findSubscriptionsQuery
 getAdvertisementQuery
 getAdvertiserHasTaxInfoQuery
 getCorAddressByFullAddressQuery
@@ -281,6 +313,7 @@ getUnitByAddressQuery
 getViewerLatestAdvertiserQuery
 homeCeoQuery
 irosMaintenanceQuery
+landingPriceSummaryQuery
 listSortValuesQuery
 livedReviewMapPointsQuery
 mapRangeQuery
@@ -302,6 +335,7 @@ panelValuesParkingQuery
 panelValuesSchoolQuery
 panelValuesSchoolsQuery
 plannedStationComplexQuery
+plannedStationEvidenceQuery
 plannedStationSearchQuery
 priceChangeAreaQuery
 priceChangeChartQuery
@@ -309,10 +343,13 @@ rLegalDongQuery
 rRegionQuery
 regionByCoordinateQuery
 regionByOriginalRegionIdQuery
+regionReviewStatsQuery
 reviewCardQuery
 reviewFindQuery
 reviewSchoolQuery
 reviewSummaryQuery
+reviewTopicCountQuery
+reviewTopicQuery
 reviewsCeoQuery
 reviewsDistrictBuildingPagesQuery
 reviewsDistrictDongPagesQuery
@@ -326,6 +363,8 @@ saveSubscribesQuery
 saveViewerQuery
 schoolShuttlesQuery
 searchJusoByAddressQuery
+sendRequestForArticleVerificationMaintenanceQuery
+similarBasisQuery
 subwayStationPoisQuery
 subwayStationsByPathQuery
 trendingRegionTabsQuery
@@ -343,13 +382,15 @@ useChatQuery
 useComplexSchoolSurveyQuery
 useComplexTransitQuery
 useCorOrderStatusQuery
-useDidWriteReviewRefetchQuery
 useFlyToSelectedArticleQuery
 useFlyToSelectedBizProfileQuery
 useFlyToSelectedComplexQuery
 useGuideBadgePointsQuery
 useLandTitleCtaInvisibleQuery
 useLineListingImagesQuery
+useMapPlaceCellsAcademiesQuery
+useMapPlaceCellsClustersQuery
+useMapPlaceCellsPlacesQuery
 useRealtyServiceTermsGateQuery
 useRegistrationCsQRDialogQuery
 useRegistryIssuancePollingQuery
@@ -369,3 +410,4 @@ useTransactionComplexPaginationComplexBorrowRefetchQuery
 useTransactionComplexPaginationComplexBuyRefetchQuery
 useTransactionComplexPagination_Query
 useTransactionComplexRefetchQuery
+viewedKindArticleQuery

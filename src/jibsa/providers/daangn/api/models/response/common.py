@@ -775,6 +775,64 @@ class DaangnCommuteStationArticleConnectionModel(DaangnBaseResponseModel):
     ] = None
 
 
+class DaangnMapPointAreaPriceModel(DaangnBaseResponseModel):
+    """대표 평형 묶음 하나의 거래별 가격. 금액은 **만원**."""
+
+    supply_area: Annotated[
+        LooseFloat,
+        Field(description='공급 평 묶음 (평). `supplyAreaPrice` 만 준다', alias='supplyArea')
+    ] = None
+    exclusive_area: Annotated[
+        LooseFloat,
+        Field(description='전용면적 묶음 (㎡). `exclusiveAreaPrice` 만 준다', alias='exclusiveArea')
+    ] = None
+    price: Annotated[
+        int | None,
+        Field(description='매매가 (만원)')
+    ] = None
+    borrow_deposit: Annotated[
+        int | None,
+        Field(description='전세 보증금 (만원)', alias='borrowDeposit')
+    ] = None
+    monthly_pay: Annotated[
+        int | None,
+        Field(description='월세 (만원). 보증금은 주지 않는다', alias='monthlyPay')
+    ] = None
+
+
+class DaangnMapPointModel(DaangnBaseResponseModel):
+    """단지 카드와 지도 핀에 그리는 대표 평형 가격 (`mapPoint`). 요청의 최상위 `propertyFilter` 에 맞는 평형을 당근이 고른다.
+
+    웹(complexPinPrice)은 면적 단위가 평이고 아파트형 단지면 `supplyAreaPrice`, 아니면 `exclusiveAreaPrice` 를 그리고, 그 묶음이 null 이면
+    이 모델의 `price`·`borrow_deposit`·`month_pay` 를 그린다. 0 이하 금액은 그리지 않는다 (2026-12-v562 번들 대조).
+    """
+
+    type: Annotated[
+        str | None,
+        Field(description='단지 유형 (APARTMENT, OFFICETEL ...)')
+    ] = None
+    price: Annotated[
+        int | None,
+        Field(description='매매가 (만원)')
+    ] = None
+    borrow_deposit: Annotated[
+        int | None,
+        Field(description='전세 보증금 (만원)')
+    ] = None
+    month_pay: Annotated[
+        int | None,
+        Field(description='월세 (만원)')
+    ] = None
+    supply_area_price: Annotated[
+        DaangnMapPointAreaPriceModel | None,
+        Field(description='공급 평 묶음의 가격', alias='supplyAreaPrice')
+    ] = None
+    exclusive_area_price: Annotated[
+        DaangnMapPointAreaPriceModel | None,
+        Field(description='전용면적 묶음의 가격', alias='exclusiveAreaPrice')
+    ] = None
+
+
 class DaangnRegionComplexNodeModel(DaangnBaseResponseModel):
     """지역 단지 목록의 단지 카드."""
 
@@ -796,10 +854,11 @@ class DaangnRegionComplexNodeModel(DaangnBaseResponseModel):
     ] = None
     transactions: Annotated[
         DaangnTransactionConnectionModel | None,
-        Field(description=(
-            '요청한 거래 유형의 최근 실거래 10건 (최근 계약 순). 계약일·층은 없고, 전월세는 전세·월세가 섞여 온다 '
-            '(월세 0 이면 전세)'
-        ))
+        Field(description='최근 매매 실거래 10건 (최근 계약 순). 계약일·층은 없다. 학교 배정 단지(SchoolDetailQuery)만 준다')
+    ] = None
+    map_point: Annotated[
+        DaangnMapPointModel | None,
+        Field(description='대표 평형 가격. 지역 단지 목록 쿼리(Cluster·Viewport)만 준다', alias='mapPoint')
     ] = None
     live_article_count: Annotated[
         DaangnTradeArticleCountModel | None,

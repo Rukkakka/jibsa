@@ -3,7 +3,6 @@
 from pydantic import Field
 
 from jibsa.core.schema import RequestModel
-from jibsa.providers.daangn.api.models.request.common import DaangnComplexTradeType
 
 from typing import Annotated
 
@@ -30,7 +29,7 @@ class DaangnNearbyComplexesRequestPayloadModel(RequestModel):
 class DaangnComplexesByOriginalComplexIdsRequestPayloadModel(RequestModel):
     """GraphQL `complexesByOriginalComplexIds` 쿼리 변수 (웹의 `ComplexListPanelMapPinsQuery`, 지도 단지 목록 카드).
 
-    웹은 지도 필터가 비었으면 `tradeType: 'BUY'`·`exclusiveUseArea: null` 로 부른다 (complexFilter `d()`, 2026-11-12 번들).
+    웹은 카드의 대표 평형 가격을 고르는 `propertyFilter` 도 보내지만 jibsa 는 그 가격을 읽지 않아 보내지 않는다 (2026-12-v562 번들 대조).
     예전에 쓰던 `ComplexNearbySectionCardsQuery`(ba9845…)는 11월 번들에 없어 웹에 남은 이 쿼리로 바꿨다 (#215).
     """
 
@@ -38,10 +37,6 @@ class DaangnComplexesByOriginalComplexIdsRequestPayloadModel(RequestModel):
         list[str],
         Field(min_length=1, description='숫자 단지 ID (258개도 한 번에 된다, 2026-11-12 실측)', alias='originalIds')
     ]
-    trade_type: Annotated[
-        DaangnComplexTradeType,
-        Field(description='카드의 최근 실거래 거래 유형 (jibsa 는 읽지 않는다)', alias='tradeType')
-    ] = 'BUY'
 
 
 class DaangnComplexRegionRequestPayloadModel(RequestModel):
