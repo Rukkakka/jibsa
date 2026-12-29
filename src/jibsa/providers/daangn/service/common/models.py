@@ -15,7 +15,6 @@ from pydantic import (
 )
 
 from jibsa.core.listing import (
-    NOT_APPLICABLE_PRICE_FIELDS,
     Listing,
 )
 from jibsa.core.schema import (
@@ -28,7 +27,6 @@ from jibsa.providers.daangn.api.models.request.common import (
 )
 from jibsa.providers.daangn.service.common.constants import (
     BUILDING_APPROVAL_FILTER_BY_LABEL,
-    COMPLEX_RECENT_TRADES,
     DEAL_FILTER_BY_LABEL,
     FLOOR_FILTER_BY_LABEL,
     OPTION_FILTER_BY_LABEL,
@@ -219,16 +217,12 @@ class DaangnListingConditions(RequestModel):
 
 
 class DaangnRecentTrade(BaseModel):
-    """단지 목록에 붙는 최근 실거래 한 건 (만원, 국토부 신고 기준). 거래 유형에 없는 필드는 출력에서 뺀다."""
+    """학교 배정 단지에 붙는 최근 매매 한 건 (만원, 국토부 신고 기준)."""
 
     model_config = ConfigDict(
         extra='forbid',
     )
 
-    trade_type: Annotated[
-        str,
-        Field(exclude=True, description='거래 유형. 필드를 고르는 데만 쓰고 출력하지 않는다')
-    ]
     area_m2: Annotated[
         float | None,
         Field(description='전용면적 (㎡)')
@@ -237,21 +231,39 @@ class DaangnRecentTrade(BaseModel):
         float | None,
         Field(description='매매가 (만원). 당근이 주지 않으면 null')
     ] = None
+
+
+class DaangnRepresentativePrice(BaseModel):
+    """지역 단지 목록에 붙는 대표 평형 가격 (만원). 넘기지 않은 칸은 해당 없음이라 출력에서 뺀다."""
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+
+    pyeong: Annotated[
+        int | None,
+        Field(description='공급 평 묶음 (아파트·주상복합·재개발이고 면적 조건을 주지 않았을 때). real-price --pyeong 에 넣는다. 모르면 null')
+    ] = None
+    area_group: Annotated[
+        int | None,
+        Field(description='전용면적 묶음 (㎡. 그 밖의 단지이거나 면적 조건을 줬을 때). real-price --area-group 에 넣는다. 모르면 null')
+    ] = None
+    price_manwon: Annotated[
+        float | None,
+        Field(description='매매가 (만원, 매매만). 당근이 주지 않으면 null')
+    ] = None
     deposit_manwon: Annotated[
         float | None,
-        Field(description='보증금 (만원). 당근이 주지 않으면 null')
+        Field(description='전세 보증금 (만원, 전세만). 당근이 주지 않으면 null')
     ] = None
     rent_manwon: Annotated[
         float | None,
-        Field(description='월세 (만원)')
+        Field(description='월세 (만원, 월세만). 보증금은 당근이 주지 않는다. 당근이 주지 않으면 null')
     ] = None
 
     @model_serializer(mode='wrap')
     def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        data: dict[str, Any] = handler(self)
-        for field in NOT_APPLICABLE_PRICE_FIELDS.get(self.trade_type, frozenset()):
-            data.pop(field, None)
-        return data
+        return drop_unset_fields(self, handler(self), type(self).model_fields)
 
 
 class DaangnRegionComplex(BaseModel):
@@ -285,13 +297,17 @@ class DaangnRegionComplex(BaseModel):
         dict[str, int | None],
         Field(description='당근에 올라온 거래 유형별 현재 매물 수 (sale·jeonse·wolse)')
     ]
+    representative_price: Annotated[
+        DaangnRepresentativePrice | None,
+        Field(description='요청한 거래 유형의 대표 평형 가격 (당근 웹 단지 카드의 가격). 지역 단지 목록만이고, 학교 배정 단지는 키가 없다. 당근이 주지 않으면 null')
+    ] = None
     recent_trades: Annotated[
         list[DaangnRecentTrade] | None,
         Field(description=(
-            f'요청한 거래 유형의 최근 실거래 (최근 계약 순, 최대 {COMPLEX_RECENT_TRADES}건, 학교 배정 단지는 1건). 계약일·층은 없다. '
+            '최근 매매 1건. 계약일·층은 없다. 학교 배정 단지만이고, 지역 단지 목록은 당근이 주지 않아 키가 없다. '
             '당근이 실거래 연결(transactions)이나 그 목록(edges)을 null 로 주거나 목록에 빈 항목이 섞이면 null (모름), 거래가 없으면 []'
         ))
-    ] = []
+    ] = None
     near_station: Annotated[
         bool | None,
         Field(description='역에서 가까운 단지인지 (당근 기준, 웹 단지 카드의 역세권 배지). 학교 배정 단지만이고, 지역 단지 목록은 당근이 주지 않아 키가 없다. 모르면 null')
@@ -311,9 +327,9 @@ class DaangnRegionComplex(BaseModel):
 
     @model_serializer(mode='wrap')
     def drop_not_applicable(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # 단지 카드가 역 가까움을 주지 않는 쿼리(지역 단지 목록)는 해당 없음이라 키를 뺀다. `region_complex_of` 가 카드에 키가
-        # 왔을 때만 넘긴다
-        return drop_unset_fields(self, handler(self), ('near_station',))
+        # 지역 단지 목록은 역 가까움과 최근 매매가, 학교 배정 단지는 대표 평형 가격이 해당 없음이라 키를 뺀다. `region_complex_of` 가
+        # 해당하는 칸만 넘긴다
+        return drop_unset_fields(self, handler(self), ('representative_price', 'recent_trades', 'near_station'))
 
 
 def region_name_parts(sido: str, sigungu: str = '', dong: str = '') -> dict[str, str]:

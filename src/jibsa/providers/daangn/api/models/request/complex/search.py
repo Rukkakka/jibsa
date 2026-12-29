@@ -6,8 +6,6 @@ from jibsa.core.schema import RequestModel
 from jibsa.providers.daangn.api.models.request.common import (
     DaangnBoundsLocationFilterModel,
     DaangnComplexFilterModel,
-    DaangnComplexTradeType,
-    DaangnExclusiveUseAreaModel,
 )
 
 from typing import (
@@ -41,6 +39,9 @@ class DaangnComplexByClusterIdInputModel(RequestModel):
 class DaangnComplexByClusterIdRequestPayloadModel(RequestModel):
     """GraphQL `complexByClusterId` 쿼리 변수 (웹의 `ComplexListPanelClusterPaginationQuery`, 동·구 단지 목록).
 
+    단지 조건은 `input.propertyFilter`(단지를 거름)와 최상위 `propertyFilter`(카드의 대표 평형 가격을 고름) 두 곳에 같은 값을 보낸다 (2026-12-v562
+    번들 대조. 예전에는 최상위에 최근 실거래의 `tradeType`·`exclusiveUseArea` 를 보냈다).
+
     웹은 매물 필터를 건 지도에서만 `listingFilter` 를 함께 보내고 기본은 null 이라 보내지 않는다 (2026-11-12 번들 대조).
     """
 
@@ -56,14 +57,10 @@ class DaangnComplexByClusterIdRequestPayloadModel(RequestModel):
         DaangnComplexByClusterIdInputModel,
         Field(description='지역·단지 조건·정렬')
     ]
-    trade_type: Annotated[
-        DaangnComplexTradeType,
-        Field(description='단지마다 보여 줄 최근 실거래의 거래 유형. BORROW·MONTH 는 전월세가 섞여 온다', alias='tradeType')
-    ] = 'BUY'
-    exclusive_use_area: Annotated[
-        DaangnExclusiveUseAreaModel | None,
-        Field(description='최근 실거래의 전용면적 범위. 없으면 전체', alias='exclusiveUseArea')
-    ] = None
+    property_filter: Annotated[
+        DaangnComplexFilterModel,
+        Field(description='단지 카드의 대표 평형 가격(`mapPoint`)에 거는 조건. `input.propertyFilter` 와 같은 값', alias='propertyFilter')
+    ] = Field(default_factory=DaangnComplexFilterModel)
 
 
 class DaangnSearchComplexesViewportInputModel(RequestModel):
@@ -82,6 +79,10 @@ class DaangnSearchComplexesViewportInputModel(RequestModel):
         DaangnComplexFilterModel,
         Field(description='단지 조건', alias='propertyFilter')
     ] = Field(default_factory=DaangnComplexFilterModel)
+    area_price_basis: Annotated[
+        Literal['GROUP'],
+        Field(description='가격 조건을 견줄 면적 기준. 웹은 지도 범위 목록에만 늘 GROUP 을 보낸다 (2026-12-v562 번들 대조)', alias='areaPriceBasis')
+    ] = 'GROUP'
     sort: Annotated[
         DaangnComplexSort,
         Field(description='정렬. 웹 기본은 세대수 많은 순')
@@ -106,11 +107,7 @@ class DaangnSearchComplexesViewportRequestPayloadModel(RequestModel):
         DaangnSearchComplexesViewportInputModel,
         Field(description='화면 범위·단지 조건·정렬')
     ]
-    trade_type: Annotated[
-        DaangnComplexTradeType,
-        Field(description='단지마다 보여 줄 최근 실거래의 거래 유형', alias='tradeType')
-    ] = 'BUY'
-    exclusive_use_area: Annotated[
-        DaangnExclusiveUseAreaModel | None,
-        Field(description='최근 실거래의 전용면적 범위. 없으면 전체', alias='exclusiveUseArea')
-    ] = None
+    property_filter: Annotated[
+        DaangnComplexFilterModel,
+        Field(description='단지 카드의 대표 평형 가격(`mapPoint`)에 거는 조건. `input.propertyFilter` 와 같은 값', alias='propertyFilter')
+    ] = Field(default_factory=DaangnComplexFilterModel)

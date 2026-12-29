@@ -339,7 +339,7 @@ def get_school(
             no_id_count += 1
             continue
         with holding_unread_dates() as dates:
-            complexes.append(region_complex_of(node, '매매', max_trades=1))
+            complexes.append(region_complex_of(node))
         held.append(dates)
 
     # 조건에 맞는 단지가 limit 곳보다 많아 잘랐는지. 아래 `[일부]` 안내와 `has_more` 가 같은 값을 쓴다 (배정 단지를 주지 않았으면 모름)

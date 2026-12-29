@@ -85,7 +85,7 @@ def complexes_command(
     ] = None,
     trade: Annotated[
         str | None,
-        typer.Option('--trade', help='매매, 전세, 월세 중 하나. 가격 조건과 단지마다 붙는 최근 실거래의 거래 유형. 기본 매매. 주지 않아도 매매가 조건(--price-min·--price-max)이 있으면 기본 매매를 단지 조건으로 보내고, 매매가 조건도 없으면 거래 유형을 단지 조건으로 보내지 않는다. 보증금·월세 조건은 --trade 전세·월세 와 함께 준다')
+        typer.Option('--trade', help='매매, 전세, 월세 중 하나. 가격 조건과 단지마다 붙는 대표 평형 가격의 거래 유형. 기본 매매. 주지 않아도 매매가 조건(--price-min·--price-max)이 있으면 기본 매매를 단지 조건으로 보내고, 매매가 조건도 없으면 거래 유형을 단지 조건으로 보내지 않는다. 보증금·월세 조건은 --trade 전세·월세 와 함께 준다')
     ] = None,
     deposit_min: Annotated[int | None, typer.Option(min=0, help='보증금/전세금 하한 (만원, 전세·월세. 과거 실거래 기준)')] = None,
     deposit_max: Annotated[int | None, typer.Option(min=0, help='보증금/전세금 상한 (만원, 전세·월세. 과거 실거래 기준)')] = None,
@@ -93,8 +93,8 @@ def complexes_command(
     rent_max: Annotated[int | None, typer.Option(min=0, help='월세 상한 (만원, 월세. 과거 실거래 기준)')] = None,
     price_min: Annotated[int | None, typer.Option(min=0, help='매매가 하한 (만원, 매매. 과거 실거래 기준)')] = None,
     price_max: Annotated[int | None, typer.Option(min=0, help='매매가 상한 (만원, 매매. 과거 실거래 기준)')] = None,
-    area_min: Annotated[float | None, typer.Option(min=0, help='전용면적 하한 (㎡, 1평=3.3㎡). 단지마다 붙는 최근 실거래(recent_trades)도 이 면적으로 거른다')] = None,
-    area_max: Annotated[float | None, typer.Option(min=0, help='전용면적 상한 (㎡). 단지마다 붙는 최근 실거래(recent_trades)도 이 면적으로 거른다')] = None,
+    area_min: Annotated[float | None, typer.Option(min=0, help='전용면적 하한 (㎡, 1평=3.3㎡). 단지마다 붙는 대표 평형 가격(representative_price)도 이 면적의 평형으로 바뀐다')] = None,
+    area_max: Annotated[float | None, typer.Option(min=0, help='전용면적 상한 (㎡). 단지마다 붙는 대표 평형 가격(representative_price)도 이 면적의 평형으로 바뀐다')] = None,
     approval: ApprovalOption = None,
     household_min: Annotated[int | None, typer.Option(min=0, help='세대수 하한')] = None,
     household_max: Annotated[int | None, typer.Option(min=0, help='세대수 상한')] = None,

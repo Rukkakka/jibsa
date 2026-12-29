@@ -102,6 +102,8 @@ COMPLEX_TYPE_LABELS: dict[str, str] = {
 
 # 당근 웹이 평형을 공급 평 묶음(supplyPyeongAreaGroups)으로 고르는 아파트형 단지 (services2 `Os`). 그 밖은 전용면적 묶음이다
 APARTMENT_COMPLEX_TYPES: frozenset[str] = frozenset({'APARTMENT', 'MIXED_USE', 'REDEVELOPMENT'})
+# 지역 단지 목록의 거래 유형 → 대표 평형 가격을 넣을 출력 칸
+REPRESENTATIVE_PRICE_FIELDS: dict[str, str] = {'매매': 'price_manwon', '전세': 'deposit_manwon', '월세': 'rent_manwon'}
 
 
 # 실거래가 거래 유형 (당근은 매매와 전월세를 나눠 주고, 전월세는 type 으로 가른다)
@@ -233,8 +235,6 @@ OPTION_FILTER_BY_LABEL: dict[str, DaangnOption] = {
 }
 
 
-# 단지마다 보여 줄 최근 실거래 수 (당근은 10건을 준다)
-COMPLEX_RECENT_TRADES: int = 3
 # 출력 url 칸의 매물·단지 웹 페이지 주소 틀 (`.format(번호)`)
 ARTICLE_URL: str = f'{DAANGN_WEB_URL}/articles/{{}}'
 COMPLEX_URL: str = f'{DAANGN_WEB_URL}/complexes/{{}}'

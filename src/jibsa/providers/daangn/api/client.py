@@ -302,8 +302,8 @@ class DaangnClient(BaseHTTPClient):
     article_by_original_article_id_query_id: ClassVar[str] = (
         '92851d5818157db86f12ec367d39e8896eef0cd2c3ed6d9639c6aa7cad86c7d6'
     )
-    # RealsaleFeedListQuery-*.js 의 RealsaleFeedListQuery (지역 최근 실거래, 2026-11-v58)
-    realsale_feed_query_id: ClassVar[str] = '6df5d0f33b925944272fdea4f75f0329ea18ad14f59294dd128865d895249e70'
+    # RealsaleFeedListQuery-*.js 의 RealsaleFeedListQuery (지역 최근 실거래, 2026-12-v562)
+    realsale_feed_query_id: ClassVar[str] = 'cc8c0d959973fd5657b5af7bf519e2c339a62ce5f0a1c46a41fd9f326ebcc3b8'
     # MapShell-*.js 의 NewHighFeedListQuery (지역 신고가)
     realsale_new_high_feed_query_id: ClassVar[str] = '2569f5b4127eb1c87cc5239f14ffe581caace14f1e3a9bd4cc809aad2ec1e439'
     # MapShell-*.js 의 RealsaleFeedTitleSummaryQuery (지역 실거래 화면 머리의 공개일·매매 수·신고가 수, 2026-11-12 번들)
@@ -322,21 +322,21 @@ class DaangnClient(BaseHTTPClient):
     # livedReviewSummary 를 빼고 livedReviewHighlights(후기 하이라이트, 작성자 닉네임·프로필 사진이 든다)를 더했다. jibsa 는
     # 지역 단지 목록에서는 역 가까움을 더는 내보내지 않고(학교 배정 단지는 낸다), Cluster·Viewport 의 하이라이트는 있는지만 본다 (`region_complex_of`). MapPins 를 쓰는
     # nearby-complexes 는 바뀐 칸을 읽지 않는다
-    # ComplexListPanel-*.js 의 ComplexListPanelClusterPaginationQuery (동·구 단지 목록, 2026-12-v207. 첫 쪽 쿼리
-    # ComplexListPanelClusterQuery 3c3ed921… 와 변수가 같아 모든 쪽을 이것으로 받는다. 예전에 쓰던 지도 범위 쿼리
+    # ComplexListPanel-*.js 의 ComplexListPanelClusterPaginationQuery (동·구 단지 목록, 2026-12-v562. 첫 쪽 쿼리
+    # ComplexListPanelClusterQuery 89ee9e25… 와 변수가 같아 모든 쪽을 이것으로 받는다. 예전에 쓰던 지도 범위 쿼리
     # ComplexListPanelViewportQuery(searchComplexes, cd05a288…)는 웹이 동 ID 로 부르지 않는다)
-    complex_by_cluster_id_query_id: ClassVar[str] = '14d5c74d12ef2d2eb5b53cd65a1087f1060597b402eacb0e2e8768a0459ef408'
-    # ComplexListPanel-*.js 의 ComplexListPanelViewportQuery (지도 범위 단지 목록, 2026-12-v207. 다음 쪽 쿼리
-    # ComplexListPanelViewportPaginationQuery 221b0d61… 와 변수가 같아 첫 쪽 쿼리로 모든 쪽을 받는다)
-    search_complexes_viewport_query_id: ClassVar[str] = 'be336d2f5be5686ff3f992397f4a81470643f4872e9678c0ef39746d4136c5c1'
+    complex_by_cluster_id_query_id: ClassVar[str] = 'f2ba3ca3614ed9c2322da75afb3a7444b7de20abffc7b66e2295034e6d371691'
+    # ComplexListPanel-*.js 의 ComplexListPanelViewportQuery (지도 범위 단지 목록, 2026-12-v562. 다음 쪽 쿼리
+    # ComplexListPanelViewportPaginationQuery 183dce4d… 와 변수가 같아 첫 쪽 쿼리로 모든 쪽을 받는다)
+    search_complexes_viewport_query_id: ClassVar[str] = '9cc537511731c90a194020636b1ea147ab0ce986f08936ff222697842238104e'
     # MapShell-*.js 의 fetchSchoolSearchResultQuery (학교 이름 검색)
     search_schools_query_id: ClassVar[str] = '223034a6d57e1155443f5560d116dc09839be868c3cda4d95e2434c0304e9731'
     # ComplexTopicPanelQuery-*.js 의 SchoolDetailQuery (학교 정보·배정 단지, 2026-12-v207). v207 에서 학교 region.name3 이 빠졌다.
     # jibsa 는 읽지 않는다. 배정 단지 카드는 nearStation·livedReviews·livedReviewSummary 를 그대로 준다
     school_by_code_query_id: ClassVar[str] = 'd738cdc82274f202f601c41e1ab427cfd678bff82cfb9e3206b0b0ad5d9b316f'
-    # ComplexTopicPanelQuery-*.js 의 useTransactionComplexRefetchQuery (단지 화면 시세 그래프, 2026-12-v207). 예전에 쓰던
+    # ComplexTopicPanelQuery-*.js 의 useTransactionComplexRefetchQuery (단지 화면 시세 그래프, 2026-12-v562). 예전에 쓰던
     # 단지 비교 화면 차트 ComplexComparePriceChartQuery(be9955e8…)는 평형 타입 코드로 거를 수 없다
-    complex_price_chart_query_id: ClassVar[str] = 'f9617983b556255b4f6cf7f9a04f4586157960f097114e29101c7890e88e217a'
+    complex_price_chart_query_id: ClassVar[str] = 'c6f145bb46dfd0afeacf071f5b3549c63a6261f996206983022ccdf8bfe27b43'
     # fetchSubwayResult-*.js 의 fetchSubwayResultQuery (역 이름 검색, 2026-12-v66). 이 빌드에서 이름이 같은 역을 가르는
     # pathName('양평-경기')·sameNameLabel('경기')이 더해졌다. jibsa 는 같은 이름 역을 노선으로 가려 읽지 않는다
     search_subway_station_pois_query_id: ClassVar[str] = (
@@ -373,13 +373,13 @@ class DaangnClient(BaseHTTPClient):
     complex_compare_query_id: ClassVar[str] = '74b409fd6cc63f290120fe7ea8bca376653d37db0cf977a4227f1b2d5233ff0f'
     # ComplexTopicPanelQuery-*.js 의 ComplexNearbySectionQuery (같은 동 단지, 2026-11-v58)
     nearby_complexes_query_id: ClassVar[str] = '0239b1a589cb97132006385870cdad55dc496c21977dc540a47b28099a0f8258'
-    # ComplexListPanel-*.js 의 ComplexListPanelMapPinsQuery (지도 단지 목록 카드, 2026-12-v207). 예전 단지 카드
+    # ComplexListPanel-*.js 의 ComplexListPanelMapPinsQuery (지도 단지 목록 카드, 2026-12-v562). 예전 단지 카드
     # ComplexNearbySectionCardsQuery(ba9845…)는 11월 번들에 없어 바꿨다
     complexes_by_original_complex_ids_query_id: ClassVar[str] = (
-        'faee3cfdbfba729287cd19b147cc850bf0a3d34ea9ab0316d576c7d79fdf8885'
+        '82afb3310a57e78ebf4bdc5603f591c28e75157f30eba9a7cf31b57dcea8a4a8'
     )
-    # index-*.js 의 ComplexIdSeoQuery (단지 페이지의 지역. 같은 동 단지의 동 ID 를 받는다, 2026-12-v207)
-    complex_region_query_id: ClassVar[str] = 'cae6057456a79866d461e0baedb6d6fea54db2aa301d03efb16f50cd7e260ec5'
+    # index-*.js 의 ComplexIdSeoQuery (단지 페이지의 지역. 같은 동 단지의 동 ID 를 받는다, 2026-12-v562)
+    complex_region_query_id: ClassVar[str] = 'ee9e27974d7c62b3353c8dd4bad9cd588e29691aaec36fdb01d949f6dd5ed5d9'
     # MapShell-*.js 의 GoodNeighborhoodRegionQuery (좋은 동네 추천 지역 목록)
     livable_region_scopes_query_id: ClassVar[str] = '73def70680c51b8b8c9911015b14fe721bb7aaf1a689b1c496693d7bc2003ba7'
     # useH3ZoomConfig-*.js 의 GoodNeighborhoodResultQuery (좋은 동네 추천)
@@ -1881,7 +1881,7 @@ class DaangnClient(BaseHTTPClient):
 
         Args:
             payload: 지역 클러스터(`input.clusterId`), 단지 조건(`input.propertyFilter`), 정렬(`input.sort`),
-                단지마다 보여 줄 실거래의 거래 유형(`tradeType`)과 면적(`exclusiveUseArea`), 페이지.
+                카드의 대표 평형 가격에 거는 조건(`propertyFilter`), 페이지.
 
         Returns:
             DaangnComplexByClusterIdResponseModel: 정렬 순 단지 카드와 다음 페이지 커서, 또는 `errors`.
@@ -1921,7 +1921,7 @@ class DaangnClient(BaseHTTPClient):
 
         Args:
             payload: 화면 범위(`input.locationFilter`), 단지 조건(`input.propertyFilter`), 정렬(`input.sort`),
-                단지마다 보여 줄 실거래의 거래 유형(`tradeType`)과 면적(`exclusiveUseArea`), 페이지.
+                카드의 대표 평형 가격에 거는 조건(`propertyFilter`), 페이지.
 
         Returns:
             DaangnSearchComplexesViewportResponseModel: 정렬 순 단지 카드와 다음 페이지 커서, 또는 `errors`.
