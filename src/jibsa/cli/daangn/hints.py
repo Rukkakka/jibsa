@@ -18,6 +18,9 @@ NO_DIRECTION_FILTER: str = '당근에는 방향 조건이 없습니다'
 NO_BATHROOM_FILTER: str = '당근에는 욕실 수 조건이 없습니다'
 
 
+NO_BALCONY_FILTER: str = '당근에는 베란다·테라스 조건이 없습니다'
+
+
 AREA_IN_M2: str = '당근 면적은 ㎡ 로 주세요: --area-min·--area-max (1평 = 3.3058㎡)'
 
 
@@ -36,7 +39,8 @@ CITY_REMOVED_HINT: str = f'--city 를 없앴습니다. {SAME_NAME_REGION_HINT}'
 # 위치·범위 옵션의 안내는 명령마다 따로 둔다 (LISTING_HINTS·COMMUTE_HINTS)
 CONDITION_OPTION_HINTS: dict[str, str] = {
     '--facility': '--condition',
-    '--move-in': '--move-in-now',
+    # 네이버 --move-in 90일내 처럼 더 넓은 조건도 여기로 온다 (바로입주 는 by_value 가 먼저 안내한다)
+    '--move-in': '당근 입주일 조건은 즉시입주뿐입니다: --move-in-now',
     '--bathroom': NO_BATHROOM_FILTER,
     '--direction': NO_DIRECTION_FILTER,
     '--sort': '당근 동·지도 범위 목록은 최근 게시 순, 역·대학 주변 목록은 당근 목록 순으로만 줍니다',
@@ -52,7 +56,8 @@ CONDITION_OPTION_HINTS: dict[str, str] = {
 
 
 # 매물 검색에 다른 소스 표현을 옮겨 쓴 사용법 오류의 힌트 (UsageHints). 이 명령의 다른 옵션 값과, 뜻이 같은 다른 소스
-# 표현이다 (직방 --condition 반려동물·전세대출·주차·즉시입주, --room 오픈형원룸·투룸, --floor 옥탑방, 네이버 --facility)
+# 표현이다 (직방 --condition 반려동물·전세대출·주차·즉시입주, --room 오픈형원룸·투룸, --floor 옥탑방, 네이버 --facility,
+# 피터팬 --room 쓰리룸이상·1.5룸, --floor 반지층/지하·2층~5층·6층~9층·2층이상, --condition 전세자금대출·즉시입주가능·남향·직거래·베란다/테라스)
 LISTING_HINTS: UsageHints = UsageHints(
     by_value={
         **{value: f'--floor {value}' for value in FLOOR_FILTER_BY_LABEL},
@@ -78,6 +83,17 @@ LISTING_HINTS: UsageHints = UsageHints(
         '바로입주': '--move-in-now',
         '지하층': '--floor 반지하',
         '지상': '--floor 1층,2~5층,6~9층,10층이상',
+        '쓰리룸이상': '--room 3개,4개이상',
+        '반지층/지하': '--floor 반지하',
+        '2층~5층': '--floor 2~5층',
+        '6층~9층': '--floor 6~9층',
+        '2층이상': '--floor 2~5층,6~9층,10층이상',
+        '전세자금대출': '--condition 대출가능',
+        '즉시입주가능': '--move-in-now',
+        '1.5룸': '당근에는 1.5룸 구분이 없습니다. 원룸 구조는 --structure 오픈형·분리형',
+        '남향': NO_DIRECTION_FILTER,
+        **dict.fromkeys(('베란다/테라스', '베란다', '테라스'), NO_BALCONY_FILTER),
+        '직거래': '--deal 직거래',
     },
     by_option_value={
         '--type': {
@@ -88,6 +104,11 @@ LISTING_HINTS: UsageHints = UsageHints(
     },
     by_option={
         **CONDITION_OPTION_HINTS,
+        # 통근 검색에는 단지 세대수 옵션이 없어 CONDITION_OPTION_HINTS 에 두지 않는다
+        '--household': (
+            '당근 세대수는 숫자 범위로 줍니다: --household-min·--household-max (500세대 이상이면 --household-min 500). '
+            '아파트·오피스텔 조건이고 --complex·--station·--university 와는 함께 쓸 수 없습니다'
+        ),
         '--radius': (
             '당근 웹에는 반경이 없어 지도 화면 범위로 찾습니다. 범위 크기는 --zoom 으로 줍니다 (구 이름·--lat/--lng·--address 와 함께. '
             '--station·--university 주변 목록은 당근이 범위를 정합니다)'
@@ -125,6 +146,7 @@ COMMUTE_HINTS: UsageHints = LISTING_HINTS._replace(by_option={
     '--zoom': (
         '통근 검색은 지도 화면 범위를 받지 않고 역마다 당근 역 주변 매물을 줍니다. 어느 역까지 넣을지는 --subway-minutes-max 로 정합니다'
     ),
+    '--household': COMPLEX_CONDITION_IN_COMMUTE,
     '--household-min': COMPLEX_CONDITION_IN_COMMUTE,
     '--household-max': COMPLEX_CONDITION_IN_COMMUTE,
     '--parking-min': COMPLEX_CONDITION_IN_COMMUTE,

@@ -66,7 +66,7 @@ class RateLimitedError(JibsaError):
     """요청을 보내기 전에 로컬 제한으로 거절했을 때.
 
     Args:
-        source: 소스 이름 (naver, zigbang, daangn, dabang).
+        source: 소스 이름 (naver, zigbang, daangn, dabang, peterpanz).
         retry_after: 다시 시도할 수 있을 때까지 남은 초.
         reason: 'cooldown' (429 이후 대기 중) 또는 'budget' (분당 상한 초과). 사이트가 정한 대기는 하위 클래스
             `ServerWaitError` ('server_wait') 다.
@@ -100,7 +100,7 @@ class ServerWaitError(RateLimitedError):
     (`providers/daangn/service/listing/listing.py`, 2026-11-30 구현 확인).
 
     Args:
-        source: 소스 이름 (naver, zigbang, daangn, dabang).
+        source: 소스 이름 (naver, zigbang, daangn, dabang, peterpanz).
         retry_after: 다시 시도할 수 있을 때까지 남은 초.
         status: 대기를 건 응답의 HTTP 상태. 매일 API 감시가 서버 오류(고장 아님)로 세는 근거라 싣는다. 모르면 None.
     """

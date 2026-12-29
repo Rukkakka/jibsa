@@ -4,7 +4,7 @@
 
 ## 꼭 지킬 규칙
 
-- 사용자가 소스(사이트)를 정하지 않았으면 매물 검색은 **직방·네이버·당근·다방 네 곳을 모두** 부른다. 소스마다 올라온 매물이 달라 한두 곳만 보면 빠진다. 같은 조건은 [소스마다 다른 점](#소스마다-다른-점) 표대로 소스마다 같은 뜻의 옵션으로 옮긴다. 답에는 찾은 소스와, 찾지 못한 소스와 그 이유(에러·0건·그 조건이 없음)를 적는다.
+- 사용자가 소스(사이트)를 정하지 않았으면 매물 검색은 **직방·네이버·당근·다방·피터팬 다섯 곳을 모두** 부른다. 소스마다 올라온 매물이 달라 한두 곳만 보면 빠진다. 같은 조건은 [소스마다 다른 점](#소스마다-다른-점) 표대로 소스마다 같은 뜻의 옵션으로 옮긴다. 답에는 찾은 소스와, 찾지 못한 소스와 그 이유(에러·0건·그 조건이 없음)를 적는다.
 - 결과는 stdout 에 JSON 하나이고 맨 위는 늘 `{"notes": [...], "result": {...}}` 다 (`notes` 는 안내가 없으면 `[]`). 에러는 stderr 에 `{"error": {"code", "message", "hint", ...}}`. exit 0 성공, 1 실행 에러, 2 입력 오류. 터미널(PTY)이라 JSON 이 들여쓰기로 나오면 명령 끝에 `--compact` 를 붙인다.
 - 금액은 소스와 상관없이 **만원**(`*_manwon`)이다. 사용자에게는 억·만 원으로 옮겨 쓴다 (만원 숫자를 그대로 옮겨 적으면 자리를 틀리기 쉽다): `1000` = 1,000만 원, `10000` = 1억 원, `119700` = 11억 9,700만 원, `210000` = 21억 원. 면적은 `area_m2`(전용)·`area_pyeong`.
 - **키 없음** = 그 거래에 해당 없음 (`--fields` 로 고르지 않은 필드는 빼고), **`null`** = 모름 (0·없음이 아니다), **`[]`** = 알려 줬는데 비어 있음. 관리비가 `null` 이면 월세와 더하지 말고 `listing` 상세를 본다.
@@ -15,13 +15,13 @@
 - 층은 `floor`(`"3"`·`"반지하"`·`"중층"`)와 숫자 `floor_number`(지하는 음수, 모르면 `null`).
 - 사진·매물 설명·중개사 연락처·매물 좌표는 없다. 확인·문의·계약은 `url` 로 안내한다.
 - ID 는 받은 그대로 같은 소스 명령에 넣는다. 소스끼리 통하지 않고, 접두사(`apt-`, `officetel-`, `store-`, `stay-`, `coalition-`)를 떼지 않는다. 여러 소스의 같은 집을 합쳐 주지 않는다. 같은 집인지 가리려고 `listing` 을 여러 번 부르지 않고, 가격·면적·층이 같으면 '같은 집일 수 있다' 고만 알린다 (사용자가 상세 비교를 원하면 그 후보만 `listing` 으로 본다).
-- 명령은 동시에(병렬 호출·`&`) 부르지 않는다. 모든 jibsa 프로세스가 요청 간격을 함께 지켜 빨라지지 않는다. 후보 여러 개의 `listing` 은 셸 호출 한 번에 `;` 로 잇는다. 요청 간격은 네이버 1초, 당근·다방 0.5초, 직방 0.2초다 (분당 상한은 직방 120, 나머지 60).
+- 명령은 동시에(병렬 호출·`&`) 부르지 않는다. 모든 jibsa 프로세스가 요청 간격을 함께 지켜 빨라지지 않는다. 후보 여러 개의 `listing` 은 셸 호출 한 번에 `;` 로 잇는다. 요청 간격은 네이버 1초, 당근·다방·피터팬 0.5초, 직방 0.2초다 (분당 상한은 직방 120, 나머지 60).
 - `--verbose` 는 쓰지 않는다 (stderr 에 로그가 섞인다).
 
 ## 출력 읽는 법
 
 - 목록은 `result.items` 이고 그 앞에 페이지 칸이 온다: `total`(같은 조건의 전체 수), `total_approximate`(`true` 면 `total` 은 대략의 수), `returned`(`items` 수), `limit`(`--limit` 값, 옵션이 없으면 `null`), `has_more`, `next`. 안쪽 목록(통근의 역마다 매물, `search locations` 의 칸마다, 네이버 `school --assigned-complexes` 의 `assigned_complexes`)도 같은 작은 틀이다. `null` 은 모름이다.
-- `has_more: false` 여도 사이트에 더 있을 수 있다 (당근 대학 100곳·역 50곳, 다방 종류마다 50곳처럼 사이트가 그 이상 주지 않는 목록은 `total` 이 받은 수이고 `[참고]` 가 알린다). `total` 이 `returned` 보다 큰데 `has_more: false` 이면 jibsa 가 받은 뒤 뺀 항목(`[제외]`)이나 네이버·직방이 센 수보다 적게 준 것(`[참고]`)이다. `has_more: null` 은 사이트가 더 주는지 모른다는 뜻이다.
+- `has_more: false` 여도 사이트에 더 있을 수 있다 (당근 대학 100곳·역 50곳, 다방 종류마다 50곳, 피터팬 단지 후보 100곳처럼 사이트가 그 이상 주지 않는 목록은 `total` 이 받은 수이고 `[참고]` 가 알린다). `total` 이 `returned` 보다 큰데 `has_more: false` 이면 jibsa 가 받은 뒤 뺀 항목(`[제외]`)이나 네이버·직방·피터팬이 센 수보다 적게 준 것(`[참고]`)이다. `has_more: null` 은 사이트가 더 주는지 모른다는 뜻이다.
 - 거래별로 묶은 값은 영어 거래 키 객체다 (`{"sale": …, "jeonse": …, "wolse": …, "short_term": …, "yeonse": …}`, 직방 평형 `price-trend` 의 탭 묶음만 `jeonse_wolse`). `sale`=매매, `jeonse`=전세, `wolse`=월세, `short_term`=단기임대, `yeonse`=연세, `jeonse_wolse`=전월세 이고 매물 `trade_type`·`--trade` 는 한국어라 이 대응으로 잇는다 (`trade_type: "전세"` 의 묶음 값은 `jeonse`). 사이트 종류 이름을 키로 쓰는 칸(다방 `region-info` 시설·학교, 네이버 `bus_routes`)은 사이트 이름표 그대로 한국어 키다. 금액 묶음에 거래 키가 없으면 그 거래에 해당 없음(매물이 없음 등)이고 모두 없으면 `{}` 이다. `null` 은 모름이다. 한 거래의 값을 모두 모르면 안쪽만 `null` 인 객체가 아니라 거래 값이 `null` 이고(`{"jeonse": null}`), 일부 칸만 모르면 그 칸만 `null` 이다.
 - 범위는 `<무엇>_range: {"lowest": …, "highest": …}` 이고 거래마다 다르면 `<무엇>_ranges: {거래: {lowest, highest}}` 다. 금액 범위의 두 끝 안은 매물과 같은 금액 칸(`price_manwon`·`deposit_manwon`·`rent_manwon`)이다.
 - 날짜 칸은 `_date`(`YYYY-MM-DD`)·`_month`(`YYYY-MM`)·`_year`(숫자)이고 시각이 든 값만 `_at` 이다. `_date`·`_month` 칸과 입주일은 소스가 준 날짜를 읽지 못하면 `null` 이고 `notes` 의 `[참고]` 가 칸과 원래 글자를 알린다 (없는 날짜와 다르다. `_year` 는 들지 않고, `--fields` 로 고르지 않은 날짜 칸은 안내가 없다). `_percent` 는 0~100 이다 (`jeonse_ratio_percent` 31 = 31%).
@@ -32,15 +32,15 @@
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 유형을 정하지 않은 집 | `zigbang search listings room`·`apt` · `naver search listings <동·역>` (`-t` 없이 주거용 전체) · `daangn search listings <동> -t 아파트,오피스텔,원룸,투룸,주택` · `dabang search listings room`·`villa`·`officetel`·`apt` |
-| 원룸·투룸·빌라·오피스텔 | `zigbang search listings room <동·역>` · `daangn search listings <동>` (역은 `--station <역>`, 대학은 `--university <대학>`) · `naver search listings <동·역> -t 원룸,빌라,오피스텔` · `dabang search listings room <동·역>` (빌라 `villa`, 오피스텔 `officetel`) |
-| 아파트 매물 | `zigbang search listings apt <동·구>` (역·좌표는 그 위치가 속한 동 목록) · `naver search listings <동> -t 아파트` · `daangn search listings <동> -t 아파트` · `dabang search listings apt <동·역>` |
-| 단지 하나 안 매물 | `<소스> search listings --complex <단지 ID>` (네이버는 이름도 된다) |
-| 상가·사무실 | `zigbang search listings store <동·역>` · `naver search listings <동·역> -t 상가,사무실` · `daangn search listings <동> -t 상가,사무실` (단지 안 상가도 `--complex <ID> -t 상가` 처럼 종류를 줘야 온다. 다방은 상가가 없다) |
-| 단기임대 | 주 단위는 `zigbang search listings stay <지역> --check-in … --check-out …` · 월 단위 매물은 직방 `search listings room`·네이버·당근 `search listings` 에 `--trade 단기임대` (다방은 `search listings room`·`villa`·`officetel`·`apt` 에 `--condition 단기임대`) |
+| 유형을 정하지 않은 집 | `zigbang search listings room`·`apt` · `naver search listings <동·역>` (`-t` 없이 주거용 전체) · `daangn search listings <동> -t 아파트,오피스텔,원룸,투룸,주택` · `dabang search listings room`·`villa`·`officetel`·`apt` · `peterpanz search listings room`·`villa`·`officetel`·`apt` |
+| 원룸·투룸·빌라·오피스텔 | `zigbang search listings room <동·역>` · `daangn search listings <동>` (역은 `--station <역>`, 대학은 `--university <대학>`) · `naver search listings <동·역> -t 원룸,빌라,오피스텔` · `dabang search listings room <동·역>` (빌라 `villa`, 오피스텔 `officetel`) · `peterpanz search listings room <동·역>` (빌라 `villa`, 오피스텔 `officetel`) |
+| 아파트 매물 | `zigbang search listings apt <동·구>` (역·좌표는 그 위치가 속한 동 목록) · `naver search listings <동> -t 아파트` · `daangn search listings <동> -t 아파트` · `dabang search listings apt <동·역>` · `peterpanz search listings apt <동·역>` |
+| 단지 하나 안 매물 | `<소스> search listings --complex <단지 ID>` (네이버는 이름도 된다. 피터팬은 `peterpanz search listings apt --complex <단지 번호>`) |
+| 상가·사무실 | `zigbang search listings store <동·역>` · `naver search listings <동·역> -t 상가,사무실` · `daangn search listings <동> -t 상가,사무실` (단지 안 상가도 `--complex <ID> -t 상가` 처럼 종류를 줘야 온다. 다방은 상가가 없다) · `peterpanz search listings store <동·역>` |
+| 단기임대 | 주 단위는 `zigbang search listings stay <지역> --check-in … --check-out …` · 월 단위 매물은 직방 `search listings room`·네이버·당근 `search listings` 에 `--trade 단기임대` (다방은 `search listings room`·`villa`·`officetel`·`apt` 에 `--condition 단기임대`, 피터팬은 `--trade 단기임대`) |
 | 회사 통근 기준 | `daangn search commute --station <회사 역> --subway-minutes-max 30` (통근 시간 조건은 당근만 있다. 다른 소스는 결과의 역 이름으로 그 역 주변을 찾는다) |
 | 매물 하나 상세 | `<소스> listing <id>` |
-| 단지 찾기 | `zigbang search locations <이름>` · 역·학교·동·구 주변 아파트 단지 `zigbang search complexes <역·학교·동·구>` · `daangn search locations <이름>` · `dabang search locations <이름>` · `naver complex <이름>` · 지역 안 목록 `naver search complexes <지역>` · `daangn search complexes <동·구>` · `dabang search complexes <동·역>` |
+| 단지 찾기 | `zigbang search locations <이름>` · 역·학교·동·구 주변 아파트 단지 `zigbang search complexes <역·학교·동·구>` · `daangn search locations <이름>` · `dabang search locations <이름>` · `peterpanz search locations <이름>` · `naver complex <이름>` · 지역 안 목록 `naver search complexes <지역>` · `daangn search complexes <동·구>` · `dabang search complexes <동·역>` |
 | 단지 정보 | `<소스> complex <ID>` (네이버는 이름도 된다) |
 | 실거래가 | `zigbang real-price apt-…` · `naver real-price <단지 번호> --pyeong-id <평형 번호>` (평형 하나씩만 주어 단지 전체는 직방·당근으로 보고, 네이버는 평형을 정해 볼 때 쓴다. 전용면적이 같은 평형끼리 거래가 겹친다) · `daangn real-price <단지 ID>` (단지 없는 건물은 `--listing <매물 ID>`) · `dabang real-price <단지 ID>` (단지 없는 매물은 `--listing <매물 ID>`, 이 집 또는 그 동의 같은 건물 유형 거래) · 동·구 단위 `daangn region-real-price <동·구>` (신고가는 `--new-high`, 웹처럼 최근 공개일 하루치라 비면 `--previous-days`) |
 | 시세·가격 흐름 | `zigbang price-trend apt-…` (직방시세 월별 추이, 평형은 `--pyeong-id <pyeongs[].pyeong_id>`) · `naver market-price <단지> --pyeong-id <평형 번호>` (기관 시세) · `naver region-trend <동·구>` (아파트 주간) · `daangn price-trend <단지 ID>` (평형 하나, 기본 대표 평형) · `dabang price-trend <단지 ID> --pyeong-id <pyeong_id>` (월별 실거래 평균) |
@@ -55,27 +55,28 @@
 
 ## 위치 입력
 
-- 동 이름은 그 동 안을 찾는다. 역·장소 이름, `--lat`·`--lng`(함께, 한국 안), `--radius` 는 반경 검색이고 기본 1km다 (매물 검색 최대: 네이버 3km, 다방·직방 5km). 다만 역 이름은 다방이 정한 역 반경(강남역 750m)으로 찾아 범위가 다르다. 직방 `region-info`·`region-real-price`·`region-ranking` 은 동·구 이름만 받는다 (시·도는 `INVALID_ARGUMENT`, 역·학교·단지 이름은 `REGION_NOT_FOUND`, 리는 상위 읍·면으로 찾는다). 직방 `apt` 는 반경이 없다: 역·좌표를 주면 그 위치가 속한 동의 목록(직방 지역 목록이라 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있고 거리 없음)이라, 역 근처 단지는 `zigbang search complexes <역>` 으로 본다.
+- 동 이름은 그 동 안을 찾는다. 역·장소 이름, `--lat`·`--lng`(함께, 한국 안), `--radius` 는 반경 검색이고 기본 1km다 (매물 검색 최대: 네이버 3km, 다방·직방·피터팬 5km). 다만 역 이름은 다방이 정한 역 반경(강남역 750m), 피터팬이 정한 역 범위(약 700m)로 찾아 범위가 다르다. 직방 `region-info`·`region-real-price`·`region-ranking` 은 동·구 이름만 받는다 (시·도는 `INVALID_ARGUMENT`, 역·학교·단지 이름은 `REGION_NOT_FOUND`, 리는 상위 읍·면으로 찾는다). 직방 `apt` 는 반경이 없다: 역·좌표를 주면 그 위치가 속한 동의 목록(직방 지역 목록이라 그 동 단지 뒤에 이웃 동 단지가 이어 올 수 있고 거리 없음)이라, 역 근처 단지는 `zigbang search complexes <역>` 으로 본다.
 - 당근은 반경이 없고 당근 웹 화면별로 받는다: 동·구 이름, 역 `--station`, 대학 `--university`, 도로명 주소 `--address`, 좌표 `--lat/--lng`. 역·대학은 당근 주변 목록(역은 도보 `walk_minutes`), 구·좌표·주소는 웹 지도 화면 범위(기본 줌: 구 12 약 12.8×13.6km, 좌표·주소 15 약 1.6×1.7km, `--zoom` 으로 바꿈)를 최근 순으로 준다. 주소는 도로명 주소(`'테헤란로 152'`)만 되고 후보가 여럿이면 `REGION_AMBIGUOUS` 의 `candidates` 그대로 다시 준다. 건물·리 이름은 받지 않는다. 후보는 `daangn search locations <이름>` 이 칸별로 준다.
-- 동 이름은 법정동(`역삼동`)으로 준다. 행정동(`역삼1동`)은 직방·당근·다방이 `REGION_NOT_FOUND` 힌트로 법정동을 알려 주고, 네이버는 행정동 중심 반경으로 찾는다.
-- 같은 이름의 동·구가 여러 곳이면 `REGION_AMBIGUOUS` 와 `candidates` 가 온다. 구 이름을 앞에 붙인다 (`강남구 신사동`. 구 이름까지 겹치면 `hint` 의 예처럼 시·도도 붙인다: `서울 중구 태평로2가`. 직방은 시·도까지 붙인 전체 주소는 못 찾는다. 당근 `광주시` 는 경기도, 옛 광주광역시는 `전남광주`나 구 이름). 같은 이름의 역은 당근만 첫 역으로 찾고 `notes` 로 알린다 (당근은 노선을 붙여 고른다: `--station '서울5호선 양평역'`. 직방은 역·학교도 `REGION_AMBIGUOUS` 라 `hint` 대로 `'영등포구 양평역'` 처럼 구·동 이름을 붙인다. 다방·네이버는 `REGION_AMBIGUOUS` 의 `candidates`·`hint` 대로 좌표로 찾는다). `candidate_count` 가 `null` 이면 사이트가 후보를 다 주지 않았거나 빈 항목이 섞여 같은 이름이 더 있는지 모르는 'N곳 이상' 이다. 당근은 지역(동·구) 이름이면 하나뿐이어도 시·도·구를 붙여 다시 찾고 (동을 받지 않는 `trending-complexes` 는 `hint` 의 구 이름을 준다), `school` 이면 `hint` 대로 고른 학교의 `school_code` 로 다시 부른다.
-- 직방 `room`·`store` 는 `성수동` 처럼 `○가` 로 나뉜 동을 1가·2가 합쳐 찾는다 (첫 동만 찾았으면 `notes` 로 알리니 나머지 `○가` 동을 따로 찾는다). 직방 `apt`·`stay`·네이버·당근·다방은 합치지 않고 `REGION_AMBIGUOUS` 로 `성수동1가`·`성수동2가` 를 고르게 한다 (직방 `apt`·`stay` 는 성남시처럼 구가 있는 시도 `성남시 분당구` 처럼 구를 고르게 한다). 다방은 이름이 똑같은 후보가 하나뿐일 때만 고른다. '역' 없이 준 역 이름(`강남`)이나 앞부분만 맞는 이름(`연세대`·`수원`)은 `REGION_AMBIGUOUS` 로 후보(`강남역`, 캠퍼스)를 주니 후보 이름 그대로(`'강남역'`, `'연세대학교(원주캠퍼스)'`) 다시 부른다. 시·도 이름(`부산`·`서울`)은 다방이 `REGION_NOT_SUPPORTED`, 당근이 `REGION_AMBIGUOUS` 이고, 직방 `room`·`store`·`stay`·네이버는 그 중심에서 반경만 찾고 `[범위]` 로 알린다 (직방 `apt` 는 `REGION_NOT_FOUND`). 네이버 단지 이름도 여러 단지에 맞으면 `REGION_AMBIGUOUS` 라 `candidates` 의 단지 번호로 다시 부른다 (위치로 준 단지 이름이면 `hint` 대로 단지 둘레는 후보의 동 이름으로). 네이버는 이름이 맞는 역·동이 없고 후보가 여럿일 때도 `REGION_AMBIGUOUS` 라 후보의 역·동 이름 그대로 다시 부른다.
+- 피터팬은 법정동·역·대학 이름과 `--lat`·`--lng` 를 받고 구·시·도·행정동·도로명·지번은 못 찾는다. 동은 그 동 전체, 역은 피터팬이 정한 역 범위(신림역 약 700m, 아파트는 반경 0.7km), 대학·좌표는 반경 1km 이고 `--radius`(0.1~5km)를 주면 모두 반경 사각형이다 (밖은 빼고 `[제외]`, `total` 은 어림값). 같은 이름의 동은 `REGION_AMBIGUOUS` 로 되묻는다.
+- 동 이름은 법정동(`역삼동`)으로 준다. 행정동(`역삼1동`)은 직방·당근·다방·피터팬이 `REGION_NOT_FOUND` 힌트로(피터팬은 후보가 여럿이면 `REGION_AMBIGUOUS` 힌트로) 법정동을 알려 주고, 네이버는 행정동 중심 반경으로 찾는다.
+- 같은 이름의 동·구가 여러 곳이면 `REGION_AMBIGUOUS` 와 `candidates` 가 온다. 구 이름을 앞에 붙인다 (`강남구 신사동`. 구 이름까지 겹치면 `hint` 의 예처럼 시·도도 붙인다: `서울 중구 태평로2가`. 직방은 시·도까지 붙인 전체 주소는 못 찾는다. 당근 `광주시` 는 경기도, 옛 광주광역시는 `전남광주`나 구 이름). 같은 이름의 역은 당근만 첫 역으로 찾고 `notes` 로 알린다 (당근은 노선을 붙여 고른다: `--station '서울5호선 양평역'`. 직방은 역·학교도 `REGION_AMBIGUOUS` 라 `hint` 대로 `'영등포구 양평역'` 처럼 구·동 이름을 붙인다. 다방·네이버·피터팬은 `REGION_AMBIGUOUS` 의 `candidates`(피터팬은 노선이 붙는다)·`hint` 대로 좌표로 찾는다). `candidate_count` 가 `null` 이면 사이트가 후보를 다 주지 않았거나 빈 항목이 섞여 같은 이름이 더 있는지 모르는 'N곳 이상' 이다. 당근은 지역(동·구) 이름이면 하나뿐이어도 시·도·구를 붙여 다시 찾고 (동을 받지 않는 `trending-complexes` 는 `hint` 의 구 이름을 준다), `school` 이면 `hint` 대로 고른 학교의 `school_code` 로 다시 부른다.
+- 직방 `room`·`store` 는 `성수동` 처럼 `○가` 로 나뉜 동을 1가·2가 합쳐 찾는다 (첫 동만 찾았으면 `notes` 로 알리니 나머지 `○가` 동을 따로 찾는다). 직방 `apt`·`stay`·네이버·당근·다방·피터팬은 합치지 않고 `REGION_AMBIGUOUS` 로 `성수동1가`·`성수동2가` 를 고르게 한다 (직방 `apt`·`stay` 는 성남시처럼 구가 있는 시도 `성남시 분당구` 처럼 구를 고르게 한다). 다방은 이름이 똑같은 후보가 하나뿐일 때만 고른다. '역' 없이 준 역 이름(`강남`)이나 앞부분만 맞는 이름(`연세대`·`수원`)은 `REGION_AMBIGUOUS` 로 후보(`강남역`, 캠퍼스)를 주니 후보 이름 그대로(`'강남역'`, `'연세대학교(원주캠퍼스)'`) 다시 부른다. 시·도 이름(`부산`·`서울`)은 다방·피터팬이 `REGION_NOT_SUPPORTED`, 당근이 `REGION_AMBIGUOUS` 이고, 직방 `room`·`store`·`stay`·네이버는 그 중심에서 반경만 찾고 `[범위]` 로 알린다 (직방 `apt` 는 `REGION_NOT_FOUND`). 네이버 단지 이름도 여러 단지에 맞으면 `REGION_AMBIGUOUS` 라 `candidates` 의 단지 번호로 다시 부른다 (위치로 준 단지 이름이면 `hint` 대로 단지 둘레는 후보의 동 이름으로). 네이버는 이름이 맞는 역·동이 없고 후보가 여럿일 때도 `REGION_AMBIGUOUS` 라 후보의 역·동 이름 그대로 다시 부른다.
 
 ## 소스마다 다른 점
 
-다른 소스의 옵션을 옮겨 쓰면 에러 `hint` 가 이 명령의 옵션이나 이 소스에 그 조건이 없다는 것을 알려 준다.
+다른 소스의 옵션을 옮겨 쓰면 에러 `hint` 가 이 명령의 옵션이나 이 소스에 그 조건이 없다는 것을 알려 준다. 옵션이 없는 명령 그룹(`jibsa zigbang search` 등)에 주면 하위 명령을 알려 준다.
 
-| 조건 | 직방 `room` | 네이버 | 당근 | 다방 |
-| --- | --- | --- | --- | --- |
-| 방 2개 이상 | `--room 투룸,쓰리룸,포룸이상` | `--room 투룸,쓰리룸,포룸이상` | `--room 2개,3개,4개이상` | `villa`·`officetel`·`apt` 에 `--room 투룸,쓰리룸,포룸이상`, `room` 에 `--room 투룸` (`room` 은 투룸까지) |
-| 원룸 구조 | `--room 오픈형원룸` | `--structure 오픈형` | `--structure 오픈형` | `--condition 분리형` 또는 `복층` |
-| 엘리베이터·주차 | `--condition 엘리베이터,주차` | `--facility 엘리베이터,주차` | `--condition 엘리베이터,주차가능` | `--condition 엘리베이터,주차` |
-| 반려동물 | `--condition 반려동물` | 없음 | `--condition 반려동물가능` | 없음 |
-| 즉시 입주 | `--condition 즉시입주` | `--move-in 바로입주` | `--move-in-now` | 없음 |
-| 욕실 수 | `--bathroom 1` | `--bathroom 1개` | 없음 | 없음 |
-| 면적 | `--area-min` (전용 ㎡) | `--area-min` (전용 ㎡, `--area-basis 공급` 이면 공급) | `--area-min` (전용 ㎡) | `room`·`villa` `--area-pyeong-min` (평, 정수. 원룸·투룸·빌라는 전용, `room` 에 함께 나오는 오피스텔은 계약), `officetel` `--contract-area-pyeong-min` (계약), `apt` `--supply-area-pyeong-min` (공급) |
-| 아파트 공급 ○평대 (예: 30평대) | `apt --supply-area-min 99 --supply-area-max 132` | `-t 아파트 --area-basis 공급 --area-min 99 --area-max 132` | 공급 조건이 없어 전용 ㎡ 로 옮긴다: 공급 ㎡ × 0.75 쯤 (전용 59㎡형 ≈ 공급 24~26평, 84㎡형 ≈ 32~35평이라 20평대에 84㎡ 는 넣지 않는다). 답에 기준을 적는다 | `apt --supply-area-pyeong-min 30 --supply-area-pyeong-max 39` |
-| 반지하·지하 빼기 | `--floor 지상,옥탑방` (`지상` 만이면 옥탑방도 빠진다) | `--floor 1층,저층,중층,고층,탑층` | `--floor 1층,2~5층,6~9층,10층이상` | `--floor 1층,2층이상,옥탑` |
+| 조건 | 직방 `room` | 네이버 | 당근 | 다방 | 피터팬 |
+| --- | --- | --- | --- | --- | --- |
+| 방 2개 이상 | `--room 투룸,쓰리룸,포룸이상` | `--room 투룸,쓰리룸,포룸이상` | `--room 2개,3개,4개이상` | `villa`·`officetel`·`apt` 에 `--room 투룸,쓰리룸,포룸이상`, `room` 에 `--room 투룸` (`room` 은 투룸까지) | `--room 투룸,쓰리룸이상` |
+| 원룸 구조 | `--room 오픈형원룸` | `--structure 오픈형` | `--structure 오픈형` | `--condition 분리형` 또는 `복층` | 없음 (복층만 `--condition 복층`) |
+| 엘리베이터·주차 | `--condition 엘리베이터,주차` | `--facility 엘리베이터,주차` | `--condition 엘리베이터,주차가능` | `--condition 엘리베이터,주차` | `--condition 엘리베이터,주차가능` |
+| 반려동물 | `--condition 반려동물` | 없음 | `--condition 반려동물가능` | 없음 | `--condition 반려동물` |
+| 즉시 입주 | `--condition 즉시입주` | `--move-in 바로입주` | `--move-in-now` | 없음 | `--condition 즉시입주가능` |
+| 욕실 수 | `--bathroom 1` | `--bathroom 1개` | 없음 | 없음 | 없음 |
+| 면적 | `--area-min` (전용 ㎡) | `--area-min` (전용 ㎡, `--area-basis 공급` 이면 공급) | `--area-min` (전용 ㎡) | `room`·`villa` `--area-pyeong-min` (평, 정수. 원룸·투룸·빌라는 전용, `room` 에 함께 나오는 오피스텔은 계약), `officetel` `--contract-area-pyeong-min` (계약), `apt` `--supply-area-pyeong-min` (공급) | `--area-min` (전용 ㎡, 정수. `store` 에는 없다) |
+| 아파트 공급 ○평대 (예: 30평대) | `apt --supply-area-min 99 --supply-area-max 132` | `-t 아파트 --area-basis 공급 --area-min 99 --area-max 132` | 공급 조건이 없어 전용 ㎡ 로 옮긴다: 공급 ㎡ × 0.75 쯤 (전용 59㎡형 ≈ 공급 24~26평, 84㎡형 ≈ 32~35평이라 20평대에 84㎡ 는 넣지 않는다). 답에 기준을 적는다 | `apt --supply-area-pyeong-min 30 --supply-area-pyeong-max 39` | 공급 조건이 없어 당근처럼 전용 ㎡ 로 옮긴다 (`apt --area-min`·`--area-max`) |
+| 반지하·지하 빼기 | `--floor 지상,옥탑방` (`지상` 만이면 옥탑방도 빠진다) | `--floor 1층,저층,중층,고층,탑층` | `--floor 1층,2~5층,6~9층,10층이상` | `--floor 1층,2층이상,옥탑` | `--floor 1층,2층~5층,6층~9층,10층이상,옥탑` (`apt` 는 `1층,저층,중층,고층,탑층`) |
 
 평형을 고르는 값은 직방·네이버·다방이 `pyeongs[].pyeong_id` → `--pyeong-id` 로 같다 (평수가 아니라 평형 ID). 당근은 평형 ID 가 없어 공급 평 묶음이 있는 아파트형 단지는 `pyeongs[].pyeong`(공급 평) → `--pyeong`, 그 밖은 `pyeongs[].area_group`(전용 ㎡) → `--area-group` 이다. `pyeong` 이 `null` 이면 묶음 평을 모르는 것이고 키가 없는 것(공급 평 묶음이 아닌 평형)과 다르다.
 
@@ -154,6 +155,13 @@
 - `school` 은 `--level` 이 코드와 맞아야 한다 (`dabang complex` 의 `schools[].level` 을 그대로, `nurseries[]` 는 어린이집, `kindergartens[]` 는 유치원). 틀리면 다방이 서버 고장과 같은 500 을 줘서 `UPSTREAM_ERROR`(`status` 500)이니 코드·단계부터 다시 본다. 다방 학교 코드는 네이버 `school` 코드와 다르다.
 - `station-prices` 는 실거래가가 아니라 지금 올라온 원룸·투룸 매물의 평균(다방 '평균 매물가')이다. `region-info` 의 `ranking` 은 1 이 가장 많거나 높고, 동 하나만 받는다.
 
+### 피터팬
+
+- 매물 검색은 유형별 하위 명령(`room`·`villa`·`officetel`·`store`·`apt`)이고 단지 매물은 `apt --complex <단지 번호>`(`search locations` 의 `complexes.items[].complex_id`)다. 결과는 **피터팬 최신순**(기본)이고 거리순이 아니다. `--sort 기본순` 은 피터팬 웹처럼 섞은 순서라 같은 검색을 다시 부르면 순서가 바뀌지만 `--next` 로 이어 받으면 겹치지 않고 이어진다.
+- 단지 매물은 다른 조건·`--sort` 와 함께 줄 수 없고(`INVALID_ARGUMENT`) 피터팬 단지 화면의 섞인 순서다. 없는 단지 번호도 빈 목록이라 `[참고]` 로 번호를 확인하라고 알린다.
+- `room` 은 피터팬 '원/투룸' 목록이라 원룸형 오피스텔·아파트도 나온다 (`property_type`). 집주인이 층을 숨긴 매물은 `floor` 가 `"저층"`·`"중층"`·`"고층"` 이다. `section`(`추천매물` 등 웹 묶음)·`deal_type`(`직거래`·`중개거래`)·`supply_area_m2` 가 목록에 있다.
+- `listing` 은 숫자 번호(검색 결과의 `id`)를 받고 거래가 끝났거나 비공개이거나 없는 번호는 `LISTING_UNAVAILABLE` 이다. 상세에 관리비 포함 항목·`residence_type`(건축물 용도)·난방·융자·위반건축물·보안 시설이 있고, 입주일을 날짜로 읽지 못하면 `move_in` 이 `null` 과 `[참고]` 다. 금액 상한 옵션(`--*-max`)은 1 이상이다. 옵션 표는 [피터팬 문서](https://github.com/Rukkakka/jibsa/blob/main/docs/peterpanz.md)에 있다.
+
 ## 실거래·시세 읽기
 
 - 호가(현재 매물 가격), 실거래, 기관 시세는 서로 다르다. 섞어 말하지 않는다.
@@ -178,4 +186,4 @@
 
 ## 더 읽을 곳
 
-`jibsa guide <소스>` 는 절 목록, `jibsa guide <소스> <절 이름>` 은 그 절만 쓴다 (예: `jibsa guide daangn search listings`, `jibsa guide common 에러 대응`). 같은 문서: [공통](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md) · [직방](https://github.com/Rukkakka/jibsa/blob/main/docs/zigbang.md) · [네이버](https://github.com/Rukkakka/jibsa/blob/main/docs/naver.md) · [당근](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md) · [다방](https://github.com/Rukkakka/jibsa/blob/main/docs/dabang.md)
+`jibsa guide <소스>` 는 절 목록, `jibsa guide <소스> <절 이름>` 은 그 절만 쓴다 (예: `jibsa guide daangn search listings`, `jibsa guide common 에러 대응`). 같은 문서: [공통](https://github.com/Rukkakka/jibsa/blob/main/docs/common.md) · [직방](https://github.com/Rukkakka/jibsa/blob/main/docs/zigbang.md) · [네이버](https://github.com/Rukkakka/jibsa/blob/main/docs/naver.md) · [당근](https://github.com/Rukkakka/jibsa/blob/main/docs/daangn.md) · [다방](https://github.com/Rukkakka/jibsa/blob/main/docs/dabang.md) · [피터팬](https://github.com/Rukkakka/jibsa/blob/main/docs/peterpanz.md)

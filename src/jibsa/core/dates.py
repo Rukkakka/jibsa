@@ -194,7 +194,7 @@ def unread_date_notes(site: str, fields: Container[str] | None = None) -> list[s
     """이 명령에서 읽지 못한 날짜를 칸마다 `[참고]` 한 줄로. 모은 것이 없으면 빈 목록. `collected_notes` 가 모아 `cli.common.output.emit`·`with_notes` 가 notes 끝에 붙인다.
 
     Args:
-        site: 사이트 이름 ('직방', '네이버', '당근', '다방'). 조사는 끝 글자에 맞춘다.
+        site: 사이트 이름 ('직방', '네이버', '당근', '다방', '피터팬'). 조사는 끝 글자에 맞춘다.
         fields: `--fields` 로 고른 칸. 고르지 않은 날짜 칸의 안내는 출력에 그 칸이 없어 뺀다.
     """
     notes: list[str] = []

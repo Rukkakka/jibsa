@@ -7,7 +7,7 @@ effort: high
 
 `docs/development/provider-conventions.md` 의 "웹 화면과의 대응" 기준으로 조사한다. 저장소 파일은 고치지 않는다. 대상: `$ARGUMENTS`.
 
-1. **대상 정하기.** 소스(`zigbang`·`naver`·`daangn`·`dabang`)와 소스마다 볼 범위(명령·옵션·궁금한 점)를 정한다.
+1. **대상 정하기.** 소스(`zigbang`·`naver`·`daangn`·`dabang`·`peterpanz`)와 소스마다 볼 범위(명령·옵션·궁금한 점)를 정한다.
    - 범위가 비었으면 그 소스의 명령 목록(`.venv/bin/jibsa <소스> --help`)을 보여 주고 무엇을 볼지 묻는다.
    - 소스 하나의 범위는 조사원 하나의 요청 한도(페이지 열기 15회·네이버는 첫 화면 3회, jibsa 명령 10개 안쪽. `web-parity-investigator` 정의)에 들어가면 하나로 합친다.
    - 그 한도에 들어가지 않을 만큼 넓으면 명령이 겹치지 않게 영역별 범위로 나눠 조사원을 여럿 둔다. 같은 소스의 조사원도 동시에 돌린다 (동시에 셋까지. `docs/development/agents.md` "동시에 띄울 때"). 같은 범위를 두 번 넣지 않는다.

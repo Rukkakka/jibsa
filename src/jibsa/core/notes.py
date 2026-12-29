@@ -93,7 +93,7 @@ def null_items_total_note(site: str, count: int, *, alongside: bool = False) -> 
     자리별 수와 합은 세는 기준이 달라 서로 빼지 않고, 겹칠 수 있다고만 말한다.
 
     Args:
-        site: 사이트 이름 ('직방', '네이버', '당근', '다방').
+        site: 사이트 이름 ('직방', '네이버', '당근', '다방', '피터팬').
         count: 응답에서 빼고 읽은 빈 항목 수.
         alongside: 결과 notes 에 자리별 빈 항목 안내가 이미 있으면 True. False 면 `null_items_note` 꼴의 문구
             ('직방 응답의 목록에 빈 항목 3개가 와서 빼고 읽었습니다'), True 면 응답 전체 합을 알리는 문구를 쓴다.
@@ -107,7 +107,7 @@ def is_rejected(exc: Exception | None) -> bool:
     """덤 조회 실패가 거절·형식 변경인지: ValueError, 4xx, `exc` 가 None(`isSuccess` false), CORS 차단(사이트 설정 변경, 다시 보내도 같다).
     서버 오류(5xx)·연결 실패·프록시·인증서 오류(업데이트로 풀리지 않는다)는 아니다.
 
-    참이면 업데이트 안내를 붙여 매일 API 감시가 고장으로 잡는다. 네 소스가 같은 기준을 쓴다 (네이버·다방·직방은 `lookup_failure_note`·
+    참이면 업데이트 안내를 붙여 매일 API 감시가 고장으로 잡는다. 모든 소스가 같은 기준을 쓴다 (네이버·다방·직방·피터팬은 `lookup_failure_note`·
     `lookup_failure_reason`, 당근 `needs_update` 는 이 기준에 당근만의 실패를 더한다).
     """
     return (
@@ -121,8 +121,8 @@ def server_wait_text(exc: Exception | None) -> str | None:
     """덤 조회가 받은 5xx 가 재시도 대기 상한(60초)보다 긴 `Retry-After` 를 줬으면 그 대기를 알리는 문장, 아니면 None.
 
     그 대기는 `RateLimiter.on_server_wait` 가 상태 파일에 남겨 다음 명령도 그만큼 막으므로 '잠시 뒤 다시 시도하세요' 대신 초를
-    알린다. 그 덤이 마지막이면 뒤 덤이 `ServerWaitError` 를 받지 않아 대기를 알리는 안내가 없었다 (2026-11-30 리뷰). 네 소스의
-    덤 조회 안내(`lookup_failure_reason`, 당근 `partial_failure_note`)가 쓴다.
+    알린다. 그 덤이 마지막이면 뒤 덤이 `ServerWaitError` 를 받지 않아 대기를 알리는 안내가 없었다 (2026-11-30 리뷰). 모든 소스의
+    조회 실패 안내(`lookup_failure_reason`, 당근 `partial_failure_note`)가 쓴다.
     """
     if not isinstance(exc, HTTPStatusError) or exc.response.status_code < 500:
         return None
